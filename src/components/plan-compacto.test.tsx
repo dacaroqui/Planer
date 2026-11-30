@@ -1,7 +1,7 @@
 /**
  * @vitest-environment happy-dom
  */
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, createEvent, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { FilaPlan } from "@/lib/plan-trabajo"
 
@@ -268,5 +268,23 @@ describe("estado de la actividad", () => {
     expect(basura.parentElement).not.toBe(mover.parentElement)
     const filaDom = basura.closest("[data-arrastre]") as HTMLElement
     expect(filaDom.style.gridTemplateColumns.trim().endsWith("28px")).toBe(true)
+  })
+
+  it("Enter no guarda una fecha vacía o incompleta", () => {
+    guardarCeldaAction.mockResolvedValue({ ok: true })
+    renderPlan("PENDIENTE")
+    fireEvent.click(screen.getByRole("button", { name: "Inicio" }))
+    const campo = screen.getByLabelText("Elegir inicio")
+    const vacio = createEvent.keyDown(campo, { key: "Enter" })
+    fireEvent(campo, vacio)
+    expect(vacio.defaultPrevented).toBe(false)
+    expect(guardarCeldaAction).not.toHaveBeenCalled()
+    expect(screen.getByLabelText("Elegir inicio")).toBeTruthy()
+    fireEvent.change(campo, { target: { value: "2026-13-40" } })
+    const incompleto = createEvent.keyDown(screen.getByLabelText("Elegir inicio"), { key: "Enter" })
+    fireEvent(screen.getByLabelText("Elegir inicio"), incompleto)
+    expect(incompleto.defaultPrevented).toBe(false)
+    expect(guardarCeldaAction).not.toHaveBeenCalled()
+    expect(screen.getByLabelText("Elegir inicio")).toBeTruthy()
   })
 })
