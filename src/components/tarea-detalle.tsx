@@ -1,0 +1,319 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { ArrowLeftIcon, CheckIcon, FileIcon, PaperclipIcon, Trash2Icon, XIcon } from "lucide-react"
+import { toast } from "sonner"
+import { Avatar } from "@/components/iconos-planer"
+import { IconoEnlace } from "@/components/icono-enlace"
+import { EditorFecha } from "@/components/plan-compacto"
+import { useCerrarPopover } from "@/components/use-cerrar-popover"
+import { dominioEnlace, urlPublica, type EnlaceVista, type ObservacionVista } from "@/lib/contenidos"
+import { CLASE_FECHA, colorFechaActividad } from "@/lib/entregables"
+import { claseEvidencia, type CabecerasEml } from "@/lib/evidencias"
+import { formatBytes, formatDateTime } from "@/lib/format"
+import { ESTADO_TAREA_LABEL, ESTADO_TAREA_PUNTO, ESTADOS_TAREA, type EstadoTareaPlan } from "@/lib/plan-trabajo"
+import { textoHistorial } from "@/lib/tarea-historial"
+import { tiempoRelativo } from "@/lib/planer-ui"
+import { crearEnlaceAction, crearObservacionAction, eliminarEnlaceAction, eliminarEvidenciaAction, eliminarObservacionAction, guardarCeldaAction } from "@/server/plan-actions"
+
+export type EvidenciaVista = {
+  id: string
+  nombre: string
+  mime: string
+  size: number
+  subidoPorId: string
+  subidoPor: string
+  createdAt: string
+  eml: CabecerasEml | null
+}
+
+export type TareaVista = {
+  id: string
+  titulo: string
+  proyectoId: string
+  proyecto: string
+  entregableId: string | null
+  entregable: string | null
+  estado: EstadoTareaPlan
+  responsableId: string | null
+  responsable: string
+  inicio: string | null
+  fin: string | null
+  criterio: string
+  puedeEditar: boolean
+  creadaEl: string
+  creadaPor: string | null
+  observaciones: ObservacionVista[]
+  enlaces: EnlaceVista[]
+  evidencias: EvidenciaVista[]
+  historial: { id: string; campo: string; valorAnterior: string; valorNuevo: string; usuario: string; createdAt: string }[]
+  responsables: { id: string; name: string }[]
+}
+
+export function TareaDetalle({ tarea, actorId }: { tarea: TareaVista; actorId: string }) {
+  const router = useRouter()
+  const [titulo, setTitulo] = useState(tarea.titulo)
+  const [editandoTitulo, setEditandoTitulo] = useState(false)
+  const [borradorTitulo, setBorradorTitulo] = useState(tarea.titulo)
+  const [estado, setEstado] = useState(tarea.estado)
+  const [estadoAbierto, setEstadoAbierto] = useState(false)
+  const [responsableId, setResponsableId] = useState(tarea.responsableId)
+  const [responsable, setResponsable] = useState(tarea.responsable)
+  const [gente, setGente] = useState(false)
+  const [inicio, setInicio] = useState(tarea.inicio)
+  const [fin, setFin] = useState(tarea.fin)
+  const [fecha, setFecha] = useState<null | "inicio" | "fin">(null)
+  const [borradorFecha, setBorradorFecha] = useState("")
+  const [criterio, setCriterio] = useState(tarea.criterio)
+  const [editandoCriterio, setEditandoCriterio] = useState(false)
+  const [borradorCriterio, setBorradorCriterio] = useState(tarea.criterio)
+  const [notas, setNotas] = useState(tarea.observaciones)
+  const [textoNota, setTextoNota] = useState("")
+  const [revisado, setRevisado] = useState(false)
+  const [enlaces, setEnlaces] = useState(tarea.enlaces)
+  const [url, setUrl] = useState("")
+  const [tituloEnlace, setTituloEnlace] = useState("")
+  const [evidencias, setEvidencias] = useState(tarea.evidencias)
+  const [errorArchivo, setErrorArchivo] = useState("")
+  const [soltando, setSoltando] = useState(false)
+  const estadoPop = useCerrarPopover(estadoAbierto, () => setEstadoAbierto(false))
+  const gentePop = useCerrarPopover(gente, () => setGente(false))
+  useEffect(() => {
+    const ancla = window.location.hash.replace("#", "")
+    if (ancla) document.getElementById(ancla)?.scrollIntoView({ block: "start" })
+  }, [])
+
+  async function guardar(patch: Parameters<typeof guardarCeldaAction>[0]) {
+    const resultado = await guardarCeldaAction(patch)
+    if (!resultado.ok) { toast.error(resultado.error); return false }
+    router.refresh()
+    return true
+  }
+
+  async function subir(lista: FileList | File[]) {
+    setErrorArchivo("")
+    for (const archivo of Array.from(lista)) {
+      if (archivo.size > 10 * 1024 * 1024) { setErrorArchivo("El archivo supera el límite de 10 MB."); continue }
+      const data = new FormData()
+      data.set("archivo", archivo)
+      const respuesta = await fetch(`/api/plan/tareas/${tarea.id}/evidencias`, { method: "POST", body: data })
+      const json = await respuesta.json().catch(() => ({})) as { error?: string; evidencia?: EvidenciaVista }
+      if (!respuesta.ok || !json.evidencia) { setErrorArchivo(json.error || "No se pudo subir la evidencia."); continue }
+      setEvidencias((actual) => [...actual, json.evidencia as EvidenciaVista])
+    }
+  }
+
+  return (
+    <article data-testid="pagina-tarea" className="mx-auto grid max-w-3xl gap-6">
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <Link href="/plan" className="inline-flex items-center gap-1 font-medium text-[#1658B0]"><ArrowLeftIcon className="size-4" /> Volver al plan</Link>
+        <nav aria-label="Ruta" className="text-[#3d4a63]">
+          <Link href={`/proyectos/${tarea.proyectoId}`} className="hover:underline">{tarea.proyecto}</Link>
+          <span className="px-1 text-[#98A2B3]">›</span>
+          <span>{tarea.entregable || "Sin entregable"}</span>
+          <span className="px-1 text-[#98A2B3]">›</span>
+          <span className="text-[#15122A]">{titulo}</span>
+        </nav>
+      </div>
+      <header className="grid gap-3 rounded-xl border border-[#E4E7EC] bg-white p-4">
+        {editandoTitulo ? (
+          <span className="flex items-center gap-1">
+            <input autoFocus aria-label="Título de la tarea" value={borradorTitulo} onChange={(event) => setBorradorTitulo(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); const valor = borradorTitulo.trim(); if (valor.length < 3) { toast.error("Escriba al menos 3 caracteres."); return } void guardar({ id: tarea.id, title: valor }).then((ok) => { if (ok) { setTitulo(valor); setEditandoTitulo(false) } }) } if (event.key === "Escape") { setBorradorTitulo(titulo); setEditandoTitulo(false) } }} className="h-10 min-w-0 flex-1 rounded border border-[#1658B0] px-2 font-heading text-2xl" />
+            <button type="button" aria-label="Guardar título" className="inline-flex size-8 items-center justify-center rounded bg-[#1658B0] text-white" onClick={() => { const valor = borradorTitulo.trim(); if (valor.length < 3) { toast.error("Escriba al menos 3 caracteres."); return } void guardar({ id: tarea.id, title: valor }).then((ok) => { if (ok) { setTitulo(valor); setEditandoTitulo(false) } }) }}><CheckIcon className="size-4" /></button>
+            <button type="button" aria-label="Cancelar título" className="inline-flex size-8 items-center justify-center rounded border border-[#E4E7EC]" onClick={() => { setBorradorTitulo(titulo); setEditandoTitulo(false) }}><XIcon className="size-4" /></button>
+          </span>
+        ) : (
+          <button type="button" className="text-left font-heading text-3xl text-[#15122A]" onClick={() => { if (!tarea.puedeEditar) return; setBorradorTitulo(titulo); setEditandoTitulo(true) }}>{titulo}</button>
+        )}
+        <p className="text-sm text-[#3d4a63]">Creada el {formatDateTime(new Date(tarea.creadaEl))}{tarea.creadaPor ? ` por ${tarea.creadaPor}` : ""}</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <span ref={(nodo) => { estadoPop.caja.current = nodo }} className="relative">
+            <button ref={estadoPop.disparador} type="button" aria-label="Estado" className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${estado === "HECHA" ? "bg-emerald-50 text-[#16A34A]" : estado === "EN_CURSO" ? "bg-[#E7F0FB] text-[#1658B0]" : "bg-[#F3F4F6] text-[#3d4a63]"}`} onClick={() => tarea.puedeEditar && setEstadoAbierto((valor) => !valor)}>
+              <span className={`size-2 rounded-full ${ESTADO_TAREA_PUNTO[estado]}`} /> {ESTADO_TAREA_LABEL[estado]}
+            </button>
+            {estadoAbierto ? (
+              <span role="menu" className="absolute left-0 z-30 mt-1 grid w-36 rounded-md border border-[#E4E7EC] bg-white p-1 text-xs shadow">
+                {ESTADOS_TAREA.map((opcion) => (
+                  <button type="button" role="menuitem" key={opcion} className="flex items-center gap-2 rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setEstadoAbierto(false); if (opcion === estado) return; void guardar({ id: tarea.id, status: opcion }).then((ok) => { if (ok) setEstado(opcion) }) }}>
+                    <span className={`size-2 rounded-full ${ESTADO_TAREA_PUNTO[opcion]}`} /> {ESTADO_TAREA_LABEL[opcion]}
+                  </button>
+                ))}
+              </span>
+            ) : null}
+          </span>
+          <span ref={(nodo) => { gentePop.caja.current = nodo }} className="relative">
+            <button ref={gentePop.disparador} type="button" aria-label={`Responsable ${responsable}`} className="inline-flex items-center gap-2 text-sm" onClick={() => tarea.puedeEditar && setGente((valor) => !valor)}>
+              <Avatar nombre={responsableId ? responsable : "?"} /> {responsable}
+            </button>
+            {gente ? (
+              <span className="absolute left-0 z-30 mt-1 grid max-h-64 w-56 overflow-auto rounded-md border border-[#E4E7EC] bg-white p-1 text-xs shadow">
+                <button type="button" className="rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setGente(false); void guardar({ id: tarea.id, assigneeId: null }).then((ok) => { if (ok) { setResponsableId(null); setResponsable("Sin asignar") } }) }}>Sin asignar</button>
+                {tarea.responsables.map((persona) => (
+                  <button type="button" key={persona.id} className="flex items-center gap-2 rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setGente(false); void guardar({ id: tarea.id, assigneeId: persona.id }).then((ok) => { if (ok) { setResponsableId(persona.id); setResponsable(persona.name) } }) }}>
+                    <Avatar nombre={persona.name} /> {persona.name}
+                  </button>
+                ))}
+              </span>
+            ) : null}
+          </span>
+          <EditorFecha campo="inicio" etiqueta="Inicio" abierta={fecha === "inicio"} valor={inicio} color={CLASE_FECHA[colorFechaActividad(inicio, false)]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(inicio ?? ""); setFecha("inicio") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ id: tarea.id, fechaInicio: valor }).then((ok) => { if (ok) setInicio(valor) }) }} />
+          <EditorFecha campo="fin" etiqueta="Fin" abierta={fecha === "fin"} valor={fin} color={CLASE_FECHA[colorFechaActividad(fin, true)]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(fin ?? ""); setFecha("fin") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ id: tarea.id, fechaFin: valor }).then((ok) => { if (ok) setFin(valor) }) }} />
+        </div>
+      </header>
+
+      <section id="criterio" className="scroll-mt-24 rounded-xl border border-[#E4E7EC] bg-white p-4">
+        <h2 className="mb-2 text-sm font-semibold text-[#15122A]">Criterio de aceptación</h2>
+        {editandoCriterio ? (
+          <span className="grid gap-1">
+            <textarea autoFocus data-testid="editor-criterio" aria-label="Criterio de aceptación" value={borradorCriterio} rows={4} className="rounded border border-[#1658B0] px-2 py-1 text-sm" onChange={(event) => setBorradorCriterio(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void guardar({ id: tarea.id, criterioAceptacion: borradorCriterio.trim() }).then((ok) => { if (ok) { setCriterio(borradorCriterio.trim()); setEditandoCriterio(false) } }) } if (event.key === "Escape") { setBorradorCriterio(criterio); setEditandoCriterio(false) } }} />
+            <span className="flex gap-1">
+              <button type="button" aria-label="Guardar criterio" className="inline-flex size-7 items-center justify-center rounded bg-[#1658B0] text-white" onClick={() => { void guardar({ id: tarea.id, criterioAceptacion: borradorCriterio.trim() }).then((ok) => { if (ok) { setCriterio(borradorCriterio.trim()); setEditandoCriterio(false) } }) }}><CheckIcon className="size-3.5" /></button>
+              <button type="button" aria-label="Cancelar criterio" className="inline-flex size-7 items-center justify-center rounded border border-[#E4E7EC]" onClick={() => { setBorradorCriterio(criterio); setEditandoCriterio(false) }}><XIcon className="size-3.5" /></button>
+            </span>
+          </span>
+        ) : (
+          <button type="button" className="text-left text-sm" onClick={() => { if (!tarea.puedeEditar) return; setBorradorCriterio(criterio); setEditandoCriterio(true) }}>{criterio.trim() || "Sin criterio. Pulse para escribir."}</button>
+        )}
+      </section>
+
+      <section id="observaciones" className="scroll-mt-24 rounded-xl border border-[#E4E7EC] bg-white p-4">
+        <h2 className="mb-2 text-sm font-semibold text-[#15122A]">Observaciones</h2>
+        <ol className="grid gap-2">
+          {notas.map((nota) => (
+            <li key={nota.id} className="flex items-start gap-2 text-sm">
+              <Avatar nombre={nota.autor} />
+              <span className="min-w-0 flex-1">
+                <span className="font-medium">{nota.autor}</span>
+                <span className="ml-2 text-[11px] text-[#98A2B3]">{tiempoRelativo(new Date(nota.createdAt))}</span>
+                <span className="block whitespace-pre-wrap">{nota.cuerpo}</span>
+              </span>
+              {tarea.puedeEditar && nota.autorId === actorId ? <button type="button" aria-label="Eliminar observación" className="text-[#98A2B3]" onClick={() => { void eliminarObservacionAction(nota.id).then((resultado) => { if (!resultado.ok) toast.error(resultado.error); else setNotas((lista) => lista.filter((item) => item.id !== nota.id)) }) }}><Trash2Icon className="size-3.5" /></button> : null}
+            </li>
+          ))}
+        </ol>
+        {tarea.puedeEditar ? (
+          <span className="mt-2 flex flex-wrap items-center gap-1">
+            <input data-testid="nueva-observacion" aria-label="Nueva observación" value={textoNota} placeholder="Escriba y pulse Enter" className="h-8 min-w-40 flex-1 rounded border border-[#E4E7EC] px-2 text-sm" onChange={(event) => { setTextoNota(event.target.value); setRevisado(false) }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void guardarNota() } if (event.key === "Escape") setTextoNota("") }} />
+            <button type="button" aria-label="Guardar observación" className="inline-flex size-7 items-center justify-center rounded bg-[#1658B0] text-white" onClick={() => { void guardarNota() }}><CheckIcon className="size-3.5" /></button>
+          </span>
+        ) : null}
+        {revisado ? <label className="mt-1 flex items-center gap-1 text-[11px] text-amber-700"><input type="checkbox" checked={revisado} onChange={(event) => setRevisado(event.target.checked)} />Sin datos personales</label> : null}
+      </section>
+
+      <section id="enlaces" className="scroll-mt-24 rounded-xl border border-[#E4E7EC] bg-white p-4">
+        <h2 className="mb-2 text-sm font-semibold text-[#15122A]">Enlaces</h2>
+        <ListaEnlaces enlaces={enlaces} puedeEditar={tarea.puedeEditar} onQuitar={(idEnlace) => setEnlaces((lista) => lista.filter((item) => item.id !== idEnlace))} />
+        {tarea.puedeEditar ? (
+          <span className="mt-2 flex flex-wrap items-center gap-1">
+            <input aria-label="URL del enlace" value={url} placeholder="https://" className="h-8 min-w-36 flex-1 rounded border border-[#E4E7EC] px-2 text-sm" onChange={(event) => setUrl(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void guardarEnlace() } if (event.key === "Escape") { setUrl(""); setTituloEnlace("") } }} />
+            <input aria-label="Título del enlace" value={tituloEnlace} placeholder="Título" className="h-8 w-28 rounded border border-[#E4E7EC] px-2 text-sm" onChange={(event) => setTituloEnlace(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void guardarEnlace() } }} />
+            <button type="button" aria-label="Guardar enlace" className="inline-flex size-7 items-center justify-center rounded bg-[#1658B0] text-white" onClick={() => { void guardarEnlace() }}><CheckIcon className="size-3.5" /></button>
+          </span>
+        ) : null}
+      </section>
+
+      <section id="evidencias" className="scroll-mt-24 rounded-xl border border-[#E4E7EC] bg-white p-4">
+        <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-[#15122A]"><PaperclipIcon className="size-4" /> Evidencias</h2>
+        {tarea.puedeEditar ? (
+          <label
+            data-testid="zona-evidencias"
+            className={`mb-3 grid cursor-pointer gap-1 rounded-lg border border-dashed px-3 py-6 text-center text-sm ${soltando ? "border-[#1658B0] bg-[#F4F8FE]" : "border-[#E4E7EC]"}`}
+            onDragOver={(event) => { event.preventDefault(); setSoltando(true) }}
+            onDragLeave={() => setSoltando(false)}
+            onDrop={(event) => { event.preventDefault(); setSoltando(false); if (event.dataTransfer.files.length) void subir(event.dataTransfer.files) }}
+          >
+            Suelte imágenes, PDF, video corto, Office o correos (.eml, .msg). Máximo 10 MB.
+            <input type="file" className="sr-only" aria-label="Subir evidencia" onChange={(event) => { if (event.target.files?.length) void subir(event.target.files); event.target.value = "" }} />
+          </label>
+        ) : null}
+        {errorArchivo ? <p className="mb-2 text-sm text-red-700" role="alert">{errorArchivo}</p> : null}
+        <ul className="grid gap-3">
+          {evidencias.map((item) => {
+            const clase = claseEvidencia(item.nombre, item.mime)
+            const href = `/api/plan/evidencias/${item.id}`
+            return (
+              <li key={item.id} data-testid={`evidencia-${item.nombre}`} className="rounded-lg border border-[#F0F2F5] p-2">
+                <span className="mb-1 flex items-center gap-2 text-sm">
+                  <FileIcon className="size-4 shrink-0 text-[#1658B0]" />
+                  <a href={href} className="min-w-0 flex-1 truncate font-medium text-[#1658B0] hover:underline" target="_blank" rel="noreferrer">{item.nombre}</a>
+                  <span className="text-[11px] text-[#98A2B3]">{formatBytes(item.size)}</span>
+                  {(tarea.puedeEditar || item.subidoPorId === actorId) ? <button type="button" aria-label={`Eliminar ${item.nombre}`} className="text-[#98A2B3]" onClick={() => { void eliminarEvidenciaAction(item.id).then((resultado) => { if (!resultado.ok) toast.error(resultado.error); else setEvidencias((lista) => lista.filter((actual) => actual.id !== item.id)) }) }}><Trash2Icon className="size-3.5" /></button> : null}
+                </span>
+                {clase === "imagen" ? <img src={href} alt={item.nombre} className="max-h-48 rounded" /> : null}
+                {clase === "pdf" ? <iframe title={item.nombre} src={href} className="h-64 w-full rounded border border-[#E4E7EC]" /> : null}
+                {clase === "video" ? <video controls src={href} className="max-h-48 w-full rounded" /> : null}
+                {clase === "eml" && item.eml ? (
+                  <dl className="grid grid-cols-[auto_1fr] gap-x-2 text-sm">
+                    <dt className="text-[#98A2B3]">De</dt><dd>{item.eml.de || "—"}</dd>
+                    <dt className="text-[#98A2B3]">Asunto</dt><dd>{item.eml.asunto || "—"}</dd>
+                    <dt className="text-[#98A2B3]">Fecha</dt><dd>{item.eml.fecha || "—"}</dd>
+                  </dl>
+                ) : null}
+              </li>
+            )
+          })}
+        </ul>
+        {enlaces.length > 0 ? (
+          <div className="mt-3">
+            <p className="mb-1 text-[11px] font-medium tracking-wide text-[#98A2B3] uppercase">Enlaces usados como evidencia</p>
+            <ListaEnlaces enlaces={enlaces} puedeEditar={false} onQuitar={() => undefined} />
+          </div>
+        ) : null}
+      </section>
+
+      <section id="historial" className="scroll-mt-24 rounded-xl border border-[#E4E7EC] bg-white p-4">
+        <h2 className="mb-2 text-sm font-semibold text-[#15122A]">Historial</h2>
+        <ol className="grid gap-2 border-l border-[#E7F0FB] pl-3">
+          {tarea.historial.map((evento) => (
+            <li key={evento.id} className="text-sm">
+              <span className="font-medium">{evento.usuario}</span>
+              <span className="text-[#3d4a63]"> {textoHistorial(evento.campo, evento.valorAnterior, evento.valorNuevo)}</span>
+              <span className="ml-2 text-[11px] text-[#98A2B3]">{formatDateTime(new Date(evento.createdAt))}</span>
+            </li>
+          ))}
+          {tarea.historial.length === 0 ? <li className="text-sm text-[#98A2B3]">Todavía no hay cambios registrados.</li> : null}
+        </ol>
+      </section>
+    </article>
+  )
+
+  async function guardarNota() {
+    const cuerpo = textoNota.trim()
+    if (cuerpo.length < 2) { toast.error("Escriba la observación."); return }
+    const resultado = await crearObservacionAction({ tareaId: tarea.id, cuerpo, revisado })
+    if (!resultado.ok || !("observacion" in resultado)) {
+      if (!resultado.ok && resultado.codigo === "dato-personal") setRevisado(true)
+      toast.error(resultado.ok ? "No se pudo guardar." : resultado.error)
+      return
+    }
+    setNotas((lista) => [...lista, resultado.observacion])
+    setTextoNota("")
+    setRevisado(false)
+  }
+
+  async function guardarEnlace() {
+    const limpia = urlPublica(url)
+    if (!limpia) { toast.error("El enlace debe empezar por http:// o https://."); return }
+    const resultado = await crearEnlaceAction({ tareaId: tarea.id, url: limpia, titulo: tituloEnlace })
+    if (!resultado.ok || !("enlace" in resultado)) { toast.error(resultado.ok ? "No se pudo guardar." : resultado.error); return }
+    setEnlaces((lista) => [...lista, resultado.enlace])
+    setUrl("")
+    setTituloEnlace("")
+  }
+}
+
+function ListaEnlaces({ enlaces, puedeEditar, onQuitar }: { enlaces: EnlaceVista[]; puedeEditar: boolean; onQuitar: (id: string) => void }) {
+  return (
+    <ul className="grid gap-1">
+      {enlaces.map((enlace) => (
+        <li key={enlace.id} className="flex items-center gap-2 text-sm">
+          <IconoEnlace url={enlace.url} />
+          <a href={enlace.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-[#1658B0] hover:underline">{enlace.titulo || dominioEnlace(enlace.url)}</a>
+          {puedeEditar ? <button type="button" aria-label="Eliminar enlace" className="text-[#98A2B3]" onClick={() => { void eliminarEnlaceAction(enlace.id).then((resultado) => { if (!resultado.ok) toast.error(resultado.error); else onQuitar(enlace.id) }) }}><Trash2Icon className="size-3.5" /></button> : null}
+        </li>
+      ))}
+    </ul>
+  )
+}

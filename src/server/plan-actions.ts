@@ -5,12 +5,12 @@ import { DatoPersonalError } from "@/lib/datos-personales"
 import { DomainError, PermisoDenegado } from "@/lib/domain"
 import { ESTADOS_TAREA, type EstadoTareaPlan } from "@/lib/plan-trabajo"
 import { requireActor } from "@/server/session"
-import { asignarEntregable, crearActividadPlan, crearEnlacePlan, crearEntregable, crearKpiPlan, crearObservacionPlan, crearProyectoPlan, deshacerAlta, editarFilaPlan, editarMasivo, eliminarActividadPlan, eliminarEnlacePlan, eliminarObservacionPlan, crearEnlaceEntregable, crearObservacionEntregable, eliminarEnlaceEntregable, eliminarObservacionEntregable, guardarFechaContenido, guardarMetaContenido, moverActividad, renombrarEntregable, reordenarActividades, restaurarActividadPlan, vincularKpiActividad, type FotoActividad } from "@/server/plan-trabajo"
+import { asignarEntregable, crearActividadPlan, crearEnlacePlan, crearEntregable, crearKpiPlan, crearObservacionPlan, crearProyectoPlan, deshacerAlta, editarFilaPlan, editarMasivo, eliminarActividadPlan, eliminarEnlacePlan, eliminarEvidencia, eliminarObservacionPlan, crearEnlaceEntregable, crearObservacionEntregable, eliminarEnlaceEntregable, eliminarObservacionEntregable, guardarFechaContenido, guardarMetaContenido, moverActividad, renombrarEntregable, reordenarActividades, restaurarActividadPlan, vincularKpiActividad, type FotoActividad } from "@/server/plan-trabajo"
 
 export type ResultadoPlan = { ok: true; message: string; id?: string } | { ok: false; error: string; codigo?: string }
 
 function refrescarPlan() {
-  revalidatePath("/plan")
+  revalidatePath("/plan", "layout")
   revalidatePath("/planner")
   revalidatePath("/proyectos")
   revalidatePath("/informes")
@@ -186,6 +186,17 @@ export async function guardarCeldaAction(input: {
     })
     refrescarPlan()
     return { ok: true, message: "Cambio guardado." }
+  } catch (error) {
+    return fallo(error)
+  }
+}
+
+export async function eliminarEvidenciaAction(id: string): Promise<ResultadoPlan> {
+  const actor = await requireActor()
+  try {
+    await eliminarEvidencia(actor, id)
+    refrescarPlan()
+    return { ok: true, message: "Evidencia eliminada." }
   } catch (error) {
     return fallo(error)
   }

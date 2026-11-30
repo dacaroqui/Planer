@@ -13,8 +13,19 @@ import {
   type EstadoTareaPlan,
   type FilaPlan,
 } from "@/lib/plan-trabajo"
+import { cabecerasEml, motivoEvidencia, nombreEvidencia, puedeBorrarEvidencia } from "@/lib/evidencias"
+import { obtenerAlmacenEvidencias } from "@/lib/evidencias-almacen"
+import { diferenciasTarea, fotoTarea as fotoCampos } from "@/lib/tarea-historial"
 import { crearKpiEnObjetivo, guardarKpi } from "@/server/objetivos"
 import { guardarProyecto, guardarTarea, listarProyectos } from "@/server/proyectos"
+import { randomUUID } from "node:crypto"
+
+async function anotarHistorial(tareaId: string, usuarioId: string, cambios: { campo: string; valorAnterior: string; valorNuevo: string }[]) {
+  if (cambios.length === 0) return
+  await prisma.tareaHistorial.createMany({
+    data: cambios.map((cambio) => ({ tareaId, usuarioId, campo: cambio.campo, valorAnterior: cambio.valorAnterior, valorNuevo: cambio.valorNuevo })),
+  })
+}
 
 export async function listarPlan(actor: Actor): Promise<FilaPlan[]> {
   const proyectos = await listarProyectos(actor)
@@ -29,6 +40,7 @@ export async function listarPlan(actor: Actor): Promise<FilaPlan[]> {
     include: {
       assignee: { select: { id: true, name: true } },
       contenido: { select: { id: true } },
+      _count: { select: { adjuntos: true } },
       observaciones: { include: { autor: { select: { id: true, name: true } } }, orderBy: { createdAt: "asc" } },
       enlaces: { orderBy: { createdAt: "asc" } },
       kpiEnlace: { select: { id: true, nombre: true, actual: true, meta: true, unidad: true } },
@@ -87,6 +99,7 @@ export async function listarPlan(actor: Actor): Promise<FilaPlan[]> {
       enlaces: tarea.enlaces.map((enlace) => ({ id: enlace.id, url: enlace.url, titulo: enlace.titulo || "", creadoPorId: enlace.creadoPorId, createdAt: enlace.createdAt.toISOString() })),
       criterioAceptacion: tarea.criterioAceptacion || "",
       esContenido: Boolean(tarea.contenido),
+      adjuntos: tarea._count.adjuntos,
     })]
   })
 }
@@ -158,6 +171,7 @@ export async function crearActividadPlan(actor: Actor, input: {
     desdePlan: true,
   })
   await prisma.tarea.update({ where: { id: tarea.id }, data: { orden: (tope._max.orden ?? -1) + 1, ...(input.entregableId ? { entregableId: input.entregableId } : {}), ...(input.parentId ? { parentId: input.parentId } : {}) } })
+  await anotarHistorial(tarea.id, actor.id, [{ campo: "creacion", valorAnterior: "", valorNuevo: input.titulo.trim() }])
   if (!asigna && proyecto.team) {
     const lideres = await prisma.areaRole.findMany({
       where: { team: proyecto.team, role: "LIDER", user: { active: true, deactivatedAt: null } },
@@ -223,7 +237,7 @@ export async function editarFilaPlan(
 ) {
   const tarea = await prisma.tarea.findUnique({
     where: { id: input.id },
-    include: { project: true },
+    include: { project: true, assignee: { select: { name: true } }, entregable: { select: { nombre: true } } },
   })
   if (!tarea?.projectId || !tarea.project) throw new DomainError("La tarea no está en un proyecto del plan.")
   await proyectoVisible(actor, tarea.projectId)
@@ -251,6 +265,15 @@ export async function editarFilaPlan(
   if (input.status && !transicionTareaValida(tarea.status, input.status)) {
     throw new DomainError("Ese cambio de estado no está permitido.")
   }
+  const antes = fotoCampos({
+    title: tarea.title,
+    status: tarea.status,
+    responsable: tarea.assignee?.name,
+    fechaInicio: tarea.fechaInicio,
+    dueDate: tarea.dueDate,
+    entregable: tarea.entregable?.nombre,
+    criterioAceptacion: tarea.criterioAceptacion,
+  })
   if (input.parentId) {
     if (input.parentId === tarea.id) throw new DomainError("Una actividad no puede ser subtarea de sí misma.")
     const padre = await prisma.tarea.findUnique({ where: { id: input.parentId }, include: { children: { select: { id: true } } } })
@@ -286,6 +309,20 @@ export async function editarFilaPlan(
     await prisma.tarea.update({ where: { id: tarea.id }, data: { entregableId: null } })
     await prisma.tarea.updateMany({ where: { parentId: tarea.id }, data: { projectId, entregableId: null } })
   }
+  const luego = await prisma.tarea.findUniqueOrThrow({
+    where: { id: tarea.id },
+    include: { assignee: { select: { name: true } }, entregable: { select: { nombre: true } } },
+  })
+  const fotoLuego = fotoCampos({
+    title: luego.title,
+    status: luego.status,
+    responsable: luego.assignee?.name,
+    fechaInicio: luego.fechaInicio,
+    dueDate: luego.dueDate,
+    entregable: luego.entregable?.nombre,
+    criterioAceptacion: luego.criterioAceptacion,
+  })
+  await anotarHistorial(tarea.id, actor.id, diferenciasTarea(antes, fotoLuego))
 }
 
 export async function reordenarActividades(actor: Actor, ids: string[]) {
@@ -396,7 +433,15 @@ export async function asignarEntregable(actor: Actor, input: { id: string; entre
     const entregable = await prisma.entregable.findUnique({ where: { id: input.entregableId } })
     if (!entregable || entregable.proyectoId !== tarea.projectId) throw new DomainError("El entregable es de otro proyecto.")
   }
-  return prisma.tarea.update({ where: { id: tarea.id }, data: { entregableId: input.entregableId } })
+  const anterior = tarea.entregableId
+    ? (await prisma.entregable.findUnique({ where: { id: tarea.entregableId }, select: { nombre: true } }))?.nombre || "Sin entregable"
+    : "Sin entregable"
+  const actualizado = await prisma.tarea.update({ where: { id: tarea.id }, data: { entregableId: input.entregableId } })
+  const nuevo = input.entregableId
+    ? (await prisma.entregable.findUnique({ where: { id: input.entregableId }, select: { nombre: true } }))?.nombre || "Sin entregable"
+    : "Sin entregable"
+  if (anterior !== nuevo) await anotarHistorial(tarea.id, actor.id, [{ campo: "entregable", valorAnterior: anterior, valorNuevo: nuevo }])
+  return actualizado
 }
 
 export async function vincularKpiActividad(actor: Actor, input: { id: string; kpiId: string | null }) {
@@ -591,6 +636,7 @@ export async function listarContenidos(actor: Actor) {
             assignee: { select: { id: true, name: true } },
             observaciones: { include: { autor: { select: { id: true, name: true } } }, orderBy: { createdAt: "asc" } },
             enlaces: { orderBy: { createdAt: "asc" } },
+            _count: { select: { adjuntos: true } },
             project: { select: { id: true, team: true } },
           },
         },
@@ -622,6 +668,7 @@ export async function listarContenidos(actor: Actor) {
       observaciones: pieza.tarea.observaciones.map((nota) => ({ id: nota.id, autorId: nota.autorId, autor: nota.autor.name, cuerpo: nota.cuerpo, createdAt: nota.createdAt.toISOString() })),
       enlaces: pieza.tarea.enlaces.map((enlace) => ({ id: enlace.id, url: enlace.url, titulo: enlace.titulo || "", creadoPorId: enlace.creadoPorId, createdAt: enlace.createdAt.toISOString() })),
       criterioAceptacion: pieza.tarea.criterioAceptacion || "",
+      adjuntos: pieza.tarea._count.adjuntos,
     }]
   })
 }
@@ -692,4 +739,109 @@ export async function eliminarEnlaceEntregable(actor: Actor, id: string) {
   if (!enlace) throw new DomainError("El enlace no existe.")
   await exigirEditor(actor, enlace.entregable.proyectoId)
   await prisma.entregableEnlace.delete({ where: { id } })
+}
+
+export async function obtenerTareaDetalle(actor: Actor, id: string) {
+  const tarea = await prisma.tarea.findUnique({
+    where: { id },
+    include: {
+      project: true,
+      assignee: { select: { id: true, name: true } },
+      createdBy: { select: { id: true, name: true } },
+      entregable: { select: { id: true, nombre: true } },
+      observaciones: { include: { autor: { select: { id: true, name: true } } }, orderBy: { createdAt: "asc" } },
+      enlaces: { orderBy: { createdAt: "asc" } },
+      adjuntos: { include: { subidoPor: { select: { id: true, name: true } } }, orderBy: { createdAt: "asc" } },
+      historial: { include: { usuario: { select: { name: true } } }, orderBy: { createdAt: "asc" } },
+    },
+  })
+  if (!tarea?.projectId || !tarea.project) return null
+  await proyectoVisible(actor, tarea.projectId)
+  const puedeEditar = puedeEditarPlan(actor, tarea.project.team)
+  const almacen = obtenerAlmacenEvidencias()
+  const evidencias = []
+  for (const adjunto of tarea.adjuntos) {
+    let eml: { de: string; asunto: string; fecha: string } | null = null
+    if (adjunto.nombre.toLowerCase().endsWith(".eml") || adjunto.mime === "message/rfc822") {
+      const bytes = await almacen.leer(adjunto.path).catch(() => null)
+      if (bytes) eml = cabecerasEml(bytes.subarray(0, 8192).toString("utf8"))
+    }
+    evidencias.push({
+      id: adjunto.id,
+      nombre: adjunto.nombre,
+      mime: adjunto.mime,
+      size: adjunto.size,
+      subidoPorId: adjunto.subidoPorId,
+      subidoPor: adjunto.subidoPor.name,
+      createdAt: adjunto.createdAt.toISOString(),
+      eml,
+    })
+  }
+  const responsables = await responsablesDeArea(tarea.project.team)
+  return {
+    id: tarea.id,
+    titulo: tarea.title,
+    proyectoId: tarea.project.id,
+    proyecto: tarea.project.name,
+    entregableId: tarea.entregableId,
+    entregable: tarea.entregable?.nombre || null,
+    estado: tarea.status,
+    responsableId: tarea.assigneeId,
+    responsable: tarea.assignee?.name || "Sin asignar",
+    inicio: tarea.fechaInicio ? tarea.fechaInicio.toISOString().slice(0, 10) : null,
+    fin: tarea.dueDate ? tarea.dueDate.toISOString().slice(0, 10) : null,
+    criterio: tarea.criterioAceptacion || "",
+    puedeEditar,
+    creadaEl: tarea.createdAt.toISOString(),
+    creadaPor: tarea.createdBy?.name || null,
+    observaciones: tarea.observaciones.map((nota) => ({ id: nota.id, autorId: nota.autorId, autor: nota.autor.name, cuerpo: nota.cuerpo, createdAt: nota.createdAt.toISOString() })),
+    enlaces: tarea.enlaces.map((enlace) => ({ id: enlace.id, url: enlace.url, titulo: enlace.titulo || "", creadoPorId: enlace.creadoPorId, createdAt: enlace.createdAt.toISOString() })),
+    evidencias,
+    historial: tarea.historial.map((evento) => ({ id: evento.id, campo: evento.campo, valorAnterior: evento.valorAnterior, valorNuevo: evento.valorNuevo, usuario: evento.usuario.name, createdAt: evento.createdAt.toISOString() })),
+    responsables: responsables.map((persona) => ({ id: persona.id, name: persona.name })),
+  }
+}
+
+export async function guardarEvidencia(actor: Actor, input: { tareaId: string; nombre: string; mime: string; bytes: Buffer }) {
+  const motivo = motivoEvidencia(input.nombre, input.bytes.length, input.mime)
+  if (motivo) throw new DomainError(motivo)
+  const tarea = await prisma.tarea.findUnique({ where: { id: input.tareaId }, include: { project: true } })
+  if (!tarea?.projectId || !tarea.project) throw new DomainError("La actividad no está en un proyecto.")
+  await proyectoVisible(actor, tarea.projectId)
+  if (!puedeEditarPlan(actor, tarea.project.team)) throw new PermisoDenegado("Solo el líder del área o un administrador adjunta evidencia.")
+  const nombre = nombreEvidencia(input.nombre)
+  const ruta = `${tarea.id}/${randomUUID()}-${nombre}`
+  await obtenerAlmacenEvidencias().guardar(ruta, input.bytes, input.mime || "application/octet-stream")
+  const adjunto = await prisma.tareaAdjunto.create({
+    data: { tareaId: tarea.id, nombre, mime: input.mime || "application/octet-stream", size: input.bytes.length, path: ruta, subidoPorId: actor.id },
+    include: { subidoPor: { select: { name: true } } },
+  })
+  const eml = nombre.toLowerCase().endsWith(".eml") ? cabecerasEml(input.bytes.subarray(0, 8192).toString("utf8")) : null
+  return {
+    id: adjunto.id,
+    nombre: adjunto.nombre,
+    mime: adjunto.mime,
+    size: adjunto.size,
+    subidoPorId: adjunto.subidoPorId,
+    subidoPor: adjunto.subidoPor.name,
+    createdAt: adjunto.createdAt.toISOString(),
+    eml,
+  }
+}
+
+export async function eliminarEvidencia(actor: Actor, id: string) {
+  const adjunto = await prisma.tareaAdjunto.findUnique({ where: { id }, include: { tarea: { include: { project: true } } } })
+  if (!adjunto?.tarea.projectId || !adjunto.tarea.project) throw new DomainError("La evidencia no existe.")
+  await proyectoVisible(actor, adjunto.tarea.projectId)
+  const edita = puedeEditarPlan(actor, adjunto.tarea.project.team)
+  if (!puedeBorrarEvidencia(actor.id, adjunto.subidoPorId, edita)) throw new PermisoDenegado("Solo quien la subió, el líder o un administrador elimina la evidencia.")
+  await obtenerAlmacenEvidencias().borrar(adjunto.path)
+  await prisma.tareaAdjunto.delete({ where: { id } })
+}
+
+export async function leerEvidencia(actor: Actor, id: string) {
+  const adjunto = await prisma.tareaAdjunto.findUnique({ where: { id }, include: { tarea: true } })
+  if (!adjunto?.tarea.projectId) return null
+  await proyectoVisible(actor, adjunto.tarea.projectId)
+  return adjunto
 }

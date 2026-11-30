@@ -22,6 +22,7 @@ export type FilaContenido = {
   observaciones: ObservacionVista[]
   enlaces: EnlaceVista[]
   criterioAceptacion: string
+  adjuntos?: number
 }
 
 export const FRENTES = ["ESCUELA_CIFES", "LUVANIA", "YOUTUBE_CIFES", "CIFES_CLINICA", "LUVANIA_CLINICA"] as const

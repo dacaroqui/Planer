@@ -1,0 +1,146 @@
+import { deflateSync } from "node:zlib"
+import { mkdir, writeFile } from "node:fs/promises"
+import path from "node:path"
+import { prisma } from "../src/lib/prisma"
+import { hashClave } from "../src/lib/clave"
+import { uploadDir } from "../src/lib/files"
+
+function crc(buf: Buffer) {
+  let c = 0xffffffff
+  for (const byte of buf) {
+    c ^= byte
+    for (let i = 0; i < 8; i += 1) c = (c >>> 1) ^ (0xedb88320 & -(c & 1))
+  }
+  const salida = Buffer.alloc(4)
+  salida.writeUInt32BE((~c) >>> 0)
+  return salida
+}
+
+function chunk(tipo: string, data: Buffer) {
+  const nombre = Buffer.from(tipo)
+  const largo = Buffer.alloc(4)
+  largo.writeUInt32BE(data.length)
+  return Buffer.concat([largo, nombre, data, crc(Buffer.concat([nombre, data]))])
+}
+
+function png(ancho: number, alto: number, color: [number, number, number]) {
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(ancho, 0)
+  ihdr.writeUInt32BE(alto, 4)
+  ihdr[8] = 8
+  ihdr[9] = 2
+  const filas = Buffer.alloc(alto * (1 + ancho * 3))
+  for (let y = 0; y < alto; y += 1) {
+    const inicio = y * (1 + ancho * 3)
+    for (let x = 0; x < ancho; x += 1) {
+      const p = inicio + 1 + x * 3
+      filas[p] = color[0]
+      filas[p + 1] = color[1]
+      filas[p + 2] = color[2]
+    }
+  }
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(filas)),
+    chunk("IEND", Buffer.alloc(0)),
+  ])
+}
+
+function pdfSimple(texto: string) {
+  const stream = `BT /F1 16 Tf 36 100 Td (${texto}) Tj ET`
+  const objetos = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 320 180] /Contents 4 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>",
+    `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`,
+  ]
+  let cuerpo = "%PDF-1.4\n"
+  const offsets = [0]
+  objetos.forEach((objeto, indice) => {
+    offsets.push(cuerpo.length)
+    cuerpo += `${indice + 1} 0 obj\n${objeto}\nendobj\n`
+  })
+  const xref = cuerpo.length
+  let tabla = `xref\n0 ${objetos.length + 1}\n0000000000 65535 f \n`
+  for (let i = 1; i < offsets.length; i += 1) tabla += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`
+  cuerpo += `${tabla}trailer\n<< /Size ${objetos.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`
+  return Buffer.from(cuerpo)
+}
+
+const pdf = pdfSimple("Guion ficticio de CIFES")
+
+const eml = Buffer.from("From: Ana Ejemplo <ana.ejemplo@cifes.edu.co>\nSubject: Pieza ficticia lista\nDate: Mon, 30 Nov 2026 15:00:00 -0500\n\nLa pieza de ejemplo ya está lista.\n")
+
+async function main() {
+  const correo = "ronda31@cifes.edu.co"
+  const clave = "clave-ronda-31"
+  await prisma.tareaAdjunto.deleteMany({ where: { tarea: { createdBy: { email: correo } } } })
+  await prisma.tareaHistorial.deleteMany({ where: { tarea: { createdBy: { email: correo } } } })
+  await prisma.tareaEnlace.deleteMany({ where: { tarea: { createdBy: { email: correo } } } })
+  await prisma.tarea.deleteMany({ where: { createdBy: { email: correo } } })
+  await prisma.proyecto.deleteMany({ where: { leader: { email: correo } } })
+  await prisma.user.deleteMany({ where: { email: correo } })
+  const area = await prisma.area.create({ data: { name: `Ronda 31 ${Date.now()}` } })
+  const usuario = await prisma.user.create({
+    data: {
+      name: "Ana Ejemplo",
+      email: correo,
+      role: "ADMINISTRADOR",
+      areaId: area.id,
+      passwordHash: await hashClave(clave),
+    },
+  })
+  const empresa = await prisma.empresa.create({ data: { name: `Empresa ronda 31 ${Date.now()}` } })
+  const proyecto = await prisma.proyecto.create({
+    data: {
+      name: "Escuela de ejemplo",
+      description: "Área: Marketing",
+      team: "MARKETING",
+      empresaId: empresa.id,
+      leaderId: usuario.id,
+      startsAt: new Date("2026-11-01T12:00:00.000Z"),
+      targetAt: new Date("2026-12-31T12:00:00.000Z"),
+    },
+  })
+  const entregable = await prisma.entregable.create({ data: { proyectoId: proyecto.id, nombre: "Semana de ejemplo" } })
+  const tarea = await prisma.tarea.create({
+    data: {
+      title: "Pieza ficticia de colorimetría",
+      projectId: proyecto.id,
+      createdById: usuario.id,
+      assigneeId: usuario.id,
+      entregableId: entregable.id,
+      status: "EN_CURSO",
+      fechaInicio: new Date("2026-12-01T12:00:00.000Z"),
+      dueDate: new Date("2026-12-16T12:00:00.000Z"),
+      criterioAceptacion: "Se ve el dato y la marca de CIFES.",
+    },
+  })
+  await prisma.tareaHistorial.create({
+    data: { tareaId: tarea.id, campo: "estado", valorAnterior: "Pendiente", valorNuevo: "En curso", usuarioId: usuario.id },
+  })
+  await prisma.tareaEnlace.create({
+    data: { tareaId: tarea.id, url: "https://drive.google.com/file/d/ejemplo-ficticio", titulo: "Brief de ejemplo", creadoPorId: usuario.id },
+  })
+  const dir = path.join(uploadDir(), "evidencias", tarea.id)
+  await mkdir(dir, { recursive: true })
+  const archivos = [
+    { nombre: "portada.png", mime: "image/png", bytes: png(240, 120, [22, 88, 176]) },
+    { nombre: "guion.pdf", mime: "application/pdf", bytes: pdf },
+    { nombre: "correo.eml", mime: "message/rfc822", bytes: eml },
+  ]
+  for (const archivo of archivos) {
+    const clave = `${tarea.id}/ronda31-${archivo.nombre}`
+    await writeFile(path.join(uploadDir(), "evidencias", clave), archivo.bytes)
+    await prisma.tareaAdjunto.create({
+      data: { tareaId: tarea.id, nombre: archivo.nombre, mime: archivo.mime, size: archivo.bytes.length, path: clave, subidoPorId: usuario.id },
+    })
+  }
+  const salida = { email: correo, password: clave, tareaId: tarea.id }
+  await writeFile("/tmp/ronda31.json", JSON.stringify(salida))
+  console.log(JSON.stringify(salida))
+  await prisma.$disconnect()
+}
+
+main()

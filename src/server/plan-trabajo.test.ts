@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { PermisoDenegado } from "@/lib/domain"
 import { toActor } from "@/lib/actor"
 import { guardarTarea } from "@/server/proyectos"
-import { crearActividadPlan, crearEnlaceEntregable, crearEnlacePlan, crearKpiPlan, crearObservacionPlan, editarFilaPlan, editarMasivo, eliminarActividadPlan, eliminarObservacionPlan, guardarMetaContenido, listarContenidos, listarEntregables, listarPlan, moverActividad, reordenarActividades, restaurarActividadPlan } from "@/server/plan-trabajo"
+import { crearActividadPlan, crearEnlaceEntregable, crearEnlacePlan, crearKpiPlan, crearObservacionPlan, editarFilaPlan, editarMasivo, eliminarActividadPlan, eliminarEvidencia, eliminarObservacionPlan, guardarEvidencia, guardarMetaContenido, listarContenidos, listarEntregables, listarPlan, moverActividad, obtenerTareaDetalle, reordenarActividades, restaurarActividadPlan } from "@/server/plan-trabajo"
 
 const SUFIJO = ".plan@cifes.edu.co"
 
@@ -287,5 +287,27 @@ describe("permisos del plan de trabajo", () => {
     expect(enlace.titulo).toBe("Brief")
     const lista = await listarEntregables(lider.actor)
     expect(lista.find((item) => item.id === entregable.id)?.enlaces).toHaveLength(1)
+  })
+
+  it("anota el historial y guarda una evidencia de correo", async () => {
+    const lider = await persona("Líder Evidencia", "LIDER")
+    const agente = await persona("Agente Evidencia", "AGENTE")
+    const empresa = await prisma.empresa.create({ data: { name: `Empresa plan evidencia ${Date.now()}` } })
+    const proyecto = await prisma.proyecto.create({
+      data: { name: "Evidencias de prueba", description: "Área: Marketing", team: "MARKETING", empresaId: empresa.id, leaderId: lider.id, startsAt: new Date("2026-11-01"), targetAt: new Date("2026-12-31") },
+    })
+    const creada = await crearActividadPlan(lider.actor, { proyectoId: proyecto.id, titulo: "Armar la pieza ficticia" })
+    await editarFilaPlan(lider.actor, { id: creada.id, status: "EN_CURSO" })
+    const correo = Buffer.from("From: Ana Ejemplo <ana.ejemplo@cifes.edu.co>\nSubject: Pieza ficticia lista\nDate: Mon, 30 Nov 2026 15:00:00 -0500\n\nHola.\n")
+    const evidencia = await guardarEvidencia(lider.actor, { tareaId: creada.id, nombre: "pieza.eml", mime: "message/rfc822", bytes: correo })
+    const detalle = await obtenerTareaDetalle(lider.actor, creada.id)
+    expect(detalle?.creadaPor).toBe("Líder Evidencia")
+    expect(detalle?.historial.some((evento) => evento.campo === "creacion")).toBe(true)
+    expect(detalle?.historial.some((evento) => evento.campo === "estado" && evento.valorNuevo === "En curso")).toBe(true)
+    expect(detalle?.evidencias[0]).toMatchObject({ id: evidencia.id, eml: { de: "Ana Ejemplo <ana.ejemplo@cifes.edu.co>", asunto: "Pieza ficticia lista" } })
+    expect((await listarPlan(lider.actor)).find((fila) => fila.id === creada.id)?.adjuntos).toBe(1)
+    await expect(eliminarEvidencia(agente.actor, evidencia.id)).rejects.toBeInstanceOf(PermisoDenegado)
+    await eliminarEvidencia(lider.actor, evidencia.id)
+    expect(await prisma.tareaAdjunto.count({ where: { tareaId: creada.id } })).toBe(0)
   })
 })

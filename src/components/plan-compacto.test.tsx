@@ -241,7 +241,7 @@ describe("estado de la actividad", () => {
     otra.value = "2026-12-05"
     otra.blur()
     otra.value = "2026-12-05"
-    fireEvent.mouseDown(screen.getByRole("button", { name: "Parrilla" }))
+    fireEvent.mouseDown(screen.getByRole("link", { name: "Parrilla" }))
     await waitFor(() => expect(guardarCeldaAction).toHaveBeenCalledWith({ id: "t1", fechaInicio: "2026-12-05" }))
     guardarCeldaAction.mockClear()
     fireEvent.click(screen.getByRole("button", { name: "Inicio" }))
@@ -290,13 +290,22 @@ describe("estado de la actividad", () => {
     expect(screen.getByLabelText("Elegir inicio")).toBeTruthy()
   })
 
-  it("abre las observaciones bajo la fila y Escape las cierra", () => {
-    renderPlan("PENDIENTE")
-    fireEvent.click(screen.getByTestId("abrir-notas-t1"))
-    expect(screen.getByTestId("panel-actividad")).toBeTruthy()
-    expect(screen.getByTestId("nueva-observacion")).toBeTruthy()
-    fireEvent.keyDown(document, { key: "Escape" })
-    expect(screen.queryByTestId("panel-actividad")).toBeNull()
+  it("el nombre, las notas y el clip abren la página de la tarea", () => {
+    render(
+      <PlanCompacto
+        filas={[{ ...fila("PENDIENTE"), adjuntos: 2, observaciones: [{ id: "n1", autorId: "u1", autor: "Ana", cuerpo: "Nota", createdAt: "2026-11-30T12:00:00.000Z" }] }]}
+        proyectos={[{ id: "p1", name: "Escuela de ejemplo", team: "MARKETING", area: "Marketing", inicio: "2026-11-01", fin: "2026-12-31" }]}
+        entregables={[]}
+        enfocar={null}
+        onDetalles={() => undefined}
+      />,
+    )
+    expect(screen.getByRole("link", { name: "Parrilla" }).getAttribute("href")).toBe("/plan/tarea/t1")
+    expect(screen.getByTestId("abrir-notas-t1").getAttribute("href")).toBe("/plan/tarea/t1#observaciones")
+    expect(screen.getByTestId("abrir-notas-t1").textContent).toContain("1")
+    const clip = screen.getByTestId("evidencias-t1")
+    expect(clip.getAttribute("href")).toBe("/plan/tarea/t1#evidencias")
+    expect(clip.textContent).toContain("2")
   })
 
   it("muestra la fecha en la celda, acepta texto y no borra con un check vacío", async () => {
@@ -393,12 +402,14 @@ describe("estado de la actividad", () => {
     expect(screen.getByTestId("enlaces-entregable-e1")).toBeTruthy()
     fireEvent.click(screen.getByTestId("enlaces-entregable-e1"))
     expect(screen.getByTestId("nuevo-enlace")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Fin" }).className).toContain("text-red-700")
+    expect(screen.getByRole("button", { name: "Fin" }).className).toContain("text-orange-600")
+    expect(screen.getByRole("button", { name: "Inicio" }).className).toContain("text-[#98A2B3]")
     const criterio = screen.getByTestId("abrir-criterio-t1")
-    expect(criterio.className).toContain("text-[#98A2B3]")
-    fireEvent.click(criterio)
-    fireEvent.change(screen.getByTestId("editor-criterio"), { target: { value: "Se ve el día" } })
-    fireEvent.keyDown(screen.getByTestId("editor-criterio"), { key: "Enter", ctrlKey: true })
-    expect(guardarCeldaAction).toHaveBeenCalledWith({ id: "t1", criterioAceptacion: "Se ve el día" })
+    expect(criterio.getAttribute("href")).toBe("/plan/tarea/t1#criterio")
+    fireEvent.click(screen.getByRole("button", { name: "Fin" }))
+    fireEvent.change(screen.getByLabelText("Elegir fin"), { target: { value: "01/01/1999" } })
+    fireEvent.keyDown(screen.getByLabelText("Elegir fin"), { key: "Enter" })
+    expect(guardarCeldaAction).not.toHaveBeenCalled()
+    expect(screen.getByText("El año tiene que estar entre 2000 y 2100.")).toBeTruthy()
   })
 })

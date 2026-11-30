@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useMemo, useState, type ReactNode } from "react"
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, Link2Icon, ListChecksIcon, StickyNoteIcon } from "lucide-react"
+import Link from "next/link"
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, Link2Icon, ListChecksIcon, PaperclipIcon, StickyNoteIcon } from "lucide-react"
 import { toast } from "sonner"
 import { CLASE_FECHA, colorFechaActividad } from "@/lib/entregables"
 import { EditorFecha } from "@/components/plan-compacto"
@@ -114,14 +115,14 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId }: { f
             </header>
             {delDia.map((fila) => (
               <article key={fila.tareaId} data-testid={`pieza-${fila.codigo}`} className="border-b border-[#F0F2F5]">
-                <div className="grid items-center gap-2 px-1 py-1.5 text-sm" style={{ gridTemplateColumns: "22px 72px minmax(0,1fr) 120px 28px 28px 96px 22px 22px 22px" }}>
+                <div className="grid items-center gap-2 px-1 py-1.5 text-sm" style={{ gridTemplateColumns: "22px 72px minmax(0,1fr) 120px 28px 28px 96px 22px 22px 22px 22px" }}>
                   <button type="button" aria-label={fila.estado === "HECHA" ? `Volver a pendiente ${fila.codigo}` : `Marcar hecha ${fila.codigo}`} aria-pressed={fila.estado === "HECHA"} className={`inline-flex size-4 items-center justify-center rounded border ${fila.estado === "HECHA" ? "border-[#16A34A] bg-[#16A34A] text-white" : "border-[#E4E7EC] text-transparent"}`} onClick={() => {
                     const siguiente = alternarHecha(fila.estado)
                     actualizar(fila.tareaId, { estado: siguiente })
                     void guardarCeldaAction({ id: fila.tareaId, status: siguiente }).then((resultado) => { if (!resultado.ok) { toast.error(resultado.error); actualizar(fila.tareaId, { estado: fila.estado }) } })
                   }}><CheckIcon className="size-3" /></button>
                   <span className="font-mono text-xs">{fila.codigo}</span>
-                  <span className={`truncate ${fila.estado === "HECHA" ? "text-[#98A2B3] line-through" : ""}`}>{fila.titulo}</span>
+                  <Link href={`/plan/tarea/${fila.tareaId}`} className={`truncate ${fila.estado === "HECHA" ? "text-[#98A2B3] line-through" : ""}`}>{fila.titulo}</Link>
                   <span className="flex items-center gap-1">
                     <span className={`truncate rounded-full px-1.5 py-0.5 text-[10px] font-medium ${FRENTE_COLOR[fila.frente as FrenteContenido] || "bg-[#F3F4F6]"}`}>{FRENTE_LABEL[fila.frente as FrenteContenido] || fila.frente}</span>
                   </span>
@@ -145,6 +146,10 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId }: { f
                     <Link2Icon className="size-3.5" />
                     {fila.enlaces.length > 0 ? <span className="absolute -top-1 text-[9px] text-[#1658B0]">{fila.enlaces.length}</span> : null}
                   </button>
+                  <Link data-testid={`evidencias-${fila.tareaId}`} aria-label={`Evidencias de ${fila.codigo}`} href={`/plan/tarea/${fila.tareaId}#evidencias`} className="relative text-[#98A2B3]">
+                    <PaperclipIcon className="size-3.5" />
+                    {(fila.adjuntos ?? 0) > 0 ? <span className="absolute -top-1 text-[9px] text-[#1658B0]">{fila.adjuntos}</span> : null}
+                  </Link>
                 </div>
                 {panel === fila.tareaId ? (
                   <PanelFila onCerrar={() => setPanel(null)}>

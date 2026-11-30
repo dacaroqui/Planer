@@ -120,6 +120,7 @@ export type FilaPlan = {
   enlaces?: { id: string; url: string; titulo: string; creadoPorId: string; createdAt: string }[]
   criterioAceptacion?: string
   esContenido?: boolean
+  adjuntos?: number
 }
 
 export function etiquetaArea(team: string | null, description = "") {
@@ -163,6 +164,7 @@ export function presentarTarea(input: {
   enlaces?: FilaPlan["enlaces"]
   criterioAceptacion?: string | null
   esContenido?: boolean
+  adjuntos?: number
 }): FilaPlan {
   const parsed = parsearTituloPlan(input.title)
   const guardados = input.participantes ? partirParticipantes(input.participantes) : []
@@ -203,6 +205,7 @@ export function presentarTarea(input: {
     enlaces: input.enlaces ?? [],
     criterioAceptacion: input.criterioAceptacion ?? "",
     esContenido: Boolean(input.esContenido),
+    adjuntos: input.adjuntos ?? 0,
   }
 }
 

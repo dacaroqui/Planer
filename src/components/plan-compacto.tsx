@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react"
 import Link from "next/link"
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
-import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ClockIcon, GripVerticalIcon, Link2Icon, ListChecksIcon, MoveHorizontalIcon, StickyNoteIcon, TargetIcon, Trash2Icon, XIcon } from "lucide-react"
+import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ClockIcon, GripVerticalIcon, Link2Icon, ListChecksIcon, MoveHorizontalIcon, PaperclipIcon, StickyNoteIcon, TargetIcon, Trash2Icon, XIcon } from "lucide-react"
 import { PanelActividad } from "@/components/panel-actividad"
 import { toast } from "sonner"
 import { Avatar } from "@/components/iconos-planer"
@@ -63,6 +63,15 @@ function interpretarFecha(texto: string) {
   return fechaCompleta(iso) ? iso : null
 }
 
+function mensajeFecha(texto: string) {
+  const valor = texto.trim()
+  const iso = valor.match(/^(\d{4})-\d{2}-\d{2}$/)
+  const textoCorto = valor.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2}|\d{4})$/)
+  const anio = iso ? Number(iso[1]) : textoCorto ? (textoCorto[3].length === 2 ? 2000 + Number(textoCorto[3]) : Number(textoCorto[3])) : null
+  if (anio != null && !anioAceptado(anio)) return "El año tiene que estar entre 2000 y 2100."
+  return "Escribe una fecha completa (dd/mm/aaaa)"
+}
+
 function conBarras(texto: string) {
   if (texto.includes("-") || texto.includes("/") || texto.includes(".")) return texto
   const digitos = texto.replace(/\D/g, "").slice(0, 8)
@@ -83,7 +92,7 @@ function fechaVisible(iso: string | null) {
   return anio === new Date().getFullYear() ? base : `${base} ${anio}`
 }
 
-const COLUMNAS_FILA = "22px minmax(0,1fr) 28px 64px 22px 72px 72px 68px minmax(100px,150px) 22px 22px 22px max-content 28px"
+const COLUMNAS_FILA = "22px minmax(0,1fr) 28px 64px 22px 72px 72px 68px minmax(100px,150px) 22px 22px 22px 22px max-content 28px"
 
 function etiquetaKpi(fila: FilaPlan) {
   const vinculado = fila.kpisDisponibles?.find((item) => item.id === fila.kpiId)
@@ -286,7 +295,7 @@ export function EditorFecha({
 }) {
   const etiqueta = etiquetaProp || (campo === "inicio" ? "Inicio" : "Fin")
   const calendario = useRef<HTMLInputElement>(null)
-  const [aviso, setAviso] = useState(false)
+  const [aviso, setAviso] = useState<string | null>(null)
   const [pulso, setPulso] = useState(false)
   const previa = useRef(valor)
   const pop = useCerrarPopover(abierta, onCerrar, {
@@ -306,8 +315,8 @@ export function EditorFecha({
   }
   function confirmar(texto: string) {
     const iso = interpretarFecha(texto)
-    if (!iso) { setAviso(true); return }
-    setAviso(false)
+    if (!iso) { setAviso(mensajeFecha(texto)); return }
+    setAviso(null)
     onGuardar(iso)
   }
   function confirmarSiCambio() {
@@ -328,13 +337,13 @@ export function EditorFecha({
       <span className={abierta ? "hidden" : "pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded bg-[#15122A] px-2 py-1 text-[10px] text-white group-hover/fecha:block"}>{etiqueta} {fechaCorta(valor)}</span>
       {abierta ? (
         <span className="absolute left-0 z-40 mt-1 flex w-max flex-wrap items-center gap-1 rounded border border-[#1658B0] bg-white p-1 shadow">
-          <input autoFocus data-fecha-texto aria-label={`Elegir ${etiqueta.toLowerCase()}`} inputMode="numeric" placeholder="dd/mm/aaaa" value={textoVisible(borrador)} onChange={(event) => { onBorrador(conBarras(event.target.value)); setAviso(false) }} onKeyDown={(event) => { if (event.key === "Enter") { const iso = interpretarFecha(event.currentTarget.value); if (iso) { event.preventDefault(); confirmar(event.currentTarget.value) } else if (event.currentTarget.value.trim()) setAviso(true) } if (event.key === "Escape") onCerrar() }} className="h-8 w-28 rounded border border-[#E4E7EC] px-1 text-sm" />
+          <input autoFocus data-fecha-texto aria-label={`Elegir ${etiqueta.toLowerCase()}`} inputMode="numeric" placeholder="dd/mm/aaaa" value={textoVisible(borrador)} onChange={(event) => { onBorrador(conBarras(event.target.value)); setAviso(null) }} onKeyDown={(event) => { if (event.key === "Enter") { const iso = interpretarFecha(event.currentTarget.value); if (iso) { event.preventDefault(); confirmar(event.currentTarget.value) } else if (event.currentTarget.value.trim()) setAviso(mensajeFecha(event.currentTarget.value)) } if (event.key === "Escape") onCerrar() }} className="h-8 w-28 rounded border border-[#E4E7EC] px-1 text-sm" />
           <button type="button" aria-label={`Calendario ${etiqueta.toLowerCase()}`} className="inline-flex size-7 items-center justify-center rounded border border-[#E4E7EC] text-[#1658B0]" onClick={() => calendario.current?.showPicker?.()}><CalendarIcon className="size-3.5" /></button>
           <input ref={calendario} tabIndex={-1} aria-hidden type="date" className="sr-only" value={isoCalendario} onChange={(event) => { if (fechaCompleta(event.target.value)) onGuardar(event.target.value) }} />
           <button type="button" aria-label={`Guardar ${etiqueta.toLowerCase()}`} className="inline-flex size-7 items-center justify-center rounded bg-[#1658B0] text-white" onClick={() => confirmar(textoVisible(borrador))}><CheckIcon className="size-3.5" /></button>
           <button type="button" aria-label={`Cancelar ${etiqueta.toLowerCase()}`} className="inline-flex size-7 items-center justify-center rounded border border-[#E4E7EC]" onClick={onCerrar}><XIcon className="size-3.5" /></button>
           <button type="button" aria-label={`Quitar ${etiqueta.toLowerCase()}`} className="h-7 rounded border border-[#E4E7EC] px-1 text-[11px]" onClick={() => onGuardar(null)}>Quitar</button>
-          {aviso ? <span className="basis-full text-[11px] text-amber-700">Escribe una fecha completa (dd/mm/aaaa)</span> : null}
+          {aviso ? <span className="basis-full text-[11px] text-amber-700">{aviso}</span> : null}
         </span>
       ) : null}
     </span>
@@ -456,11 +465,8 @@ function Fila({
   const [unidadKpi, setUnidadKpi] = useState("")
   const [gente, setGente] = useState(false)
   const [busca, setBusca] = useState("")
-  const [titulo, setTitulo] = useState(false)
   const [borrar, setBorrar] = useState(false)
   const [estadoAbierto, setEstadoAbierto] = useState(false)
-  const [panel, setPanel] = useState<null | "notas" | "criterio">(null)
-  const panelPop = useCerrarPopover(panel !== null, () => setPanel(null), { ignorarMousedown: (event) => Boolean((event.target as HTMLElement | null)?.closest?.("[data-notas]")) })
   const estadoPop = useCerrarPopover(estadoAbierto, () => setEstadoAbierto(false))
   const kpiPop = useCerrarPopover(kpi, () => { setKpi(false); setNuevoKpi(false) })
   const gentePop = useCerrarPopover(gente, () => setGente(false))
@@ -536,11 +542,7 @@ function Fila({
           <button type="button" aria-label={fila.estado === "HECHA" ? `Volver a pendiente ${fila.actividad}` : `Marcar hecha ${fila.actividad}`} aria-pressed={fila.estado === "HECHA"} className={`inline-flex size-4 shrink-0 items-center justify-center rounded border ${fila.estado === "HECHA" ? "border-[#16A34A] bg-[#16A34A] text-white" : "border-[#E4E7EC] text-transparent hover:text-[#16A34A]"}`} onClick={() => { const siguiente = alternarHecha(fila.estado); void guardar({ estado: siguiente }, { id: fila.id, status: siguiente }) }}>
             <CheckIcon className="size-3" />
           </button>
-          {titulo ? (
-            <input autoFocus aria-label="Título" defaultValue={fila.actividad} className="h-7 min-w-0 flex-1 rounded border border-[#1658B0] px-1" onBlur={(event) => { setTitulo(false); const valor = event.target.value.trim(); if (valor.length >= 3 && valor !== fila.actividad) void guardar({ actividad: valor }, { id: fila.id, title: valor }) }} />
-          ) : (
-            <button type="button" className={`min-w-0 flex-1 truncate text-left ${fila.estado === "HECHA" ? "text-[#98A2B3] line-through" : ""}`} title={fila.actividad} onClick={() => fila.puedeEditar && setTitulo(true)}>{fila.actividad}</button>
-          )}
+          <Link href={`/plan/tarea/${fila.id}`} className={`min-w-0 flex-1 truncate text-left ${fila.estado === "HECHA" ? "text-[#98A2B3] line-through" : "text-[#15122A]"}`} title={fila.actividad}>{fila.actividad}</Link>
         </span>
         <span ref={(nodo) => { gentePop.caja.current = nodo }} className="relative">
           <button ref={gentePop.disparador} type="button" aria-label={`Responsable ${fila.responsable}`} title={fila.responsable} onClick={() => setGente((valor) => !valor)}><Avatar nombre={fila.responsableId ? fila.responsable : "?"} /></button>
@@ -596,20 +598,26 @@ function Fila({
             </span>
           ) : null}
         </span>
-        <span data-notas className="flex items-center justify-center">
-          <button type="button" data-testid={`abrir-criterio-${fila.id}`} aria-label={`Criterio de ${fila.actividad}`} aria-expanded={panel === "criterio"} className={fila.criterioAceptacion?.trim() ? "text-emerald-600" : "text-[#98A2B3]"} onClick={() => setPanel((valor) => valor === "criterio" ? null : "criterio")}><ListChecksIcon className="size-3.5" /></button>
+        <span className="flex items-center justify-center">
+          <Link data-testid={`abrir-criterio-${fila.id}`} aria-label={`Criterio de ${fila.actividad}`} href={`/plan/tarea/${fila.id}#criterio`} className={fila.criterioAceptacion?.trim() ? "text-emerald-600" : "text-[#98A2B3]"}><ListChecksIcon className="size-3.5" /></Link>
         </span>
-        <span data-notas className="flex items-center justify-center">
-          <button ref={panelPop.disparador} type="button" data-testid={`abrir-notas-${fila.id}`} aria-label={`Observaciones de ${fila.actividad}`} aria-expanded={panel !== null} className="relative text-[#98A2B3] hover:text-[#1658B0]" onClick={() => setPanel((valor) => valor === "notas" ? null : "notas")}>
+        <span className="flex items-center justify-center">
+          <Link data-testid={`abrir-notas-${fila.id}`} aria-label={`Observaciones de ${fila.actividad}`} href={`/plan/tarea/${fila.id}#observaciones`} className="relative text-[#98A2B3] hover:text-[#1658B0]">
             <StickyNoteIcon className="size-3.5" />
             {(fila.observaciones?.length ?? 0) > 0 ? <span className="absolute -top-1 -right-1 text-[9px] text-[#1658B0]">{fila.observaciones?.length}</span> : null}
-          </button>
+          </Link>
         </span>
-        <span data-notas className="flex items-center justify-center">
-          <button type="button" data-testid={`abrir-enlaces-${fila.id}`} aria-label={`Enlaces de ${fila.actividad}`} aria-expanded={panel !== null} className="relative text-[#98A2B3] hover:text-[#1658B0]" onClick={() => setPanel((valor) => valor === "notas" ? null : "notas")}>
+        <span className="flex items-center justify-center">
+          <Link data-testid={`abrir-enlaces-${fila.id}`} aria-label={`Enlaces de ${fila.actividad}`} href={`/plan/tarea/${fila.id}#enlaces`} className="relative text-[#98A2B3] hover:text-[#1658B0]">
             <Link2Icon className="size-3.5" />
             {(fila.enlaces?.length ?? 0) > 0 ? <span className="absolute -top-1 -right-1 text-[9px] text-[#1658B0]">{fila.enlaces?.length}</span> : null}
-          </button>
+          </Link>
+        </span>
+        <span className="flex items-center justify-center">
+          <Link data-testid={`evidencias-${fila.id}`} aria-label={`Evidencias de ${fila.actividad}`} href={`/plan/tarea/${fila.id}#evidencias`} className="relative text-[#98A2B3] hover:text-[#1658B0]">
+            <PaperclipIcon className="size-3.5" />
+            {(fila.adjuntos ?? 0) > 0 ? <span className="absolute -top-1 -right-2 text-[9px] text-[#1658B0]">{fila.adjuntos}</span> : null}
+          </Link>
         </span>
         <span className="relative">
           <button type="button" aria-expanded={menu !== "cerrado"} aria-haspopup="menu" className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[#E4E7EC] bg-white px-1.5 text-[11px] font-medium text-[#1658B0]" onClick={() => setMenu((valor) => valor === "cerrado" ? "entregables" : "cerrado")}>
@@ -642,22 +650,6 @@ function Fila({
           <button type="button" aria-label={`Eliminar ${fila.actividad}`} className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-[#98A2B3] opacity-0 group-hover:opacity-100 focus:opacity-100" onClick={() => setBorrar(true)}><Trash2Icon className="size-3.5" /></button>
         </span>
       </div>
-      {panel ? (
-        <div ref={(nodo) => { panelPop.caja.current = nodo }}>
-          <PanelActividad
-            tareaId={fila.id}
-            actorId={actorId}
-            puedeEditar={fila.puedeEditar}
-            observaciones={fila.observaciones ?? []}
-            enlaces={fila.enlaces ?? []}
-            criterio={fila.criterioAceptacion || ""}
-            enfocarCriterio={panel === "criterio"}
-            onCriterio={(valor) => onCambio((items) => items.map((item) => item.id === fila.id ? { ...item, criterioAceptacion: valor } : item))}
-            onObservaciones={(lista) => onCambio((items) => items.map((item) => item.id === fila.id ? { ...item, observaciones: lista } : item))}
-            onEnlaces={(lista) => onCambio((items) => items.map((item) => item.id === fila.id ? { ...item, enlaces: lista } : item))}
-          />
-        </div>
-      ) : null}
       {nivel === 0 && abierta ? (
         <div>
           {hijas.map((hija) => <Fila key={hija.id} fila={hija} hijas={[]} nivel={1} proyecto={proyecto} proyectos={proyectos} entregables={entregables} responsables={responsables} sobre={sobre} onCambio={onCambio} onCrear={onCrear} onMover={onMover} actorId={actorId} />)}

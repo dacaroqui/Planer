@@ -117,6 +117,8 @@ model User {
   entregables        Entregable[]        @relation("EntregableResponsable")
   observacionesTarea TareaObservacion[]  @relation("ObservacionAutor")
   enlacesTarea       TareaEnlace[]       @relation("EnlaceCreador")
+  adjuntosTarea      TareaAdjunto[]      @relation("AdjuntoAutor")
+  historialTarea     TareaHistorial[]    @relation("HistorialAutor")
   observacionesEntregable EntregableObservacion[] @relation("ObservacionEntregableAutor")
   enlacesEntregable  EntregableEnlace[]  @relation("EnlaceEntregableCreador")
   metasContenido     MetaContenido[]
@@ -280,6 +282,8 @@ model Tarea {
   registros       Comment[]
   observaciones   TareaObservacion[]
   enlaces         TareaEnlace[]
+  adjuntos        TareaAdjunto[]
+  historial       TareaHistorial[]
   contenido       ContenidoPieza?
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
@@ -339,6 +343,35 @@ model TareaEnlace {
   creadoPorId String
   creadoPor   User     @relation("EnlaceCreador", fields: [creadoPorId], references: [id])
   createdAt   DateTime @default(now())
+
+  @@index([tareaId, createdAt])
+}
+
+model TareaAdjunto {
+  id          String   @id @default(cuid())
+  tareaId     String
+  tarea       Tarea    @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  nombre      String
+  mime        String
+  size        Int
+  path        String
+  subidoPorId String
+  subidoPor   User     @relation("AdjuntoAutor", fields: [subidoPorId], references: [id])
+  createdAt   DateTime @default(now())
+
+  @@index([tareaId, createdAt])
+}
+
+model TareaHistorial {
+  id            String   @id @default(cuid())
+  tareaId       String
+  tarea         Tarea    @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  campo         String
+  valorAnterior String   @default("")
+  valorNuevo    String   @default("")
+  usuarioId     String
+  usuario       User     @relation("HistorialAutor", fields: [usuarioId], references: [id])
+  createdAt     DateTime @default(now())
 
   @@index([tareaId, createdAt])
 }

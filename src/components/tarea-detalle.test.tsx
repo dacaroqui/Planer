@@ -1,0 +1,65 @@
+/**
+ * @vitest-environment happy-dom
+ */
+import { cleanup, render, screen } from "@testing-library/react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { TareaDetalle, type TareaVista } from "@/components/tarea-detalle"
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock("@/server/plan-actions", () => ({
+  guardarCeldaAction: vi.fn(),
+  crearObservacionAction: vi.fn(),
+  crearEnlaceAction: vi.fn(),
+  eliminarObservacionAction: vi.fn(),
+  eliminarEnlaceAction: vi.fn(),
+  eliminarEvidenciaAction: vi.fn(),
+}))
+
+afterEach(cleanup)
+
+const tarea: TareaVista = {
+  id: "t1",
+  titulo: "Pieza ficticia de colorimetría",
+  proyectoId: "p1",
+  proyecto: "Escuela de ejemplo",
+  entregableId: "e1",
+  entregable: "Semana de ejemplo",
+  estado: "EN_CURSO",
+  responsableId: "u1",
+  responsable: "Ana Ejemplo",
+  inicio: "2026-12-01",
+  fin: "2026-12-16",
+  criterio: "Se ve el dato y la marca.",
+  puedeEditar: true,
+  creadaEl: "2026-11-30T20:40:00.000Z",
+  creadaPor: "Ana Ejemplo",
+  observaciones: [],
+  enlaces: [{ id: "l1", url: "https://drive.google.com/file/d/ejemplo", titulo: "Brief", creadoPorId: "u1", createdAt: "2026-11-30T20:00:00.000Z" }],
+  evidencias: [
+    { id: "a1", nombre: "portada.png", mime: "image/png", size: 120, subidoPorId: "u1", subidoPor: "Ana Ejemplo", createdAt: "2026-11-30T20:00:00.000Z", eml: null },
+    { id: "a2", nombre: "guion.pdf", mime: "application/pdf", size: 240, subidoPorId: "u1", subidoPor: "Ana Ejemplo", createdAt: "2026-11-30T20:00:00.000Z", eml: null },
+    { id: "a3", nombre: "correo.eml", mime: "message/rfc822", size: 80, subidoPorId: "u1", subidoPor: "Ana Ejemplo", createdAt: "2026-11-30T20:00:00.000Z", eml: { de: "Ana Ejemplo <ana.ejemplo@cifes.edu.co>", asunto: "Pieza lista", fecha: "Mon, 30 Nov 2026 15:00:00 -0500" } },
+  ],
+  historial: [{ id: "h1", campo: "estado", valorAnterior: "Pendiente", valorNuevo: "En curso", usuario: "Ana Ejemplo", createdAt: "2026-11-30T21:00:00.000Z" }],
+  responsables: [{ id: "u1", name: "Ana Ejemplo" }],
+}
+
+describe("página de la tarea", () => {
+  it("muestra la ruta, las evidencias y el historial", () => {
+    render(<TareaDetalle tarea={tarea} actorId="u1" />)
+    expect(screen.getByRole("link", { name: "Volver al plan" }).getAttribute("href")).toBe("/plan")
+    expect(screen.getByRole("navigation", { name: "Ruta" }).textContent).toMatch(/Escuela de ejemplo/)
+    expect(screen.getByRole("navigation", { name: "Ruta" }).textContent).toMatch(/Semana de ejemplo/)
+    expect(screen.getByText(/Creada el/)).toBeTruthy()
+    expect(screen.getByText(/por Ana Ejemplo/)).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Inicio" }).className).toContain("text-emerald-600")
+    expect(screen.getByRole("button", { name: "Fin" }).className).toContain("text-orange-600")
+    expect(screen.getByRole("img", { name: "portada.png" }).getAttribute("src")).toBe("/api/plan/evidencias/a1")
+    expect(screen.getByTitle("guion.pdf").tagName).toBe("IFRAME")
+    expect(screen.getByText("Ana Ejemplo <ana.ejemplo@cifes.edu.co>")).toBeTruthy()
+    expect(screen.getByText("Pieza lista")).toBeTruthy()
+    expect(screen.getByText(/Cambió estado/)).toBeTruthy()
+    expect(screen.getAllByText("Brief").length).toBeGreaterThan(0)
+  })
+})
