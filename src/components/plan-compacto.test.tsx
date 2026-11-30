@@ -1,7 +1,7 @@
 /**
  * @vitest-environment happy-dom
  */
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, createEvent, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { FilaPlan } from "@/lib/plan-trabajo"
 
@@ -140,8 +140,8 @@ describe("estado de la actividad", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Inicio" })[0])
     expect(screen.getByLabelText("Elegir inicio")).toBeTruthy()
     fireEvent.change(screen.getByLabelText("Elegir inicio"), { target: { value: "2026-12-01" } })
-    fireEvent.click(screen.getByRole("button", { name: "Guardar inicio" }))
     expect(guardarCeldaAction).toHaveBeenCalledWith({ id: "t1", fechaInicio: "2026-12-01" })
+    expect(screen.queryByLabelText("Elegir inicio")).toBeNull()
     fireEvent.click(screen.getAllByRole("button", { name: "Inicio" })[0])
     fireEvent.click(screen.getByRole("button", { name: "Quitar inicio" }))
     expect(guardarCeldaAction).toHaveBeenCalledWith({ id: "t1", fechaInicio: null })
@@ -199,5 +199,92 @@ describe("estado de la actividad", () => {
     fireEvent.pointerMove(document, { pointerId: 1, isPrimary: true, clientX: 12, clientY: 70 })
     fireEvent.pointerUp(document, { pointerId: 1, isPrimary: true, clientX: 12, clientY: 70 })
     await waitFor(() => expect(reordenarPlanAction).toHaveBeenCalled())
+    // dnd-kit swallows the next click for 50ms after a drop.
+    await new Promise((resolver) => setTimeout(resolver, 60))
+  })
+
+  it("guarda la fecha sin perderla al calendario nativo, aísla las pistas y no tapa Mover", async () => {
+    guardarCeldaAction.mockResolvedValue({ ok: true })
+    renderPlan("PENDIENTE")
+    const inicio = screen.getByRole("button", { name: "Inicio" })
+    const caja = inicio.parentElement
+    expect(caja?.classList.contains("group/fecha")).toBe(true)
+    expect(caja?.classList.contains("group")).toBe(false)
+    const pista = caja?.querySelector("span")
+    expect(pista?.className).toContain("group-hover/fecha:block")
+    expect(pista?.className.includes("group-hover:block")).toBe(false)
+    const fin = screen.getByRole("button", { name: "Fin" })
+    expect(fin.parentElement?.classList.contains("group/fecha")).toBe(true)
+    expect(fin.parentElement).not.toBe(caja)
+    fireEvent.click(inicio)
+    expect(inicio.parentElement?.className).toContain("z-40")
+    expect(inicio.parentElement?.querySelector("span")?.className).not.toContain("group-hover/fecha")
+    expect(screen.getByRole("button", { name: "Guardar inicio" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Cancelar inicio" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Quitar inicio" })).toBeTruthy()
+    const campo = screen.getByLabelText("Elegir inicio") as HTMLInputElement
+    campo.focus()
+    fireEvent.mouseDown(document.documentElement)
+    fireEvent.mouseDown(campo.closest("[data-arrastre]") as HTMLElement)
+    campo.focus()
+    await waitFor(() => expect(screen.getByLabelText("Elegir inicio")).toBeTruthy())
+    expect(guardarCeldaAction).not.toHaveBeenCalled()
+    fireEvent.change(campo, { target: { value: "2026-12-08" } })
+    expect(guardarCeldaAction).toHaveBeenCalledWith({ id: "t1", fechaInicio: "2026-12-08" })
+    expect(screen.queryByLabelText("Elegir inicio")).toBeNull()
+    guardarCeldaAction.mockClear()
+    fireEvent.click(screen.getByRole("button", { name: "Inicio" }))
+    const otra = screen.getByLabelText("Elegir inicio") as HTMLInputElement
+    otra.focus()
+    otra.value = "2026-12-05"
+    otra.blur()
+    otra.value = "2026-12-05"
+    fireEvent.mouseDown(screen.getByRole("button", { name: "Parrilla" }))
+    await waitFor(() => expect(guardarCeldaAction).toHaveBeenCalledWith({ id: "t1", fechaInicio: "2026-12-05" }))
+    guardarCeldaAction.mockClear()
+    fireEvent.click(screen.getByRole("button", { name: "Inicio" }))
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar inicio" }))
+    expect(guardarCeldaAction).not.toHaveBeenCalled()
+    expect(screen.queryByLabelText("Elegir inicio")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Inicio" }))
+    fireEvent.keyDown(screen.getByLabelText("Elegir inicio"), { key: "Escape" })
+    expect(guardarCeldaAction).not.toHaveBeenCalled()
+    expect(screen.queryByLabelText("Elegir inicio")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Fin" }))
+    fireEvent.keyDown(screen.getByLabelText("Elegir fin"), { key: "Enter" })
+    expect(guardarCeldaAction).toHaveBeenCalledWith({ id: "t1", fechaFin: "2026-12-20" })
+    guardarCeldaAction.mockClear()
+    fireEvent.click(screen.getByRole("button", { name: "Fin" }))
+    fireEvent.click(screen.getByRole("button", { name: "Guardar fin" }))
+    expect(guardarCeldaAction).toHaveBeenCalledWith({ id: "t1", fechaFin: "2026-12-20" })
+    guardarCeldaAction.mockClear()
+    fireEvent.click(screen.getByRole("button", { name: "Fin" }))
+    fireEvent.click(screen.getByRole("button", { name: "Quitar fin" }))
+    expect(guardarCeldaAction).toHaveBeenCalledWith({ id: "t1", fechaFin: null })
+    const basura = screen.getByRole("button", { name: "Eliminar Parrilla" })
+    const mover = screen.getByRole("button", { name: "Mover" })
+    expect(basura.classList.contains("absolute")).toBe(false)
+    expect(mover.className).toContain("whitespace-nowrap")
+    expect(basura.parentElement).not.toBe(mover.parentElement)
+    const filaDom = basura.closest("[data-arrastre]") as HTMLElement
+    expect(filaDom.style.gridTemplateColumns.trim().endsWith("28px")).toBe(true)
+  })
+
+  it("Enter no guarda una fecha vacía o incompleta", () => {
+    guardarCeldaAction.mockResolvedValue({ ok: true })
+    renderPlan("PENDIENTE")
+    fireEvent.click(screen.getByRole("button", { name: "Inicio" }))
+    const campo = screen.getByLabelText("Elegir inicio")
+    const vacio = createEvent.keyDown(campo, { key: "Enter" })
+    fireEvent(campo, vacio)
+    expect(vacio.defaultPrevented).toBe(false)
+    expect(guardarCeldaAction).not.toHaveBeenCalled()
+    expect(screen.getByLabelText("Elegir inicio")).toBeTruthy()
+    fireEvent.change(campo, { target: { value: "2026-13-40" } })
+    const incompleto = createEvent.keyDown(screen.getByLabelText("Elegir inicio"), { key: "Enter" })
+    fireEvent(screen.getByLabelText("Elegir inicio"), incompleto)
+    expect(incompleto.defaultPrevented).toBe(false)
+    expect(guardarCeldaAction).not.toHaveBeenCalled()
+    expect(screen.getByLabelText("Elegir inicio")).toBeTruthy()
   })
 })
