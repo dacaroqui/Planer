@@ -5,7 +5,7 @@ import { DatoPersonalError } from "@/lib/datos-personales"
 import { DomainError, PermisoDenegado } from "@/lib/domain"
 import { ESTADOS_TAREA, type EstadoTareaPlan } from "@/lib/plan-trabajo"
 import { requireActor } from "@/server/session"
-import { asignarEntregable, crearActividadPlan, crearEnlacePlan, crearEntregable, crearKpiPlan, crearObservacionPlan, crearProyectoPlan, deshacerAlta, editarFilaPlan, editarMasivo, eliminarActividadPlan, eliminarEnlacePlan, eliminarObservacionPlan, guardarFechaContenido, guardarMetaContenido, moverActividad, renombrarEntregable, reordenarActividades, restaurarActividadPlan, vincularKpiActividad, type FotoActividad } from "@/server/plan-trabajo"
+import { asignarEntregable, crearActividadPlan, crearEnlacePlan, crearEntregable, crearKpiPlan, crearObservacionPlan, crearProyectoPlan, deshacerAlta, editarFilaPlan, editarMasivo, eliminarActividadPlan, eliminarEnlacePlan, eliminarObservacionPlan, crearEnlaceEntregable, crearObservacionEntregable, eliminarEnlaceEntregable, eliminarObservacionEntregable, guardarFechaContenido, guardarMetaContenido, moverActividad, renombrarEntregable, reordenarActividades, restaurarActividadPlan, vincularKpiActividad, type FotoActividad } from "@/server/plan-trabajo"
 
 export type ResultadoPlan = { ok: true; message: string; id?: string } | { ok: false; error: string; codigo?: string }
 
@@ -161,6 +161,7 @@ export async function guardarCeldaAction(input: {
   kpiActual?: string | null
   projectId?: string
   parentId?: string | null
+  criterioAceptacion?: string | null
 }): Promise<ResultadoPlan> {
   const actor = await requireActor()
   try {
@@ -181,6 +182,7 @@ export async function guardarCeldaAction(input: {
       kpiActual: input.kpiActual,
       projectId: input.projectId,
       parentId: input.parentId,
+      criterioAceptacion: input.criterioAceptacion,
     })
     refrescarPlan()
     return { ok: true, message: "Cambio guardado." }
@@ -302,6 +304,50 @@ export async function eliminarEnlaceAction(id: string) {
   const actor = await requireActor()
   try {
     await eliminarEnlacePlan(actor, id)
+    refrescarPlan()
+    return { ok: true as const, message: "Enlace eliminado." }
+  } catch (error) {
+    return fallo(error)
+  }
+}
+
+export async function crearObservacionEntregableAction(input: { entregableId: string; cuerpo: string; revisado?: boolean }) {
+  const actor = await requireActor()
+  try {
+    const observacion = await crearObservacionEntregable(actor, input)
+    refrescarPlan()
+    return { ok: true as const, observacion }
+  } catch (error) {
+    return fallo(error)
+  }
+}
+
+export async function eliminarObservacionEntregableAction(id: string) {
+  const actor = await requireActor()
+  try {
+    await eliminarObservacionEntregable(actor, id)
+    refrescarPlan()
+    return { ok: true as const, message: "Observación eliminada." }
+  } catch (error) {
+    return fallo(error)
+  }
+}
+
+export async function crearEnlaceEntregableAction(input: { entregableId: string; url: string; titulo?: string }) {
+  const actor = await requireActor()
+  try {
+    const enlace = await crearEnlaceEntregable(actor, input)
+    refrescarPlan()
+    return { ok: true as const, enlace }
+  } catch (error) {
+    return fallo(error)
+  }
+}
+
+export async function eliminarEnlaceEntregableAction(id: string) {
+  const actor = await requireActor()
+  try {
+    await eliminarEnlaceEntregable(actor, id)
     refrescarPlan()
     return { ok: true as const, message: "Enlace eliminado." }
   } catch (error) {

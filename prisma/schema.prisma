@@ -117,6 +117,8 @@ model User {
   entregables        Entregable[]        @relation("EntregableResponsable")
   observacionesTarea TareaObservacion[]  @relation("ObservacionAutor")
   enlacesTarea       TareaEnlace[]       @relation("EnlaceCreador")
+  observacionesEntregable EntregableObservacion[] @relation("ObservacionEntregableAutor")
+  enlacesEntregable  EntregableEnlace[]  @relation("EnlaceEntregableCreador")
   metasContenido     MetaContenido[]
 }
 
@@ -231,6 +233,8 @@ model Entregable {
   responsable     User?     @relation("EntregableResponsable", fields: [responsableId], references: [id], onDelete: SetNull)
   orden           Int       @default(0)
   tareas          Tarea[]
+  observaciones   EntregableObservacion[]
+  enlaces         EntregableEnlace[]
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -267,6 +271,7 @@ model Tarea {
   participantes   String?
   bloqueo         String?
   notaRol         String?
+  criterioAceptacion String?
   orden           Int         @default(0)
   entregableId    String?
   entregable      Entregable? @relation(fields: [entregableId], references: [id], onDelete: SetNull)
@@ -286,6 +291,31 @@ model Tarea {
   @@index([assigneeId, createdAt])
   @@index([assigneeId, completedAt])
   @@index([experimentoId])
+}
+
+model EntregableObservacion {
+  id           String     @id @default(cuid())
+  entregableId String
+  entregable   Entregable @relation(fields: [entregableId], references: [id], onDelete: Cascade)
+  autorId      String
+  autor        User       @relation("ObservacionEntregableAutor", fields: [autorId], references: [id])
+  cuerpo       String
+  createdAt    DateTime   @default(now())
+
+  @@index([entregableId, createdAt])
+}
+
+model EntregableEnlace {
+  id           String     @id @default(cuid())
+  entregableId String
+  entregable   Entregable @relation(fields: [entregableId], references: [id], onDelete: Cascade)
+  url          String
+  titulo       String?
+  creadoPorId  String
+  creadoPor    User       @relation("EnlaceEntregableCreador", fields: [creadoPorId], references: [id])
+  createdAt    DateTime   @default(now())
+
+  @@index([entregableId, createdAt])
 }
 
 model TareaObservacion {

@@ -1,32 +1,49 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { CheckIcon, Trash2Icon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 import { IconoEnlace } from "@/components/icono-enlace"
 import { dominioEnlace, urlPublica, type EnlaceVista, type ObservacionVista } from "@/lib/contenidos"
 import { tiempoRelativo } from "@/lib/planer-ui"
-import { crearEnlaceAction, crearObservacionAction, eliminarEnlaceAction, eliminarObservacionAction } from "@/server/plan-actions"
+import { crearEnlaceAction, crearEnlaceEntregableAction, crearObservacionAction, crearObservacionEntregableAction, eliminarEnlaceAction, eliminarEnlaceEntregableAction, eliminarObservacionAction, eliminarObservacionEntregableAction, guardarCeldaAction } from "@/server/plan-actions"
 
 export function PanelActividad({
-  tareaId, actorId, puedeEditar, observaciones, enlaces, onObservaciones, onEnlaces,
+  tareaId, entregableId, actorId, puedeEditar, observaciones, enlaces, onObservaciones, onEnlaces, criterio, onCriterio, enfocarCriterio,
 }: {
-  tareaId: string
+  tareaId?: string
+  entregableId?: string
   actorId: string
   puedeEditar: boolean
   observaciones: ObservacionVista[]
   enlaces: EnlaceVista[]
   onObservaciones: (lista: ObservacionVista[]) => void
   onEnlaces: (lista: EnlaceVista[]) => void
+  criterio?: string
+  onCriterio?: (valor: string) => void
+  enfocarCriterio?: boolean
 }) {
   const [texto, setTexto] = useState("")
   const [revisado, setRevisado] = useState(false)
   const [url, setUrl] = useState("")
   const [titulo, setTitulo] = useState("")
+  const [editandoCriterio, setEditandoCriterio] = useState(Boolean(enfocarCriterio))
+  const [borradorCriterio, setBorradorCriterio] = useState(criterio || "")
+  useEffect(() => { if (enfocarCriterio) setEditandoCriterio(true) }, [enfocarCriterio])
+  async function guardarCriterio() {
+    if (!tareaId) return
+    const valor = borradorCriterio.trim()
+    const resultado = await guardarCeldaAction({ id: tareaId, criterioAceptacion: valor })
+    if (!resultado.ok) { toast.error(resultado.error); return }
+    onCriterio?.(valor)
+    setEditandoCriterio(false)
+  }
   async function guardarNota() {
     const cuerpo = texto.trim()
     if (cuerpo.length < 2) { toast.error("Escriba la observación."); return }
-    const resultado = await crearObservacionAction({ tareaId, cuerpo, revisado })
+    const resultado = tareaId
+      ? await crearObservacionAction({ tareaId, cuerpo, revisado })
+      : await crearObservacionEntregableAction({ entregableId: entregableId || "", cuerpo, revisado })
     if (!resultado.ok || !("observacion" in resultado)) {
       if (!resultado.ok && resultado.codigo === "dato-personal") setRevisado(true)
       toast.error(resultado.ok ? "No se pudo guardar." : resultado.error)
@@ -39,14 +56,33 @@ export function PanelActividad({
   async function guardarEnlace() {
     const limpia = urlPublica(url)
     if (!limpia) { toast.error("El enlace debe empezar por http:// o https://."); return }
-    const resultado = await crearEnlaceAction({ tareaId, url: limpia, titulo })
+    const resultado = tareaId
+      ? await crearEnlaceAction({ tareaId, url: limpia, titulo })
+      : await crearEnlaceEntregableAction({ entregableId: entregableId || "", url: limpia, titulo })
     if (!resultado.ok || !("enlace" in resultado)) { toast.error(resultado.ok ? "No se pudo guardar." : resultado.error); return }
     onEnlaces([...enlaces, resultado.enlace])
     setUrl("")
     setTitulo("")
   }
   return (
-    <div data-testid="panel-actividad" className="grid gap-3 border-t border-[#E7F0FB] bg-[#F8FAFD] px-3 py-2 md:grid-cols-2">
+    <div data-testid="panel-actividad" className="grid gap-3 border-t border-[#E7F0FB] bg-[#F8FAFD] px-3 py-2">
+      {tareaId ? (
+        <section data-testid="criterio-aceptacion">
+          <p className="mb-1 text-[11px] font-medium tracking-wide text-[#98A2B3] uppercase">Criterio de aceptación</p>
+          {editandoCriterio ? (
+            <span className="grid gap-1">
+              <textarea autoFocus data-testid="editor-criterio" aria-label="Criterio de aceptación" value={borradorCriterio} rows={3} className="rounded border border-[#1658B0] px-2 py-1 text-sm" onChange={(event) => setBorradorCriterio(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void guardarCriterio() } if (event.key === "Escape") { setBorradorCriterio(criterio || ""); setEditandoCriterio(false) } }} />
+              <span className="flex gap-1">
+                <button type="button" aria-label="Guardar criterio" className="inline-flex size-7 items-center justify-center rounded bg-[#1658B0] text-white" onClick={() => { void guardarCriterio() }}><CheckIcon className="size-3.5" /></button>
+                <button type="button" aria-label="Cancelar criterio" className="inline-flex size-7 items-center justify-center rounded border border-[#E4E7EC]" onClick={() => { setBorradorCriterio(criterio || ""); setEditandoCriterio(false) }}><XIcon className="size-3.5" /></button>
+              </span>
+            </span>
+          ) : (
+            <button type="button" className="text-left text-sm" onClick={() => { if (!puedeEditar) return; setBorradorCriterio(criterio || ""); setEditandoCriterio(true) }}>{criterio?.trim() || "Sin criterio. Pulse para escribir."}</button>
+          )}
+        </section>
+      ) : null}
+      <div className="grid gap-3 md:grid-cols-2">
       <section>
         <p className="mb-1 text-[11px] font-medium tracking-wide text-[#98A2B3] uppercase">Observaciones</p>
         <ol className="grid gap-1">
@@ -59,7 +95,7 @@ export function PanelActividad({
                 <span className="block whitespace-pre-wrap">{nota.cuerpo}</span>
               </span>
               {puedeEditar && nota.autorId === actorId ? (
-                <button type="button" aria-label="Eliminar observación" data-testid={`borrar-nota-${nota.id}`} className="text-[#98A2B3]" onClick={() => { void eliminarObservacionAction(nota.id).then((resultado) => { if (!resultado.ok) toast.error(resultado.error); else onObservaciones(observaciones.filter((item) => item.id !== nota.id)) }) }}><Trash2Icon className="size-3.5" /></button>
+                <button type="button" aria-label="Eliminar observación" data-testid={`borrar-nota-${nota.id}`} className="text-[#98A2B3]" onClick={() => { void (tareaId ? eliminarObservacionAction(nota.id) : eliminarObservacionEntregableAction(nota.id)).then((resultado) => { if (!resultado.ok) toast.error(resultado.error); else onObservaciones(observaciones.filter((item) => item.id !== nota.id)) }) }}><Trash2Icon className="size-3.5" /></button>
               ) : null}
             </li>
           ))}
@@ -80,7 +116,7 @@ export function PanelActividad({
             <li key={enlace.id} className="flex items-center gap-2 text-sm">
               <IconoEnlace url={enlace.url} />
               <a href={enlace.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-[#1658B0] hover:underline">{enlace.titulo || dominioEnlace(enlace.url)}</a>
-              {puedeEditar ? <button type="button" aria-label="Eliminar enlace" data-testid={`borrar-enlace-${enlace.id}`} className="text-[#98A2B3]" onClick={() => { void eliminarEnlaceAction(enlace.id).then((resultado) => { if (!resultado.ok) toast.error(resultado.error); else onEnlaces(enlaces.filter((item) => item.id !== enlace.id)) }) }}><Trash2Icon className="size-3.5" /></button> : null}
+              {puedeEditar ? <button type="button" aria-label="Eliminar enlace" data-testid={`borrar-enlace-${enlace.id}`} className="text-[#98A2B3]" onClick={() => { void (tareaId ? eliminarEnlaceAction(enlace.id) : eliminarEnlaceEntregableAction(enlace.id)).then((resultado) => { if (!resultado.ok) toast.error(resultado.error); else onEnlaces(enlaces.filter((item) => item.id !== enlace.id)) }) }}><Trash2Icon className="size-3.5" /></button> : null}
             </li>
           ))}
         </ul>
@@ -93,6 +129,7 @@ export function PanelActividad({
           </span>
         ) : null}
       </section>
+      </div>
     </div>
   )
 }

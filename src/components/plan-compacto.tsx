@@ -3,28 +3,22 @@
 import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react"
 import Link from "next/link"
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
-import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ClockIcon, GripVerticalIcon, Link2Icon, MoveHorizontalIcon, StickyNoteIcon, TargetIcon, Trash2Icon, XIcon } from "lucide-react"
+import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ClockIcon, GripVerticalIcon, Link2Icon, ListChecksIcon, MoveHorizontalIcon, StickyNoteIcon, TargetIcon, Trash2Icon, XIcon } from "lucide-react"
 import { PanelActividad } from "@/components/panel-actividad"
 import { toast } from "sonner"
 import { Avatar } from "@/components/iconos-planer"
-import { CUMPLIMIENTO_LABEL, cumplimientoFecha, porcentajeEntregable, porcentajeProyecto } from "@/lib/entregables"
+import { CLASE_FECHA, CUMPLIMIENTO_LABEL, colorFechaActividad, cumplimientoFecha, porcentajeEntregable, porcentajeProyecto } from "@/lib/entregables"
+import type { EnlaceVista, ObservacionVista } from "@/lib/contenidos"
 import { ESTADO_TAREA_LABEL, ESTADO_TAREA_PUNTO, ESTADOS_TAREA, alternarHecha, ordenarKpisDisponibles, textoKpi as medidaKpi, type FilaPlan } from "@/lib/plan-trabajo"
 import { esCalendarioNativo, useCerrarPopover } from "@/components/use-cerrar-popover"
 import { asignarEntregableAction, crearActividadAction, crearEntregableAction, crearKpiPlanAction, eliminarActividadPlanAction, guardarCeldaAction, moverActividadAction, renombrarEntregableAction, reordenarPlanAction, restaurarActividadPlanAction, vincularKpiAction } from "@/server/plan-actions"
 
 type ProyectoPlan = { id: string; name: string; team: string | null; area: string; inicio: string; fin: string }
-type EntregableVista = { id: string; proyectoId: string; nombre: string; fecha: string | null; orden: number }
+type EntregableVista = { id: string; proyectoId: string; nombre: string; fecha: string | null; orden: number; observaciones?: ObservacionVista[]; enlaces?: EnlaceVista[] }
 type ResponsablePlan = { id: string; name: string; teams: string[] }
 
 const COLOR: Record<string, string> = {
   a_tiempo: "text-[#1658B0]",
-  en_riesgo: "text-amber-600",
-  vencido: "text-red-700",
-  sin_fecha: "text-[#98A2B3]",
-}
-
-const COLOR_FIN: Record<string, string> = {
-  a_tiempo: "text-emerald-600",
   en_riesgo: "text-amber-600",
   vencido: "text-red-700",
   sin_fecha: "text-[#98A2B3]",
@@ -82,7 +76,7 @@ function fechaVisible(iso: string | null) {
   return anio === new Date().getFullYear() ? base : `${base} ${anio}`
 }
 
-const COLUMNAS_FILA = "22px minmax(0,1fr) 28px 64px 22px 72px 72px 68px minmax(100px,150px) 22px 22px max-content 28px"
+const COLUMNAS_FILA = "22px minmax(0,1fr) 28px 64px 22px 72px 72px 68px minmax(100px,150px) 22px 22px 22px max-content 28px"
 
 function etiquetaKpi(fila: FilaPlan) {
   const vinculado = fila.kpisDisponibles?.find((item) => item.id === fila.kpiId)
@@ -218,13 +212,17 @@ export function PlanCompacto({
               </div>
               <Barra valor={pct} />
               <span className={`shrink-0 text-xs font-medium ${COLOR[estado]}`}>{pct}% · {CUMPLIMIENTO_LABEL[estado]}</span>
-              <button type="button" className="shrink-0 text-xs font-medium text-[#1658B0]" onClick={() => altas.current[`${proyecto.id}:sin`]?.focus()}>+ Agregar actividad</button>
+              <button type="button" className="shrink-0 text-xs font-medium text-[#1658B0]" onClick={() => { const suelta = altas.current[`${proyecto.id}:sin`]; if (suelta) { suelta.focus(); return } Object.entries(altas.current).find(([clave, nodo]) => clave.startsWith(`${proyecto.id}:`) && nodo)?.[1]?.focus() }}>+ Agregar actividad</button>
               <button type="button" className="shrink-0 text-xs text-[#3d4a63]" onClick={() => onDetalles(proyecto.id)}>Más detalles</button>
             </header>
             {grupos.map((entregable) => (
               <BloqueEntregable key={entregable.id} entregable={entregable} filas={raices.filter((fila) => fila.entregableId === entregable.id)} todas={todas} proyecto={proyecto} proyectos={proyectos} entregables={grupos} responsables={responsables} sobre={sobre} altas={altas} onCrear={crear} onCambio={setLocal} onRenombrar={setListaEntregables} onMover={moverTeclado} actorId={actorId} />
             ))}
-            <BloqueEntregable entregable={null} filas={raices.filter((fila) => !fila.entregableId)} todas={todas} proyecto={proyecto} proyectos={proyectos} entregables={grupos} responsables={responsables} sobre={sobre} altas={altas} onCrear={crear} onCambio={setLocal} onRenombrar={setListaEntregables} onMover={moverTeclado} actorId={actorId} />
+            {raices.some((fila) => !fila.entregableId) ? <BloqueEntregable entregable={null} filas={raices.filter((fila) => !fila.entregableId)} todas={todas} proyecto={proyecto} proyectos={proyectos} entregables={grupos} responsables={responsables} sobre={sobre} altas={altas} onCrear={crear} onCambio={setLocal} onRenombrar={setListaEntregables} onMover={moverTeclado} actorId={actorId} /> : (
+              <div className="px-3 py-1.5">
+                <input ref={(nodo) => { altas.current[`${proyecto.id}:sin`] = nodo }} aria-label={`Agregar actividad en ${proyecto.name}`} placeholder="Escriba y pulse Enter" className="h-8 w-full rounded-md border border-dashed border-[#1658B0] px-2 text-sm" onKeyDown={(event) => { if (event.key !== "Enter") return; const campo = event.currentTarget; const texto = campo.value.trim(); if (texto.length < 3) { toast.error("Escriba al menos 3 caracteres."); return } void crear(proyecto.id, null, texto, campo, null) }} />
+              </div>
+            )}
             <AltaEntregable proyectoId={proyecto.id} onCreado={(item) => setListaEntregables((lista) => [...lista, item])} />
           </section>
         )
@@ -358,6 +356,7 @@ function BloqueEntregable({
   const marca = cumplimientoFecha(entregable?.fecha || proyecto.fin, pct, hoyIso())
   const [nombre, setNombre] = useState(entregable?.nombre || "")
   const [editando, setEditando] = useState(false)
+  const [panelEntregable, setPanelEntregable] = useState(false)
   const zona = useDroppable({ id: `grupo-${entregable?.id || "sin"}` })
   const marcado = sobre === `grupo-${entregable?.id || "sin"}` || filas.some((fila) => fila.id === sobre)
   return (
@@ -370,10 +369,27 @@ function BloqueEntregable({
             <button type="button" className="min-w-0 flex-1 truncate text-left text-sm font-medium" title={entregable.nombre} onClick={() => setEditando(true)}>{entregable.nombre}</button>
           )
         ) : <span className="min-w-0 flex-1 text-sm text-[#98A2B3]">Sin entregable</span>}
+        {entregable ? (
+          <button type="button" data-testid={`enlaces-entregable-${entregable.id}`} aria-label={`Enlaces de ${entregable.nombre}`} className="relative text-[#98A2B3]" onClick={() => setPanelEntregable((valor) => !valor)}>
+            <Link2Icon className="size-3.5" />
+            {(entregable.enlaces?.length ?? 0) > 0 ? <span className="absolute -top-1 -right-2 text-[9px] text-[#1658B0]">{entregable.enlaces?.length}</span> : null}
+          </button>
+        ) : null}
         <Barra valor={pct} />
         <span className={`text-xs ${COLOR[marca]}`}>{pct}% · {CUMPLIMIENTO_LABEL[marca]}</span>
         {entregable?.fecha ? <span className={`text-xs ${COLOR[marca]}`} title={fechaCorta(entregable.fecha)}><CalendarIcon className="inline size-3.5" /></span> : null}
       </div>
+      {entregable && panelEntregable ? (
+        <PanelActividad
+          entregableId={entregable.id}
+          actorId={actorId}
+          puedeEditar={todas.length === 0 || todas.some((fila) => fila.puedeEditar)}
+          observaciones={entregable.observaciones ?? []}
+          enlaces={entregable.enlaces ?? []}
+          onObservaciones={(lista) => onRenombrar((items) => items.map((item) => item.id === entregable.id ? { ...item, observaciones: lista } : item))}
+          onEnlaces={(lista) => onRenombrar((items) => items.map((item) => item.id === entregable.id ? { ...item, enlaces: lista } : item))}
+        />
+      ) : null}
       {filas.map((fila) => (
         <Fila key={fila.id} fila={fila} hijas={todas.filter((item) => item.parentId === fila.id)} nivel={0} proyecto={proyecto} proyectos={proyectos} entregables={entregables} responsables={responsables} sobre={sobre} onCambio={onCambio} onCrear={onCrear} onMover={onMover} actorId={actorId} />
       ))}
@@ -427,15 +443,14 @@ function Fila({
   const [titulo, setTitulo] = useState(false)
   const [borrar, setBorrar] = useState(false)
   const [estadoAbierto, setEstadoAbierto] = useState(false)
-  const [panel, setPanel] = useState(false)
-  const panelPop = useCerrarPopover(panel, () => setPanel(false), { ignorarMousedown: (event) => Boolean((event.target as HTMLElement | null)?.closest?.("[data-notas]")) })
+  const [panel, setPanel] = useState<null | "notas" | "criterio">(null)
+  const panelPop = useCerrarPopover(panel !== null, () => setPanel(null), { ignorarMousedown: (event) => Boolean((event.target as HTMLElement | null)?.closest?.("[data-notas]")) })
   const estadoPop = useCerrarPopover(estadoAbierto, () => setEstadoAbierto(false))
   const kpiPop = useCerrarPopover(kpi, () => { setKpi(false); setNuevoKpi(false) })
   const gentePop = useCerrarPopover(gente, () => setGente(false))
   const [abierta, setAbierta] = useState(hijas.length > 0)
   const texto = etiquetaKpi(fila)
   const grupos = ordenarKpisDisponibles(fila.kpisDisponibles ?? [], proyecto.name)
-  const finEstado = cumplimientoFecha(fila.fin, fila.estado === "HECHA" ? 100 : 0, hoyIso())
   async function guardar(patch: Partial<FilaPlan>, envio: Parameters<typeof guardarCeldaAction>[0]) {
     onCambio((lista) => lista.map((item) => (item.id === fila.id ? { ...item, ...patch } : item)))
     const resultado = await guardarCeldaAction(envio)
@@ -539,8 +554,8 @@ function Fila({
           ) : null}
         </span>
         <span title={fila.bloqueo || "Sin bloqueo"} className={fila.bloqueo ? "text-red-700" : "text-[#98A2B3]"}>●</span>
-        <EditorFecha campo="inicio" abierta={fecha === "inicio"} valor={fila.inicio} color={fila.inicio ? "text-[#1658B0]" : "text-[#98A2B3]"} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(fila.inicio ?? ""); setFecha("inicio") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ inicio: valor }, { id: fila.id, fechaInicio: valor }) }} />
-        <EditorFecha campo="fin" abierta={fecha === "fin"} valor={fila.fin} color={COLOR_FIN[finEstado]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(fila.fin ?? ""); setFecha("fin") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ fin: valor }, { id: fila.id, fechaFin: valor }) }} />
+        <EditorFecha campo="inicio" abierta={fecha === "inicio"} valor={fila.inicio} color={CLASE_FECHA[colorFechaActividad(fila.inicio, false, fila.estado === "HECHA", hoyIso())]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(fila.inicio ?? ""); setFecha("inicio") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ inicio: valor }, { id: fila.id, fechaInicio: valor }) }} />
+        <EditorFecha campo="fin" abierta={fecha === "fin"} valor={fila.fin} color={CLASE_FECHA[colorFechaActividad(fila.fin, true, fila.estado === "HECHA", hoyIso())]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(fila.fin ?? ""); setFecha("fin") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ fin: valor }, { id: fila.id, fechaFin: valor }) }} />
         <span className="inline-flex items-center gap-1 text-[11px] tabular-nums text-[#3d4a63]" title="Horas estimadas / reales"><ClockIcon className="size-3 shrink-0 text-[#98A2B3]" />{fila.horasEstimadas == null && fila.horasReales == null ? "– h" : `${fila.horasEstimadas ?? "–"}h / ${fila.horasReales ?? "–"}h`}</span>
         <span ref={(nodo) => { kpiPop.caja.current = nodo }} className="relative min-w-0">
           <button ref={kpiPop.disparador} type="button" className={`flex w-full items-center gap-1 text-left text-[11px] leading-tight ${texto ? "text-[#1658B0]" : "text-[#98A2B3]"}`} title={texto || "Elegir KPI"} aria-label={texto ? `KPI ${texto}` : "Elegir KPI"} onClick={() => setKpi((valor) => !valor)}>
@@ -566,13 +581,16 @@ function Fila({
           ) : null}
         </span>
         <span data-notas className="flex items-center justify-center">
-          <button ref={panelPop.disparador} type="button" data-testid={`abrir-notas-${fila.id}`} aria-label={`Observaciones de ${fila.actividad}`} aria-expanded={panel} className="relative text-[#98A2B3] hover:text-[#1658B0]" onClick={() => setPanel((valor) => !valor)}>
+          <button type="button" data-testid={`abrir-criterio-${fila.id}`} aria-label={`Criterio de ${fila.actividad}`} aria-expanded={panel === "criterio"} className={fila.criterioAceptacion?.trim() ? "text-emerald-600" : "text-[#98A2B3]"} onClick={() => setPanel((valor) => valor === "criterio" ? null : "criterio")}><ListChecksIcon className="size-3.5" /></button>
+        </span>
+        <span data-notas className="flex items-center justify-center">
+          <button ref={panelPop.disparador} type="button" data-testid={`abrir-notas-${fila.id}`} aria-label={`Observaciones de ${fila.actividad}`} aria-expanded={panel !== null} className="relative text-[#98A2B3] hover:text-[#1658B0]" onClick={() => setPanel((valor) => valor === "notas" ? null : "notas")}>
             <StickyNoteIcon className="size-3.5" />
             {(fila.observaciones?.length ?? 0) > 0 ? <span className="absolute -top-1 -right-1 text-[9px] text-[#1658B0]">{fila.observaciones?.length}</span> : null}
           </button>
         </span>
         <span data-notas className="flex items-center justify-center">
-          <button type="button" data-testid={`abrir-enlaces-${fila.id}`} aria-label={`Enlaces de ${fila.actividad}`} aria-expanded={panel} className="relative text-[#98A2B3] hover:text-[#1658B0]" onClick={() => setPanel((valor) => !valor)}>
+          <button type="button" data-testid={`abrir-enlaces-${fila.id}`} aria-label={`Enlaces de ${fila.actividad}`} aria-expanded={panel !== null} className="relative text-[#98A2B3] hover:text-[#1658B0]" onClick={() => setPanel((valor) => valor === "notas" ? null : "notas")}>
             <Link2Icon className="size-3.5" />
             {(fila.enlaces?.length ?? 0) > 0 ? <span className="absolute -top-1 -right-1 text-[9px] text-[#1658B0]">{fila.enlaces?.length}</span> : null}
           </button>
@@ -616,6 +634,9 @@ function Fila({
             puedeEditar={fila.puedeEditar}
             observaciones={fila.observaciones ?? []}
             enlaces={fila.enlaces ?? []}
+            criterio={fila.criterioAceptacion || ""}
+            enfocarCriterio={panel === "criterio"}
+            onCriterio={(valor) => onCambio((items) => items.map((item) => item.id === fila.id ? { ...item, criterioAceptacion: valor } : item))}
             onObservaciones={(lista) => onCambio((items) => items.map((item) => item.id === fila.id ? { ...item, observaciones: lista } : item))}
             onEnlaces={(lista) => onCambio((items) => items.map((item) => item.id === fila.id ? { ...item, enlaces: lista } : item))}
           />
@@ -659,7 +680,7 @@ function AltaEntregable({ proyectoId, onCreado }: { proyectoId: string; onCreado
       campo.value = ""
       void crearEntregableAction({ proyectoId, nombre }).then((resultado) => {
         if (!resultado.ok || !resultado.id) { toast.error(resultado.ok ? "No se pudo crear." : resultado.error); return }
-        onCreado({ id: resultado.id, proyectoId, nombre, fecha: null, orden: 999 })
+        onCreado({ id: resultado.id, proyectoId, nombre, fecha: null, orden: 999, observaciones: [], enlaces: [] })
         campo.focus()
       })
     }} />

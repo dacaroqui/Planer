@@ -84,6 +84,7 @@ export async function listarPlan(actor: Actor): Promise<FilaPlan[]> {
       puedeRegistrar: puedeRegistrarAvance(actor.id, tarea.assigneeId, puedeEditarPlan(actor, tarea.project.team)),
       observaciones: tarea.observaciones.map((nota) => ({ id: nota.id, autorId: nota.autorId, autor: nota.autor.name, cuerpo: nota.cuerpo, createdAt: nota.createdAt.toISOString() })),
       enlaces: tarea.enlaces.map((enlace) => ({ id: enlace.id, url: enlace.url, titulo: enlace.titulo || "", creadoPorId: enlace.creadoPorId, createdAt: enlace.createdAt.toISOString() })),
+      criterioAceptacion: tarea.criterioAceptacion || "",
     })]
   })
 }
@@ -215,6 +216,7 @@ export async function editarFilaPlan(
     title?: string
     projectId?: string
     parentId?: string | null
+    criterioAceptacion?: string | null
   },
 ) {
   const tarea = await prisma.tarea.findUnique({
@@ -233,7 +235,7 @@ export async function editarFilaPlan(
   const registra = puedeRegistrarAvance(actor.id, tarea.assigneeId, edita)
   if (!edita) {
     if (!registra) throw new PermisoDenegado("Solo el líder del área o un administrador edita el plan.")
-    const pideMas = input.status || input.assigneeId !== undefined || input.bloqueo !== undefined || input.participantes !== undefined || input.fechaInicio !== undefined || input.fechaFin !== undefined || input.horasEstimadas !== undefined || input.kpiNombre !== undefined || input.kpiMeta !== undefined || input.kpiUnidad !== undefined || input.title !== undefined || input.projectId !== undefined || input.parentId !== undefined
+    const pideMas = input.status || input.assigneeId !== undefined || input.bloqueo !== undefined || input.participantes !== undefined || input.fechaInicio !== undefined || input.fechaFin !== undefined || input.horasEstimadas !== undefined || input.kpiNombre !== undefined || input.kpiMeta !== undefined || input.kpiUnidad !== undefined || input.title !== undefined || input.projectId !== undefined || input.parentId !== undefined || input.criterioAceptacion !== undefined
     if (pideMas) throw new PermisoDenegado("Solo el responsable registra horas reales y el valor actual del KPI.")
     await prisma.tarea.update({
       where: { id: tarea.id },
@@ -275,6 +277,9 @@ export async function editarFilaPlan(
     ...(input.kpiUnidad !== undefined ? { kpiUnidad: input.kpiUnidad } : {}),
     ...(input.kpiActual !== undefined ? { kpiActual: input.kpiActual } : {}),
   })
+  if (input.criterioAceptacion !== undefined) {
+    await prisma.tarea.update({ where: { id: tarea.id }, data: { criterioAceptacion: input.criterioAceptacion?.trim() || null } })
+  }
   if (projectId !== tarea.projectId) {
     await prisma.tarea.update({ where: { id: tarea.id }, data: { entregableId: null } })
     await prisma.tarea.updateMany({ where: { parentId: tarea.id }, data: { projectId, entregableId: null } })
@@ -345,7 +350,11 @@ export async function listarEntregables(actor: Actor) {
   return prisma.entregable.findMany({
     where: { proyectoId: { in: proyectos.map((item) => item.id) } },
     orderBy: [{ orden: "asc" }, { createdAt: "asc" }],
-    include: { responsable: { select: { name: true } } },
+    include: {
+      responsable: { select: { name: true } },
+      observaciones: { include: { autor: { select: { id: true, name: true } } }, orderBy: { createdAt: "asc" } },
+      enlaces: { orderBy: { createdAt: "asc" } },
+    },
   })
 }
 
@@ -610,6 +619,7 @@ export async function listarContenidos(actor: Actor) {
       videosPorDia: meta?.videosPorDia ?? VIDEOS_POR_DIA,
       observaciones: pieza.tarea.observaciones.map((nota) => ({ id: nota.id, autorId: nota.autorId, autor: nota.autor.name, cuerpo: nota.cuerpo, createdAt: nota.createdAt.toISOString() })),
       enlaces: pieza.tarea.enlaces.map((enlace) => ({ id: enlace.id, url: enlace.url, titulo: enlace.titulo || "", creadoPorId: enlace.creadoPorId, createdAt: enlace.createdAt.toISOString() })),
+      criterioAceptacion: pieza.tarea.criterioAceptacion || "",
     }]
   })
 }
@@ -636,4 +646,48 @@ export async function guardarMetaContenido(actor: Actor, input: { userId: string
     update: { videosPorDia },
   })
   return videosPorDia
+}
+
+async function entregableEditable(actor: Actor, entregableId: string) {
+  const entregable = await prisma.entregable.findUnique({ where: { id: entregableId } })
+  if (!entregable) throw new DomainError("El entregable no existe.")
+  await exigirEditor(actor, entregable.proyectoId)
+  return entregable
+}
+
+export async function crearObservacionEntregable(actor: Actor, input: { entregableId: string; cuerpo: string; revisado?: boolean }) {
+  const entregable = await entregableEditable(actor, input.entregableId)
+  const cuerpo = input.cuerpo.trim()
+  if (cuerpo.length < 2) throw new DomainError("Escriba la observación.")
+  if (pareceDatoPersonal(cuerpo) && !input.revisado) throw new DatoPersonalError()
+  const nota = await prisma.entregableObservacion.create({
+    data: { entregableId: entregable.id, autorId: actor.id, cuerpo },
+    include: { autor: { select: { name: true } } },
+  })
+  return { id: nota.id, autorId: nota.autorId, autor: nota.autor.name, cuerpo: nota.cuerpo, createdAt: nota.createdAt.toISOString() }
+}
+
+export async function eliminarObservacionEntregable(actor: Actor, id: string) {
+  const nota = await prisma.entregableObservacion.findUnique({ where: { id }, include: { entregable: true } })
+  if (!nota) throw new DomainError("La observación no existe.")
+  await exigirEditor(actor, nota.entregable.proyectoId)
+  if (nota.autorId !== actor.id && !esAdmin(actor)) throw new PermisoDenegado("Solo el autor elimina su observación.")
+  await prisma.entregableObservacion.delete({ where: { id } })
+}
+
+export async function crearEnlaceEntregable(actor: Actor, input: { entregableId: string; url: string; titulo?: string }) {
+  const entregable = await entregableEditable(actor, input.entregableId)
+  const url = urlPublica(input.url)
+  if (!url) throw new DomainError("El enlace debe empezar por http:// o https://.")
+  const enlace = await prisma.entregableEnlace.create({
+    data: { entregableId: entregable.id, url, titulo: input.titulo?.trim() || null, creadoPorId: actor.id },
+  })
+  return { id: enlace.id, url: enlace.url, titulo: enlace.titulo || "", creadoPorId: enlace.creadoPorId, createdAt: enlace.createdAt.toISOString() }
+}
+
+export async function eliminarEnlaceEntregable(actor: Actor, id: string) {
+  const enlace = await prisma.entregableEnlace.findUnique({ where: { id }, include: { entregable: true } })
+  if (!enlace) throw new DomainError("El enlace no existe.")
+  await exigirEditor(actor, enlace.entregable.proyectoId)
+  await prisma.entregableEnlace.delete({ where: { id } })
 }

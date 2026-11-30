@@ -17,6 +17,25 @@ export function porcentajeProyecto(actividades: ActividadPieza[]) {
   return porcentajeEntregable(actividades)
 }
 
+export type ColorFecha = "vacia" | "puesta" | "proxima" | "vencida"
+
+export function colorFechaActividad(fecha: string | null, esFin: boolean, hecha: boolean, hoy: string): ColorFecha {
+  if (!fecha) return "vacia"
+  if (!esFin || hecha) return "puesta"
+  const dias = Math.round((Date.parse(`${fecha}T00:00:00Z`) - Date.parse(`${hoy}T00:00:00Z`)) / 86_400_000)
+  if (!Number.isFinite(dias)) return "vacia"
+  if (dias < 0) return "vencida"
+  if (dias <= 2) return "proxima"
+  return "puesta"
+}
+
+export const CLASE_FECHA: Record<ColorFecha, string> = {
+  vacia: "text-[#98A2B3]",
+  puesta: "text-emerald-600",
+  proxima: "text-amber-600",
+  vencida: "text-red-700",
+}
+
 export function cumplimientoFecha(fecha: string | null, porcentaje: number, hoy: string): CumplimientoFecha {
   if (!fecha) return "sin_fecha"
   if (porcentaje >= 100) return "a_tiempo"

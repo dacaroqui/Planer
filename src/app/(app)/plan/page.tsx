@@ -46,6 +46,8 @@ export default async function PlanPage() {
           nombre: item.nombre,
           fecha: item.fechaCompromiso ? item.fechaCompromiso.toISOString().slice(0, 10) : null,
           orden: item.orden,
+          observaciones: item.observaciones.map((nota) => ({ id: nota.id, autorId: nota.autorId, autor: nota.autor.name, cuerpo: nota.cuerpo, createdAt: nota.createdAt.toISOString() })),
+          enlaces: item.enlaces.map((enlace) => ({ id: enlace.id, url: enlace.url, titulo: enlace.titulo || "", creadoPorId: enlace.creadoPorId, createdAt: enlace.createdAt.toISOString() })),
         }))}
       />
     </div>

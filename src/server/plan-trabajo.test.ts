@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { PermisoDenegado } from "@/lib/domain"
 import { toActor } from "@/lib/actor"
 import { guardarTarea } from "@/server/proyectos"
-import { crearActividadPlan, crearEnlacePlan, crearKpiPlan, crearObservacionPlan, editarFilaPlan, editarMasivo, eliminarActividadPlan, eliminarObservacionPlan, guardarMetaContenido, listarContenidos, listarPlan, moverActividad, reordenarActividades, restaurarActividadPlan } from "@/server/plan-trabajo"
+import { crearActividadPlan, crearEnlaceEntregable, crearEnlacePlan, crearKpiPlan, crearObservacionPlan, editarFilaPlan, editarMasivo, eliminarActividadPlan, eliminarObservacionPlan, guardarMetaContenido, listarContenidos, listarEntregables, listarPlan, moverActividad, reordenarActividades, restaurarActividadPlan } from "@/server/plan-trabajo"
 
 const SUFIJO = ".plan@cifes.edu.co"
 
@@ -271,5 +271,21 @@ describe("permisos del plan de trabajo", () => {
     await prisma.tarea.delete({ where: { id: tarea.id } })
     expect(await prisma.tareaObservacion.count({ where: { tareaId: tarea.id } })).toBe(0)
     expect(await prisma.contenidoPieza.count({ where: { tareaId: tarea.id } })).toBe(0)
+  })
+
+  it("guarda el criterio y un enlace del entregable", async () => {
+    const lider = await persona("Líder Criterio", "LIDER")
+    const empresa = await prisma.empresa.create({ data: { name: `Empresa plan criterio ${Date.now()}` } })
+    const proyecto = await prisma.proyecto.create({
+      data: { name: "Criterio de prueba", description: "Área: Marketing", team: "MARKETING", empresaId: empresa.id, leaderId: lider.id, startsAt: new Date("2026-11-01"), targetAt: new Date("2026-12-31") },
+    })
+    const tarea = await prisma.tarea.create({ data: { title: "Publicar", projectId: proyecto.id, createdById: lider.id } })
+    const entregable = await prisma.entregable.create({ data: { proyectoId: proyecto.id, nombre: "Semana de prueba" } })
+    await editarFilaPlan(lider.actor, { id: tarea.id, criterioAceptacion: "Queda visible" })
+    expect((await prisma.tarea.findUniqueOrThrow({ where: { id: tarea.id } })).criterioAceptacion).toBe("Queda visible")
+    const enlace = await crearEnlaceEntregable(lider.actor, { entregableId: entregable.id, url: "https://drive.google.com/file/d/1", titulo: "Brief" })
+    expect(enlace.titulo).toBe("Brief")
+    const lista = await listarEntregables(lider.actor)
+    expect(lista.find((item) => item.id === entregable.id)?.enlaces).toHaveLength(1)
   })
 })

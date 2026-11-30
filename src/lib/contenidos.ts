@@ -21,6 +21,7 @@ export type FilaContenido = {
   videosPorDia: number
   observaciones: ObservacionVista[]
   enlaces: EnlaceVista[]
+  criterioAceptacion: string
 }
 
 export const FRENTES = ["ESCUELA_CIFES", "LUVANIA", "YOUTUBE_CIFES", "CIFES_CLINICA", "LUVANIA_CLINICA"] as const

@@ -1,8 +1,9 @@
 "use client"
 
 import { useEffect, useMemo, useState, type ReactNode } from "react"
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, Link2Icon, StickyNoteIcon } from "lucide-react"
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, Link2Icon, ListChecksIcon, StickyNoteIcon } from "lucide-react"
 import { toast } from "sonner"
+import { CLASE_FECHA, colorFechaActividad } from "@/lib/entregables"
 import { EditorFecha } from "@/components/plan-compacto"
 import { IconoEnlace } from "@/components/icono-enlace"
 import { PanelActividad } from "@/components/panel-actividad"
@@ -38,6 +39,7 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId }: { f
   const [canal, setCanal] = useState("")
   const [tipo, setTipo] = useState("")
   const [panel, setPanel] = useState<string | null>(null)
+  const [foco, setFoco] = useState<"notas" | "criterio">("notas")
   const hoy = hoyBogota()
   const domingo = sumarDias(lunes, 6)
   useEffect(() => { setFilas(iniciales) }, [iniciales])
@@ -112,7 +114,7 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId }: { f
             </header>
             {delDia.map((fila) => (
               <article key={fila.tareaId} data-testid={`pieza-${fila.codigo}`} className="border-b border-[#F0F2F5]">
-                <div className="grid items-center gap-2 px-1 py-1.5 text-sm" style={{ gridTemplateColumns: "22px 72px minmax(0,1fr) 120px 28px 28px 22px 22px 22px" }}>
+                <div className="grid items-center gap-2 px-1 py-1.5 text-sm" style={{ gridTemplateColumns: "22px 72px minmax(0,1fr) 120px 28px 28px 22px 22px 22px 22px" }}>
                   <button type="button" aria-label={fila.estado === "HECHA" ? `Volver a pendiente ${fila.codigo}` : `Marcar hecha ${fila.codigo}`} aria-pressed={fila.estado === "HECHA"} className={`inline-flex size-4 items-center justify-center rounded border ${fila.estado === "HECHA" ? "border-[#16A34A] bg-[#16A34A] text-white" : "border-[#E4E7EC] text-transparent"}`} onClick={() => {
                     const siguiente = alternarHecha(fila.estado)
                     actualizar(fila.tareaId, { estado: siguiente })
@@ -134,7 +136,8 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId }: { f
                     actualizar(fila.tareaId, { fechaEntrega })
                     void guardarFechaContenidoAction({ tareaId: fila.tareaId, fechaEntrega }).then((resultado) => { if (!resultado.ok) toast.error(resultado.error) })
                   }} />
-                  <button type="button" data-notas data-testid={`abrir-notas-${fila.tareaId}`} aria-label={`Observaciones de ${fila.codigo}`} className="relative text-[#98A2B3]" onClick={() => setPanel((actual) => actual === fila.tareaId ? null : fila.tareaId)}>
+                  <button type="button" data-notas data-testid={`abrir-criterio-${fila.tareaId}`} aria-label={`Criterio de ${fila.codigo}`} className={fila.criterioAceptacion?.trim() ? "text-emerald-600" : "text-[#98A2B3]"} onClick={() => { setFoco("criterio"); setPanel((actual) => actual === fila.tareaId && foco === "criterio" ? null : fila.tareaId) }}><ListChecksIcon className="size-3.5" /></button>
+                  <button type="button" data-notas data-testid={`abrir-notas-${fila.tareaId}`} aria-label={`Observaciones de ${fila.codigo}`} className="relative text-[#98A2B3]" onClick={() => { setFoco("notas"); setPanel((actual) => actual === fila.tareaId && foco === "notas" ? null : fila.tareaId) }}>
                     <StickyNoteIcon className="size-3.5" />
                     {fila.observaciones.length > 0 ? <span className="absolute -top-1 text-[9px] text-[#1658B0]">{fila.observaciones.length}</span> : null}
                   </button>
@@ -145,7 +148,7 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId }: { f
                 </div>
                 {panel === fila.tareaId ? (
                   <PanelFila onCerrar={() => setPanel(null)}>
-                    <PanelActividad tareaId={fila.tareaId} actorId={actorId} puedeEditar={fila.puedeEditar} observaciones={fila.observaciones} enlaces={fila.enlaces} onObservaciones={(lista) => actualizar(fila.tareaId, { observaciones: lista })} onEnlaces={(lista) => actualizar(fila.tareaId, { enlaces: lista })} />
+                    <PanelActividad tareaId={fila.tareaId} actorId={actorId} puedeEditar={fila.puedeEditar} observaciones={fila.observaciones} enlaces={fila.enlaces} criterio={fila.criterioAceptacion} enfocarCriterio={foco === "criterio"} onCriterio={(valor) => actualizar(fila.tareaId, { criterioAceptacion: valor })} onObservaciones={(lista) => actualizar(fila.tareaId, { observaciones: lista })} onEnlaces={(lista) => actualizar(fila.tareaId, { enlaces: lista })} />
                   </PanelFila>
                 ) : null}
               </article>
@@ -187,7 +190,7 @@ function MetaPersona({ item, puede, onGuardar }: { item: { id: string; nombre: s
 function FechaPieza({ fila, onGuardar }: { fila: FilaContenido; onGuardar: (valor: string | null) => void }) {
   const [abierta, setAbierta] = useState(false)
   const [borrador, setBorrador] = useState(fila.fechaEntrega)
-  return <EditorFecha campo="fin" etiqueta="Entrega" abierta={abierta} valor={fila.fechaEntrega} color={atrasada(fila.fechaEntrega, fila.estado) ? "text-red-700" : "text-[#1658B0]"} borrador={borrador} onBorrador={setBorrador} onAbrir={() => { setBorrador(fila.fechaEntrega); setAbierta(true) }} onCerrar={() => setAbierta(false)} onGuardar={(valor) => { setAbierta(false); onGuardar(valor) }} />
+  return <EditorFecha campo="fin" etiqueta="Entrega" abierta={abierta} valor={fila.fechaEntrega} color={CLASE_FECHA[colorFechaActividad(fila.fechaEntrega, true, fila.estado === "HECHA", hoyBogota())]} borrador={borrador} onBorrador={setBorrador} onAbrir={() => { setBorrador(fila.fechaEntrega); setAbierta(true) }} onCerrar={() => setAbierta(false)} onGuardar={(valor) => { setAbierta(false); onGuardar(valor) }} />
 }
 
 function ResponsablePieza({ fila, responsables, onElegir }: { fila: FilaContenido; responsables: Responsable[]; onElegir: (id: string | null, nombre: string) => void }) {

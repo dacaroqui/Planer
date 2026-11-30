@@ -310,7 +310,7 @@ describe("estado de la actividad", () => {
     )
     const inicio = screen.getByRole("button", { name: "Inicio" })
     expect(inicio.textContent).toMatch(/16 dic/)
-    expect(inicio.className).toContain("text-[#1658B0]")
+    expect(inicio.className).toContain("text-emerald-600")
     expect(inicio.getAttribute("title")).toBe("16/12/2026")
     expect(screen.getByTitle("Horas estimadas / reales").textContent).toMatch(/– h/)
     fireEvent.click(inicio)
@@ -334,5 +334,30 @@ describe("estado de la actividad", () => {
     fireEvent.click(screen.getByRole("button", { name: "Inicio" }))
     fireEvent.change(screen.getByLabelText("Elegir inicio"), { target: { value: "1/2/2026" } })
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("No se pudo guardar."))
+  })
+
+  it("abre el criterio, oculta el grupo vacío y marca vencida la fecha", async () => {
+    guardarCeldaAction.mockResolvedValue({ ok: true })
+    render(
+      <PlanCompacto
+        filas={[{ ...fila("PENDIENTE"), entregableId: "e1", fin: "2020-01-01" }]}
+        proyectos={[{ id: "p1", name: "Escuela de ejemplo", team: "MARKETING", area: "Marketing", inicio: "2026-11-01", fin: "2026-12-31" }]}
+        entregables={[{ id: "e1", proyectoId: "p1", nombre: "Pieza uno", fecha: null, orden: 0, observaciones: [], enlaces: [] }]}
+        enfocar={null}
+        onDetalles={() => undefined}
+      />,
+    )
+    expect(screen.queryByText("Sin entregable")).toBeNull()
+    expect(screen.getByLabelText("Nuevo entregable")).toBeTruthy()
+    expect(screen.getByTestId("enlaces-entregable-e1")).toBeTruthy()
+    fireEvent.click(screen.getByTestId("enlaces-entregable-e1"))
+    expect(screen.getByTestId("nuevo-enlace")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Fin" }).className).toContain("text-red-700")
+    const criterio = screen.getByTestId("abrir-criterio-t1")
+    expect(criterio.className).toContain("text-[#98A2B3]")
+    fireEvent.click(criterio)
+    fireEvent.change(screen.getByTestId("editor-criterio"), { target: { value: "Se ve el día" } })
+    fireEvent.keyDown(screen.getByTestId("editor-criterio"), { key: "Enter", ctrlKey: true })
+    expect(guardarCeldaAction).toHaveBeenCalledWith({ id: "t1", criterioAceptacion: "Se ve el día" })
   })
 })
