@@ -8,7 +8,7 @@ import { toast } from "sonner"
 import { Avatar } from "@/components/iconos-planer"
 import { CUMPLIMIENTO_LABEL, cumplimientoFecha, porcentajeEntregable, porcentajeProyecto } from "@/lib/entregables"
 import { ESTADO_TAREA_LABEL, ESTADO_TAREA_PUNTO, ESTADOS_TAREA, alternarHecha, ordenarKpisDisponibles, textoKpi as medidaKpi, type FilaPlan } from "@/lib/plan-trabajo"
-import { useCerrarPopover } from "@/components/use-cerrar-popover"
+import { esCalendarioNativo, useCerrarPopover } from "@/components/use-cerrar-popover"
 import { asignarEntregableAction, crearActividadAction, crearEntregableAction, crearKpiPlanAction, eliminarActividadPlanAction, guardarCeldaAction, moverActividadAction, renombrarEntregableAction, reordenarPlanAction, restaurarActividadPlanAction, vincularKpiAction } from "@/server/plan-actions"
 
 type ProyectoPlan = { id: string; name: string; team: string | null; area: string; inicio: string; fin: string }
@@ -38,6 +38,15 @@ function fechaCorta(iso: string | null) {
   const [anio, mes, dia] = iso.split("-")
   return dia && mes && anio ? `${dia}/${mes}/${anio}` : iso
 }
+
+function fechaCompleta(valor: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(valor)) return false
+  const [anio, mes, dia] = valor.split("-").map(Number)
+  const fecha = new Date(Date.UTC(anio, mes - 1, dia))
+  return fecha.getUTCFullYear() === anio && fecha.getUTCMonth() === mes - 1 && fecha.getUTCDate() === dia
+}
+
+const COLUMNAS_FILA = "22px minmax(0,1fr) 28px 64px 22px 22px 22px 40px minmax(120px,150px) max-content 28px"
 
 function etiquetaKpi(fila: FilaPlan) {
   const vinculado = fila.kpisDisponibles?.find((item) => item.id === fila.kpiId)
@@ -223,14 +232,24 @@ function EditorFecha({
   onGuardar: (valor: string | null) => void
 }) {
   const etiqueta = campo === "inicio" ? "Inicio" : "Fin"
-  const pop = useCerrarPopover(abierta, onCerrar)
+  const pop = useCerrarPopover(abierta, onCerrar, {
+    ignorarMousedown: esCalendarioNativo,
+    diferirClicFuera: true,
+    alClicFuera: confirmarSiCambio,
+  })
+  function confirmarSiCambio() {
+    const entrada = pop.caja.current?.querySelector("input[type='date']")
+    const actual = entrada instanceof HTMLInputElement ? entrada.value : borrador
+    if (fechaCompleta(actual) && actual !== (valor ?? "")) onGuardar(actual)
+    else onCerrar()
+  }
   return (
-    <span ref={(nodo) => { pop.caja.current = nodo }} className="group relative">
+    <span ref={(nodo) => { pop.caja.current = nodo }} className={`group/fecha relative ${abierta ? "z-40" : ""}`}>
       <button ref={pop.disparador} type="button" className={color || "text-[#98A2B3]"} aria-label={etiqueta} onClick={() => abierta ? onCerrar() : onAbrir()}><CalendarIcon className="size-3.5" /></button>
-      <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded bg-[#15122A] px-2 py-1 text-[10px] text-white group-hover:block">{etiqueta} {fechaCorta(valor)}</span>
+      <span className={abierta ? "hidden" : "pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded bg-[#15122A] px-2 py-1 text-[10px] text-white group-hover/fecha:block"}>{etiqueta} {fechaCorta(valor)}</span>
       {abierta ? (
-        <span className="absolute left-0 z-30 mt-1 flex items-center gap-1 rounded border border-[#1658B0] bg-white p-1 shadow">
-          <input autoFocus type="date" lang="es-CO" aria-label={`Elegir ${etiqueta.toLowerCase()}`} value={borrador} onChange={(event) => onBorrador(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") onGuardar(borrador || null); if (event.key === "Escape") onCerrar() }} className="h-8 w-36 rounded border border-[#E4E7EC] px-1" />
+        <span className="absolute left-0 z-40 mt-1 flex w-max items-center gap-1 rounded border border-[#1658B0] bg-white p-1 shadow">
+          <input autoFocus type="date" lang="es-CO" aria-label={`Elegir ${etiqueta.toLowerCase()}`} value={borrador} onInput={(event) => onBorrador(event.currentTarget.value)} onChange={(event) => { const siguiente = event.currentTarget.value; onBorrador(siguiente); if (fechaCompleta(siguiente)) onGuardar(siguiente) }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); onGuardar(event.currentTarget.value || null) } if (event.key === "Escape") onCerrar() }} className="h-8 w-36 rounded border border-[#E4E7EC] px-1" />
           <button type="button" aria-label={`Guardar ${etiqueta.toLowerCase()}`} className="inline-flex size-7 items-center justify-center rounded bg-[#1658B0] text-white" onClick={() => onGuardar(borrador || null)}><CheckIcon className="size-3.5" /></button>
           <button type="button" aria-label={`Cancelar ${etiqueta.toLowerCase()}`} className="inline-flex size-7 items-center justify-center rounded border border-[#E4E7EC]" onClick={onCerrar}><XIcon className="size-3.5" /></button>
           <button type="button" aria-label={`Quitar ${etiqueta.toLowerCase()}`} className="h-7 rounded border border-[#E4E7EC] px-1 text-[11px]" onClick={() => onGuardar(null)}>Quitar</button>
@@ -403,7 +422,7 @@ function Fila({
   }
   return (
     <div>
-      <div ref={(nodo) => { arrastre.setNodeRef(nodo); suelta.setNodeRef(nodo) }} data-arrastre={fila.id} className={`group relative grid items-center gap-1 border-t px-2 py-1 text-sm hover:bg-[#F8FAFD] ${sobre === fila.id ? "border-t-2 border-[#1658B0]" : "border-[#F0F2F5]"} ${arrastre.isDragging ? "opacity-40" : ""}`} style={{ gridTemplateColumns: "22px minmax(0,1fr) 28px 64px 22px 22px 22px 40px minmax(120px,150px) 78px", paddingLeft: nivel ? 28 : 8 }} {...arrastre.attributes}>
+      <div ref={(nodo) => { arrastre.setNodeRef(nodo); suelta.setNodeRef(nodo) }} data-arrastre={fila.id} className={`group relative grid items-center gap-1 border-t px-2 py-1 text-sm hover:bg-[#F8FAFD] ${fecha ? "z-20" : ""} ${sobre === fila.id ? "border-t-2 border-[#1658B0]" : "border-[#F0F2F5]"} ${arrastre.isDragging ? "opacity-40" : ""}`} style={{ gridTemplateColumns: COLUMNAS_FILA, paddingLeft: nivel ? 28 : 8 }} {...arrastre.attributes}>
         <button type="button" className="cursor-grab text-[#98A2B3] active:cursor-grabbing" aria-label={`Arrastrar ${fila.actividad}`} aria-keyshortcuts="ArrowUp ArrowDown" {...arrastre.listeners} onKeyDown={(event) => { if (event.key === "ArrowUp") { event.preventDefault(); onMover(fila.id, -1) } if (event.key === "ArrowDown") { event.preventDefault(); onMover(fila.id, 1) } }}><GripVerticalIcon className="size-3.5" /></button>
         <span className="flex min-w-0 items-center gap-1">
           {nivel === 0 ? (
@@ -474,19 +493,8 @@ function Fila({
             </span>
           ) : null}
         </span>
-        <span className="relative flex items-center gap-1">
-          {borrar ? (
-            <span className="absolute right-0 bottom-full z-30 mb-1 w-44 rounded-md border border-[#E4E7EC] bg-white p-2 text-[11px] shadow">
-              {hijas.length > 0 ? <span className="mb-1 block">Esta actividad tiene subtareas.</span> : <span className="mb-1 block">¿Eliminar esta actividad?</span>}
-              <span className="flex flex-wrap gap-1">
-                <button type="button" aria-label="Confirmar eliminar" className="inline-flex size-7 items-center justify-center rounded bg-red-700 text-white" onClick={() => { void quitar(hijas.length > 0 ? "borrar" : "soltar") }}><CheckIcon className="size-3.5" /></button>
-                {hijas.length > 0 ? <button type="button" className="h-7 rounded border border-[#E4E7EC] px-1" onClick={() => { void quitar("soltar") }}>Soltar</button> : null}
-                <button type="button" aria-label="Cancelar eliminar" className="inline-flex size-7 items-center justify-center rounded border border-[#E4E7EC]" onClick={() => setBorrar(false)}><XIcon className="size-3.5" /></button>
-              </span>
-            </span>
-          ) : null}
-          <button type="button" aria-label={`Eliminar ${fila.actividad}`} className="absolute top-1 right-1 z-10 inline-flex size-7 items-center justify-center rounded-md bg-white text-[#98A2B3] opacity-0 group-hover:opacity-100 focus:opacity-100" onClick={() => setBorrar(true)}><Trash2Icon className="size-3.5" /></button>
-          <button type="button" aria-expanded={menu !== "cerrado"} aria-haspopup="menu" className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E4E7EC] bg-white px-1.5 text-[11px] font-medium text-[#1658B0]" onClick={() => setMenu((valor) => valor === "cerrado" ? "entregables" : "cerrado")}>
+        <span className="relative">
+          <button type="button" aria-expanded={menu !== "cerrado"} aria-haspopup="menu" className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[#E4E7EC] bg-white px-1.5 text-[11px] font-medium text-[#1658B0]" onClick={() => setMenu((valor) => valor === "cerrado" ? "entregables" : "cerrado")}>
             <MoveHorizontalIcon className="size-3.5" /> Mover
           </button>
           {menu === "entregables" ? (
@@ -501,6 +509,19 @@ function Fila({
               {proyectos.filter((item) => item.id !== proyecto.id).map((item) => <button type="button" role="menuitem" key={item.id} className="truncate rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { void moverProyecto(item.id) }}>{item.name}</button>)}
             </span>
           ) : null}
+        </span>
+        <span className="relative">
+          {borrar ? (
+            <span className="absolute right-0 bottom-full z-30 mb-1 w-44 rounded-md border border-[#E4E7EC] bg-white p-2 text-[11px] shadow">
+              {hijas.length > 0 ? <span className="mb-1 block">Esta actividad tiene subtareas.</span> : <span className="mb-1 block">¿Eliminar esta actividad?</span>}
+              <span className="flex flex-wrap gap-1">
+                <button type="button" aria-label="Confirmar eliminar" className="inline-flex size-7 items-center justify-center rounded bg-red-700 text-white" onClick={() => { void quitar(hijas.length > 0 ? "borrar" : "soltar") }}><CheckIcon className="size-3.5" /></button>
+                {hijas.length > 0 ? <button type="button" className="h-7 rounded border border-[#E4E7EC] px-1" onClick={() => { void quitar("soltar") }}>Soltar</button> : null}
+                <button type="button" aria-label="Cancelar eliminar" className="inline-flex size-7 items-center justify-center rounded border border-[#E4E7EC]" onClick={() => setBorrar(false)}><XIcon className="size-3.5" /></button>
+              </span>
+            </span>
+          ) : null}
+          <button type="button" aria-label={`Eliminar ${fila.actividad}`} className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-[#98A2B3] opacity-0 group-hover:opacity-100 focus:opacity-100" onClick={() => setBorrar(true)}><Trash2Icon className="size-3.5" /></button>
         </span>
       </div>
       {nivel === 0 && abierta ? (
