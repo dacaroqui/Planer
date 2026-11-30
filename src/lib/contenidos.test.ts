@@ -41,8 +41,8 @@ describe("importación de contenidos", () => {
 
   it("empareja por el primer nombre sin acentos y deja fuera al desconocido", () => {
     const usuarios = [{ id: "u1", name: "Valería Ejemplo" }, { id: "u2", name: "Oscar Ejemplo" }]
-    expect(coincidirResponsable("valeria", usuarios)?.id).toBe("u1")
-    expect(coincidirResponsable("Nadie Inventado", usuarios)).toBeNull()
+    expect(coincidirResponsable("valeria", usuarios).usuario?.id).toBe("u1")
+    expect(coincidirResponsable("Nadie Inventado", usuarios).usuario).toBeNull()
   })
 
   it("cuenta solo videos y la meta semanal de lunes a sábado", () => {
@@ -56,6 +56,31 @@ describe("importación de contenidos", () => {
     expect(progresoPersona(delDia.filter((fila) => fila.estado === "HECHA").length, 3)).toMatchObject({ hechos: 1, meta: 3 })
     expect(diasHabiles(lunesDe("2026-11-30"), "2026-12-06")).toBe(6)
     expect(progresoSemana(1, 2, 3, 6)).toMatchObject({ hechos: 1, meta: 36 })
+  })
+
+  it("salta las líneas de título, la hora de la fecha y el KPI menos específico", () => {
+    const real = readFileSync("fixtures/produccion-titulo-zz.csv", "utf8")
+    const { piezas, errores } = filasDesdeCsv(real)
+    expect(errores).toEqual([])
+    expect(piezas).toHaveLength(2)
+    expect(piezas[0]).toMatchObject({ codigo: "ZZ-T1", fechaEntrega: "2026-12-01", kpiExito: "Reproducciones reales" })
+    expect(piezas[1].fechaEntrega).toBe("2026-12-02")
+    enriquecerPiezas(piezas, [readFileSync("fixtures/brief-produccion-zz.csv", "utf8")])
+    expect(piezas[0].guion).toMatch(/dato ficticio/)
+    expect(piezas[0].notas).toMatch(/dato ficticio/)
+    expect(piezas[0].referenciaUrl).toMatch(/drive\.google/)
+    expect(piezas[0].kpiExito).toBe("Reproducciones reales")
+  })
+
+  it("deja sin asignar un nombre ambiguo y usa el correo forzado", () => {
+    const usuarios = [
+      { id: "a", name: "Oscar Ejemplo", email: "oscar.ejemplo@cifes.edu.co" },
+      { id: "b", name: "Oscar Prueba", email: "oscar.prueba@cifes.edu.co" },
+      { id: "c", name: "Oscar Alterno", email: "oscar.alterno@cifes.edu.co" },
+    ]
+    expect(coincidirResponsable("Oscar", usuarios)).toMatchObject({ usuario: null, ambiguo: true })
+    expect(coincidirResponsable("Oscar Ejemplo", usuarios).usuario?.id).toBe("a")
+    expect(coincidirResponsable("Oscar", usuarios, { oscar: "oscar.alterno@cifes.edu.co" }).usuario?.id).toBe("c")
   })
 
   it("acepta http(s) y reconoce el dominio del enlace", () => {

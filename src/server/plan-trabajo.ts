@@ -28,6 +28,7 @@ export async function listarPlan(actor: Actor): Promise<FilaPlan[]> {
     },
     include: {
       assignee: { select: { id: true, name: true } },
+      contenido: { select: { id: true } },
       observaciones: { include: { autor: { select: { id: true, name: true } } }, orderBy: { createdAt: "asc" } },
       enlaces: { orderBy: { createdAt: "asc" } },
       kpiEnlace: { select: { id: true, nombre: true, actual: true, meta: true, unidad: true } },
@@ -85,6 +86,7 @@ export async function listarPlan(actor: Actor): Promise<FilaPlan[]> {
       observaciones: tarea.observaciones.map((nota) => ({ id: nota.id, autorId: nota.autorId, autor: nota.autor.name, cuerpo: nota.cuerpo, createdAt: nota.createdAt.toISOString() })),
       enlaces: tarea.enlaces.map((enlace) => ({ id: enlace.id, url: enlace.url, titulo: enlace.titulo || "", creadoPorId: enlace.creadoPorId, createdAt: enlace.createdAt.toISOString() })),
       criterioAceptacion: tarea.criterioAceptacion || "",
+      esContenido: Boolean(tarea.contenido),
     })]
   })
 }

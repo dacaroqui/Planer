@@ -57,8 +57,10 @@ export function PlanTrabajo({
     () => filtrarPlan(filas, { q, area, persona, estado, proyecto, sinAsignar, bloqueadas }),
     [filas, q, area, persona, estado, proyecto, sinAsignar, bloqueadas],
   )
-  const resumen = resumenDe(visibles)
-  const horas = sumarHoras(visibles)
+  const dePlan = visibles.filter((fila) => !fila.esContenido)
+  const resumen = resumenDe(dePlan)
+  const horas = sumarHoras(dePlan)
+  const piezas = visibles.filter((fila) => fila.esContenido).length
   const grupos = armarGrupos(proyectos, visibles, { q, persona, estado, area, proyecto, sinAsignar, bloqueadas })
   const exportar = `/api/plan/exportar?${new URLSearchParams({
     q, area, persona, estado, proyecto,
@@ -86,8 +88,8 @@ export function PlanTrabajo({
             <button type="button" data-testid="toggle-contenidos" aria-pressed={vista === "contenidos"} className={`h-9 rounded-md px-3 text-sm font-medium ${vista === "contenidos" ? "bg-[#1658B0] text-white" : "text-[#3d4a63]"}`} onClick={() => setVista("contenidos")}>Contenidos</button>
           </div>
           <h1 className="mt-2 font-heading text-4xl text-[#15122A]">{vista === "plan" ? "Plan de trabajo" : "Contenidos"}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Proyecto, entregable y actividad. Escriba en la fila y pulse Enter.</p>
-          <p className="mt-2 text-xs text-muted-foreground">{resumen.map((item) => `${ESTADO_TAREA_LABEL[item.estado]} ${item.total}`).join(" · ")} · {visibles.length} actividades · {horas.estimadas} h est. · {horas.reales} h reales</p>
+          <p className="mt-1 text-sm text-muted-foreground">{vista === "contenidos" ? "Piezas de contenido por día, con meta diaria por persona" : "Proyecto, entregable y actividad. Escriba en la fila y pulse Enter."}</p>
+          {vista === "plan" ? <p className="mt-2 text-xs text-muted-foreground">{resumen.map((item) => `${ESTADO_TAREA_LABEL[item.estado]} ${item.total}`).join(" · ")} · {dePlan.length} actividades · {horas.estimadas} h est. · {horas.reales} h reales{piezas ? ` · Contenidos ${piezas}` : ""}</p> : null}
         </div>
         <div className="flex items-center gap-2">
           <a href={exportar} className="inline-flex h-9 items-center rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#1658B0]">Exportar</a>

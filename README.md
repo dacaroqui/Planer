@@ -149,27 +149,27 @@ En un servidor, programe el POST a `/api/cron/sla` con `Authorization: Bearer $C
 
 ## Importar el plan de contenidos
 
-El archivo principal es la pestaña «Producción semanal». Los encabezados se reconocen sin importar mayúsculas ni tildes. Columnas esperadas:
+El archivo principal es la pestaña «Producción semanal». Las primeras líneas de título se ignoran: el encabezado es la primera fila, entre las diez iniciales, que trae el código y otra columna conocida. Los encabezados se reconocen sin importar mayúsculas ni tildes, y gana el nombre más específico (por ejemplo «KPI de éxito» no lo pisa «KPI operación · horas» ni «Resultado KPI»). Columnas esperadas:
 
 | Encabezado | Uso |
 | --- | --- |
-| ID / Código | Código único de la pieza, por ejemplo CI-7 o ZZ-1 |
+| ID / Código o ID de producción | Código único de la pieza, por ejemplo CI-7 o ZZ-1 |
 | Pieza/Título | Título de la actividad |
 | Frente | Escuela CIFES, Luvania, YouTube CIFES, CIFES Clínica o Luvania Clínica |
 | Tipo | Video, Reserva o Apoyo |
 | Canal | Texto libre |
 | Formato | Opcional |
-| Responsable | Se empareja por el primer nombre con un usuario existente |
-| Fecha entrega | `DD/MM/AAAA` o `AAAA-MM-DD` |
+| Responsable | Primero el nombre completo o el correo. Si no, el primer nombre cuando es único entre usuarios activos cuyo nombre no contiene «prueba» ni «test». Si hay varios, queda sin asignar |
+| Fecha entrega | `DD/MM/AAAA`, `AAAA-MM-DD` o `AAAA-MM-DD HH:MM:SS` |
 | Fecha publicación | Opcional |
 | Semana | Opcional |
 | Origen | Opcional |
 | Cumplimiento | No cambia el estado de una tarea que ya existe |
 
-Los CSV opcionales de los briefs de CIFES y Luvania completan guion, referencia, notas y KPI cuando el código coincide y el campo está vacío. Una segunda corrida no pisa el estado, el responsable, las observaciones ni los enlaces: solo llena campos vacíos y agrega códigos nuevos.
+Los CSV opcionales de los briefs de CIFES y Luvania completan guion, referencia, notas y KPI cuando el código coincide y el campo está vacío. «ID de producción» es el código, «Enlace» la referencia y «Guía de producción» entra en el guion y en las notas. Una segunda corrida no pisa el estado, el responsable, las observaciones ni los enlaces: solo llena campos vacíos y agrega códigos nuevos. `--responsable 'Oscar=oscar@cifes.edu.co'` (repetible) fuerza esa persona.
 
 ```bash
-npx tsx scripts/importar-contenidos.ts fixtures/contenidos-zz.csv --briefs fixtures/brief-cifes-zz.csv,fixtures/brief-luvania-zz.csv --dry-run
+npx tsx scripts/importar-contenidos.ts fixtures/contenidos-zz.csv --briefs fixtures/brief-cifes-zz.csv,fixtures/brief-luvania-zz.csv --responsable 'Valeria=valeria@cifes.edu.co' --dry-run
 ```
 
 `--marcar-hecho ZZ-1,ZZ-2` marca hechas solo las piezas que se crean en esa corrida.

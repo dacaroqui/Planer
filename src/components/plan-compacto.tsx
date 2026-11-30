@@ -114,6 +114,10 @@ export function PlanCompacto({
   const [activo, setActivo] = useState<string | null>(null)
   const [sobre, setSobre] = useState<string | null>(null)
   const altas = useRef<Record<string, HTMLInputElement | null>>({})
+  const [plegados, setPlegados] = useState<Record<string, boolean>>(() => Object.fromEntries(proyectos.filter((proyecto) => {
+    const suyas = filas.filter((fila) => fila.proyectoId === proyecto.id)
+    return suyas.length > 0 && suyas.every((fila) => fila.esContenido)
+  }).map((proyecto) => [proyecto.id, true])))
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
   useEffect(() => { setLocal(filas) }, [filas])
   useEffect(() => { setListaEntregables(entregables) }, [entregables])
@@ -213,15 +217,19 @@ export function PlanCompacto({
         return (
           <section key={proyecto.id} className="mb-3 rounded-xl border border-[#E4E7EC] bg-white">
             <header className="flex items-center gap-3 border-b border-[#E4E7EC] bg-[#F4F8FE] px-3 py-2">
+              <button type="button" aria-expanded={!plegados[proyecto.id]} aria-label={plegados[proyecto.id] ? `Mostrar ${proyecto.name}` : `Ocultar ${proyecto.name}`} className="inline-flex size-6 shrink-0 items-center justify-center text-[#3d4a63]" onClick={() => setPlegados((mapa) => ({ ...mapa, [proyecto.id]: !mapa[proyecto.id] }))}>
+                {plegados[proyecto.id] ? <ChevronRightIcon className="size-4" /> : <ChevronDownIcon className="size-4" />}
+              </button>
               <div className="min-w-0 flex-1">
                 <Link href={`/proyectos/${proyecto.id}`} className="truncate font-medium text-[#1658B0] hover:underline">{proyecto.name}</Link>
                 <span className="ml-2 text-xs text-[#3d4a63]">{proyecto.area}</span>
               </div>
               <Barra valor={pct} />
               <span className={`shrink-0 text-xs font-medium ${COLOR[estado]}`}>{pct}% · {CUMPLIMIENTO_LABEL[estado]}</span>
-              <button type="button" className="shrink-0 text-xs font-medium text-[#1658B0]" onClick={() => { const suelta = altas.current[`${proyecto.id}:sin`]; if (suelta) { suelta.focus(); return } Object.entries(altas.current).find(([clave, nodo]) => clave.startsWith(`${proyecto.id}:`) && nodo)?.[1]?.focus() }}>+ Agregar actividad</button>
+              <button type="button" className="shrink-0 text-xs font-medium text-[#1658B0]" onClick={() => { if (plegados[proyecto.id]) { setPlegados((mapa) => ({ ...mapa, [proyecto.id]: false })); return } const suelta = altas.current[`${proyecto.id}:sin`]; if (suelta) { suelta.focus(); return } Object.entries(altas.current).find(([clave, nodo]) => clave.startsWith(`${proyecto.id}:`) && nodo)?.[1]?.focus() }}>+ Agregar actividad</button>
               <button type="button" className="shrink-0 text-xs text-[#3d4a63]" onClick={() => onDetalles(proyecto.id)}>Más detalles</button>
             </header>
+            {plegados[proyecto.id] ? null : <>
             {grupos.map((entregable) => (
               <BloqueEntregable key={entregable.id} entregable={entregable} filas={raices.filter((fila) => fila.entregableId === entregable.id)} todas={todas} proyecto={proyecto} proyectos={proyectos} entregables={grupos} responsables={responsables} sobre={sobre} altas={altas} onCrear={crear} onCambio={setLocal} onRenombrar={setListaEntregables} onMover={moverTeclado} actorId={actorId} />
             ))}
@@ -231,6 +239,7 @@ export function PlanCompacto({
               </div>
             )}
             <AltaEntregable proyectoId={proyecto.id} onCreado={(item) => setListaEntregables((lista) => [...lista, item])} />
+            </>}
           </section>
         )
       })}
@@ -311,7 +320,7 @@ export function EditorFecha({
   const isoCalendario = interpretarFecha(borrador) || (fechaCompleta(borrador) ? borrador : "")
   return (
     <span ref={(nodo) => { pop.caja.current = nodo }} className={`group/fecha relative ${abierta ? "z-40" : ""}`}>
-      <button ref={pop.disparador} type="button" title={valor ? fechaCorta(valor) : "Sin fecha"} className={`inline-flex items-center gap-1 text-[11px] ${color || "text-[#98A2B3]"} ${pulso ? "animate-pulse" : ""}`} aria-label={etiqueta} onClick={() => abierta ? onCerrar() : onAbrir()}>
+      <button ref={pop.disparador} type="button" title={valor ? fechaCorta(valor) : "Sin fecha"} className={`inline-flex w-full items-center gap-1 whitespace-nowrap text-[11px] ${color || "text-[#98A2B3]"} ${pulso ? "animate-pulse" : ""}`} aria-label={etiqueta} onClick={() => abierta ? onCerrar() : onAbrir()}>
         <CalendarIcon className="size-3.5 shrink-0" />
         {valor ? <span data-testid={`fecha-${campo}`}>{fechaVisible(valor)}</span> : null}
         {pulso ? <CheckIcon className="size-3 text-[#16A34A]" /> : null}

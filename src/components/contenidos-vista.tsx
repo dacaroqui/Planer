@@ -114,7 +114,7 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId }: { f
             </header>
             {delDia.map((fila) => (
               <article key={fila.tareaId} data-testid={`pieza-${fila.codigo}`} className="border-b border-[#F0F2F5]">
-                <div className="grid items-center gap-2 px-1 py-1.5 text-sm" style={{ gridTemplateColumns: "22px 72px minmax(0,1fr) 120px 28px 28px 22px 22px 22px 22px" }}>
+                <div className="grid items-center gap-2 px-1 py-1.5 text-sm" style={{ gridTemplateColumns: "22px 72px minmax(0,1fr) 120px 28px 28px 96px 22px 22px 22px" }}>
                   <button type="button" aria-label={fila.estado === "HECHA" ? `Volver a pendiente ${fila.codigo}` : `Marcar hecha ${fila.codigo}`} aria-pressed={fila.estado === "HECHA"} className={`inline-flex size-4 items-center justify-center rounded border ${fila.estado === "HECHA" ? "border-[#16A34A] bg-[#16A34A] text-white" : "border-[#E4E7EC] text-transparent"}`} onClick={() => {
                     const siguiente = alternarHecha(fila.estado)
                     actualizar(fila.tareaId, { estado: siguiente })

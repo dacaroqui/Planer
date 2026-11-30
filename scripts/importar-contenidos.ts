@@ -8,6 +8,12 @@ function argumento(nombre: string) {
   return indice >= 0 ? process.argv[indice + 1] || "" : ""
 }
 
+function argumentos(nombre: string) {
+  const valores: string[] = []
+  process.argv.forEach((item, indice) => { if (item === nombre && process.argv[indice + 1]) valores.push(process.argv[indice + 1]) })
+  return valores
+}
+
 function leer(ruta: string) {
   return readFileSync(ruta, "utf8")
 }
@@ -16,23 +22,31 @@ async function main() {
   const dry = process.argv.includes("--dry-run")
   const marcar = new Set(argumento("--marcar-hecho").split(",").map((item) => item.trim()).filter(Boolean))
   const briefs = argumento("--briefs").split(",").map((item) => item.trim()).filter(Boolean).map(leer)
-  const ruta = process.argv.slice(2).find((item) => !item.startsWith("--") && process.argv[process.argv.indexOf(item) - 1] !== "--briefs" && process.argv[process.argv.indexOf(item) - 1] !== "--marcar-hecho")
+  const overrides: Record<string, string> = {}
+  for (const par of argumentos("--responsable")) {
+    const corte = par.split("=")
+    if (corte.length === 2) overrides[corte[0].trim().normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()] = corte[1].trim()
+  }
+  const ruta = process.argv.slice(2).find((item) => !item.startsWith("--") && !["--briefs", "--marcar-hecho", "--responsable"].includes(process.argv[process.argv.indexOf(item) - 1]))
   if (!ruta) {
-    console.error("Uso: npx tsx scripts/importar-contenidos.ts piezas.csv [--briefs a.csv,b.csv] [--dry-run] [--marcar-hecho ZZ-1,ZZ-2]")
+    console.error("Uso: npx tsx scripts/importar-contenidos.ts piezas.csv [--briefs a.csv,b.csv] [--dry-run] [--marcar-hecho ZZ-1,ZZ-2] [--responsable 'Nombre=correo']")
     process.exit(1)
   }
   const leido = filasDesdeCsv(leer(ruta))
   const piezas = enriquecerPiezas(leido.piezas, briefs)
-  const usuarios = await prisma.user.findMany({ where: { active: true, deactivatedAt: null }, select: { id: true, name: true } })
-  const sinCoincidencia = [...new Set(piezas.map((pieza) => pieza.responsable).filter((nombre) => nombre && !coincidirResponsable(nombre, usuarios)))]
+  const usuarios = await prisma.user.findMany({ where: { active: true, deactivatedAt: null }, select: { id: true, name: true, email: true } })
+  const asignaciones = piezas.map((pieza) => ({ pieza, match: coincidirResponsable(pieza.responsable, usuarios, overrides) }))
+  const sinCoincidencia = [...new Set(asignaciones.filter((item) => item.pieza.responsable && !item.match.usuario && !item.match.ambiguo).map((item) => item.pieza.responsable))]
+  const ambiguos = [...new Set(asignaciones.filter((item) => item.match.ambiguo).map((item) => item.pieza.responsable))]
   const luneses = [...new Set(piezas.map((pieza) => lunesDe(pieza.fechaEntrega)))].sort()
   const resumen = {
     piezas: piezas.length,
     errores: leido.errores,
     frentes: contar(piezas, (pieza) => pieza.frente),
-    personas: contar(piezas, (pieza) => coincidirResponsable(pieza.responsable, usuarios)?.name || "Sin asignar"),
+    personas: contar(piezas, (pieza) => coincidirResponsable(pieza.responsable, usuarios, overrides).usuario?.name || "Sin asignar"),
     semanas: contar(piezas, (pieza) => nombreEntregable(pieza.fechaEntrega, luneses.indexOf(lunesDe(pieza.fechaEntrega)) + 1)),
     sinCoincidencia,
+    ambiguos,
   }
   console.log(JSON.stringify(resumen, null, 2))
   if (dry) return
@@ -76,7 +90,7 @@ async function main() {
       const ya = await prisma.entregable.findFirst({ where: { proyectoId: proyecto.id, nombre } })
       return ya || prisma.entregable.create({ data: { proyectoId: proyecto.id, nombre, orden: luneses.indexOf(lunesDe(pieza.fechaEntrega)) } })
     })
-    const persona = coincidirResponsable(pieza.responsable, usuarios)
+    const persona = coincidirResponsable(pieza.responsable, usuarios, overrides).usuario
     const actual = await prisma.contenidoPieza.findUnique({ where: { codigo: pieza.codigo }, include: { tarea: true } })
     if (!actual) {
       const tarea = await prisma.tarea.create({

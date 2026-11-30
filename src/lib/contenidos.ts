@@ -108,26 +108,59 @@ export function parsearCsv(texto: string) {
   return filas
 }
 
-function claveColumna(encabezado: string) {
+function puntajeColumna(encabezado: string) {
   const texto = normalizarTexto(encabezado)
-  if (texto === "id" || texto.includes("codigo")) return "codigo"
-  if (texto.includes("preguion") || texto === "guion") return "guion"
-  if (texto.includes("referencia")) return "referenciaUrl"
-  if (texto.includes("kpi")) return "kpiExito"
-  if (texto === "notas" || texto.includes("nota")) return "notas"
-  if (texto.includes("publicacion")) return "fechaPublicacion"
-  if (texto.includes("entrega")) return "fechaEntrega"
-  if (texto.includes("pieza") || texto.includes("titulo")) return "titulo"
-  if (texto.includes("frente")) return "frente"
-  if (texto === "tipo" || texto.startsWith("tipo ")) return "tipo"
-  if (texto.includes("canal")) return "canal"
-  if (texto.includes("formato")) return "formato"
-  if (texto.includes("responsable")) return "responsable"
-  if (texto.includes("semana")) return "semana"
-  if (texto.includes("origen")) return "origen"
-  if (texto.includes("cumplimiento")) return "cumplimiento"
-  if (texto.includes("fase")) return "fase"
-  return ""
+  if (!texto) return null
+  if (texto.includes("id de produccion")) return { clave: "codigo", puntaje: 100 }
+  if (texto === "id" || texto === "codigo") return { clave: "codigo", puntaje: 80 }
+  if (texto.includes("codigo")) return { clave: "codigo", puntaje: 60 }
+  if (texto === "kpi de exito" || texto === "kpi exito" || texto.includes("kpi de exito")) return { clave: "kpiExito", puntaje: 100 }
+  if (texto.includes("resultado kpi")) return { clave: "kpiExito", puntaje: 20 }
+  if (texto.includes("kpi") && (texto.includes("hora") || texto.includes("operacion"))) return { clave: "kpiExito", puntaje: 10 }
+  if (texto.includes("kpi")) return { clave: "kpiExito", puntaje: 40 }
+  if (texto === "enlace") return { clave: "referenciaUrl", puntaje: 90 }
+  if (texto.includes("referencia")) return { clave: "referenciaUrl", puntaje: 70 }
+  if (texto.includes("guia de produccion")) return { clave: "guia", puntaje: 100 }
+  if (texto.includes("preguion")) return { clave: "guion", puntaje: 90 }
+  if (texto === "guion" || texto.startsWith("guion ")) return { clave: "guion", puntaje: 80 }
+  if (texto === "notas" || texto.startsWith("nota")) return { clave: "notas", puntaje: 80 }
+  if (texto.includes("publicacion")) return { clave: "fechaPublicacion", puntaje: 80 }
+  if (texto.includes("entrega")) return { clave: "fechaEntrega", puntaje: 80 }
+  if (texto.includes("pieza") || texto.includes("titulo")) return { clave: "titulo", puntaje: 80 }
+  if (texto.includes("frente")) return { clave: "frente", puntaje: 80 }
+  if (texto === "tipo" || texto.startsWith("tipo ")) return { clave: "tipo", puntaje: 80 }
+  if (texto.includes("canal")) return { clave: "canal", puntaje: 80 }
+  if (texto.includes("formato")) return { clave: "formato", puntaje: 80 }
+  if (texto.includes("responsable")) return { clave: "responsable", puntaje: 80 }
+  if (texto.includes("semana")) return { clave: "semana", puntaje: 80 }
+  if (texto.includes("origen")) return { clave: "origen", puntaje: 80 }
+  if (texto.includes("cumplimiento")) return { clave: "cumplimiento", puntaje: 80 }
+  if (texto.includes("fase")) return { clave: "fase", puntaje: 80 }
+  return null
+}
+
+function filaDeEncabezados(tabla: string[][]) {
+  const tope = Math.min(10, tabla.length)
+  for (let indice = 0; indice < tope; indice += 1) {
+    const marcas = tabla[indice].map(puntajeColumna).filter((item): item is { clave: string; puntaje: number } => Boolean(item))
+    const claves = new Set(marcas.map((item) => item.clave))
+    const companeras = ["frente", "fechaEntrega", "titulo", "responsable", "guia", "guion", "referenciaUrl", "kpiExito", "notas", "tipo", "canal"]
+    if (claves.has("codigo") && companeras.some((clave) => claves.has(clave))) return indice
+  }
+  return 0
+}
+
+function columnasElegidas(encabezados: string[]) {
+  const elegidas = new Map<string, { puntaje: number; columna: number }>()
+  encabezados.forEach((encabezado, columna) => {
+    const marca = puntajeColumna(encabezado)
+    if (!marca) return
+    const previa = elegidas.get(marca.clave)
+    if (!previa || marca.puntaje > previa.puntaje) elegidas.set(marca.clave, { puntaje: marca.puntaje, columna })
+  })
+  const claves = encabezados.map(() => "")
+  elegidas.forEach((marca, clave) => { claves[marca.columna] = clave })
+  return claves
 }
 
 export function mapearFrente(texto: string): FrenteContenido | null {
@@ -152,7 +185,8 @@ export function mapearTipo(texto: string): TipoContenido | null {
 export function parsearFecha(texto: string) {
   const valor = texto.trim()
   if (!valor) return ""
-  if (/^\d{4}-\d{2}-\d{2}$/.test(valor)) return valor
+  const iso = valor.match(/^(\d{4}-\d{2}-\d{2})(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$/)
+  if (iso) return iso[1]
   const partes = valor.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})$/)
   if (!partes) return ""
   const anio = partes[3].length === 2 ? `20${partes[3]}` : partes[3]
@@ -162,18 +196,19 @@ export function parsearFecha(texto: string) {
 export function filasDesdeCsv(texto: string, opciones?: { parcial?: boolean }): { piezas: PiezaImportada[]; errores: string[] } {
   const tabla = parsearCsv(texto)
   if (tabla.length === 0) return { piezas: [], errores: ["El archivo no tiene filas."] }
-  const claves = tabla[0].map(claveColumna)
+  const encabezado = filaDeEncabezados(tabla)
+  const claves = columnasElegidas(tabla[encabezado])
   const piezas: PiezaImportada[] = []
   const errores: string[] = []
-  tabla.slice(1).forEach((fila, indice) => {
+  tabla.slice(encabezado + 1).forEach((fila, indice) => {
     const dato: Record<string, string> = {}
-    claves.forEach((clave, columna) => { if (clave) dato[clave] = (fila[columna] ?? "").trim() })
+    claves.forEach((clave, columna) => { if (clave && !(clave in dato && dato[clave])) dato[clave] = (fila[columna] ?? "").trim() })
     const codigo = dato.codigo || ""
     const frente = mapearFrente(dato.frente || "") || "ESCUELA_CIFES"
     const tipo = mapearTipo(dato.tipo || "Video")
     const fechaEntrega = parsearFecha(dato.fechaEntrega || "")
     if (!codigo || !tipo || (!opciones?.parcial && (!dato.frente || !fechaEntrega || !(dato.titulo || "").trim() || !mapearFrente(dato.frente || "")))) {
-      errores.push(`Fila ${indice + 2}: faltan código, título, frente, tipo o fecha.`)
+      errores.push(`Fila ${encabezado + indice + 2}: faltan código, título, frente, tipo o fecha.`)
       return
     }
     piezas.push({
@@ -189,9 +224,9 @@ export function filasDesdeCsv(texto: string, opciones?: { parcial?: boolean }): 
       semana: dato.semana || "",
       origen: dato.origen || "",
       cumplimiento: dato.cumplimiento || "",
-      guion: dato.guion || "",
+      guion: dato.guion || dato.guia || "",
       referenciaUrl: dato.referenciaUrl || "",
-      notas: dato.notas || "",
+      notas: dato.notas || dato.guia || "",
       kpiExito: dato.kpiExito || "",
     })
   })
@@ -251,10 +286,27 @@ export function dominioEnlace(url: string) {
   try { return new URL(url).hostname.replace(/^www\./, "") } catch { return url }
 }
 
-export function coincidirResponsable(nombre: string, usuarios: { id: string; name: string }[]) {
-  const primero = normalizarTexto(nombre).split(" ")[0]
-  if (!primero) return null
-  return usuarios.find((usuario) => normalizarTexto(usuario.name).split(" ")[0] === primero) ?? null
+export type UsuarioImport = { id: string; name: string; email?: string }
+
+export function coincidirResponsable(nombre: string, usuarios: UsuarioImport[], overrides: Record<string, string> = {}) {
+  const limpio = normalizarTexto(nombre)
+  if (!limpio) return { usuario: null as UsuarioImport | null, ambiguo: false }
+  const override = overrides[limpio]
+  if (override) {
+    const forzado = usuarios.find((usuario) => normalizarTexto(usuario.email || "") === normalizarTexto(override) || usuario.id === override)
+    return { usuario: forzado ?? null, ambiguo: false }
+  }
+  const activos = usuarios.filter((usuario) => {
+    const nombreUsuario = normalizarTexto(usuario.name)
+    return !nombreUsuario.includes("prueba") && !nombreUsuario.includes("test")
+  })
+  const exacto = activos.find((usuario) => normalizarTexto(usuario.name) === limpio || normalizarTexto(usuario.email || "") === limpio)
+  if (exacto) return { usuario: exacto, ambiguo: false }
+  const primero = limpio.split(" ")[0]
+  const porNombre = activos.filter((usuario) => normalizarTexto(usuario.name).split(" ")[0] === primero)
+  if (porNombre.length === 1) return { usuario: porNombre[0], ambiguo: false }
+  if (porNombre.length > 1) return { usuario: null, ambiguo: true }
+  return { usuario: null, ambiguo: false }
 }
 
 export function hoyBogota(ahora = new Date()) {
