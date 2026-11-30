@@ -4,17 +4,18 @@ import { etiquetaArea } from "@/lib/plan-trabajo"
 import { esAdmin } from "@/lib/permissions"
 import { prisma } from "@/lib/prisma"
 import { listarProyectos } from "@/server/proyectos"
-import { listarEntregables, listarPlan, responsablesDeArea } from "@/server/plan-trabajo"
+import { listarContenidos, listarEntregables, listarPlan, responsablesDeArea } from "@/server/plan-trabajo"
 import { requireActor } from "@/server/session"
 
 export default async function PlanPage() {
   const actor = await requireActor()
-  const [proyectos, filas, gente, empresas, entregables] = await Promise.all([
+  const [proyectos, filas, gente, empresas, entregables, contenidos] = await Promise.all([
     listarProyectos(actor),
     listarPlan(actor),
     responsablesDeArea(null),
     prisma.empresa.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     listarEntregables(actor),
+    listarContenidos(actor),
   ])
   const empresa = empresas.find((item) => esEspacio(item.name)) ?? empresas[0]
   return (
@@ -37,6 +38,8 @@ export default async function PlanPage() {
         esAdmin={esAdmin(actor)}
         empresaId={empresa?.id ?? ""}
         equipos={TEAMS.map((team) => ({ value: team, label: TEAM_LABEL[team] }))}
+        actorId={actor.id}
+        contenidos={contenidos}
         entregables={entregables.map((item) => ({
           id: item.id,
           proyectoId: item.proyectoId,

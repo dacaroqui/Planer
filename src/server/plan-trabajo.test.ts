@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { PermisoDenegado } from "@/lib/domain"
 import { toActor } from "@/lib/actor"
 import { guardarTarea } from "@/server/proyectos"
-import { crearActividadPlan, crearKpiPlan, editarFilaPlan, editarMasivo, eliminarActividadPlan, listarPlan, moverActividad, reordenarActividades, restaurarActividadPlan } from "@/server/plan-trabajo"
+import { crearActividadPlan, crearEnlacePlan, crearKpiPlan, crearObservacionPlan, editarFilaPlan, editarMasivo, eliminarActividadPlan, eliminarObservacionPlan, guardarMetaContenido, listarContenidos, listarPlan, moverActividad, reordenarActividades, restaurarActividadPlan } from "@/server/plan-trabajo"
 
 const SUFIJO = ".plan@cifes.edu.co"
 
@@ -239,5 +239,37 @@ describe("permisos del plan de trabajo", () => {
   it("rechaza una actividad nueva sin proyecto", async () => {
     const lider = await persona("Líder Suelta", "LIDER")
     await expect(guardarTarea(lider.actor, { title: "Actividad suelta", status: "PENDIENTE" })).rejects.toThrow(/proyecto/)
+  })
+
+  it("guarda observaciones y enlaces con el mismo permiso de edición", async () => {
+    const lider = await persona("Líder Notas", "LIDER")
+    const agente = await persona("Agente Notas", "AGENTE")
+    const empresa = await prisma.empresa.create({ data: { name: `Empresa plan notas ${Date.now()}` } })
+    const proyecto = await prisma.proyecto.create({
+      data: { name: "Notas de prueba", description: "Área: Marketing", team: "MARKETING", empresaId: empresa.id, leaderId: lider.id, startsAt: new Date("2026-11-01"), targetAt: new Date("2026-12-31") },
+    })
+    const tarea = await prisma.tarea.create({ data: { title: "Pieza con notas", projectId: proyecto.id, createdById: lider.id, assigneeId: lider.id } })
+    await expect(crearObservacionPlan(agente.actor, { tareaId: tarea.id, cuerpo: "No puedo" })).rejects.toBeInstanceOf(PermisoDenegado)
+    await expect(crearObservacionPlan(lider.actor, { tareaId: tarea.id, cuerpo: "Llamar al 3104567890" })).rejects.toThrow(/datos personales/)
+    const nota = await crearObservacionPlan(lider.actor, { tareaId: tarea.id, cuerpo: "Llamar al 3104567890", revisado: true })
+    expect(nota.autor).toBe("Líder Notas")
+    const enlace = await crearEnlacePlan(lider.actor, { tareaId: tarea.id, url: "https://figma.com/file/ejemplo", titulo: "Guion" })
+    expect(enlace.url).toMatch(/^https:\/\/figma.com/)
+    await expect(crearEnlacePlan(lider.actor, { tareaId: tarea.id, url: "ftp://archivos.local/a" })).rejects.toThrow(/http/)
+    const visto = await listarPlan(lider.actor)
+    expect(visto.find((fila) => fila.id === tarea.id)?.observaciones).toHaveLength(1)
+    expect(visto.find((fila) => fila.id === tarea.id)?.enlaces).toHaveLength(1)
+    await expect(eliminarObservacionPlan(agente.actor, nota.id)).rejects.toBeInstanceOf(PermisoDenegado)
+    await eliminarObservacionPlan(lider.actor, nota.id)
+    await crearObservacionPlan(lider.actor, { tareaId: tarea.id, cuerpo: "Queda para el borrado" })
+    await prisma.contenidoPieza.create({
+      data: { tareaId: tarea.id, codigo: `ZZ-TEST-${Date.now()}`, frente: "ESCUELA_CIFES", tipo: "Video", fechaEntrega: new Date("2026-12-01T12:00:00.000Z") },
+    })
+    expect(await guardarMetaContenido(lider.actor, { userId: lider.id, proyectoId: proyecto.id, videosPorDia: 4 })).toBe(4)
+    const contenidos = await listarContenidos(lider.actor)
+    expect(contenidos.find((fila) => fila.tareaId === tarea.id)?.videosPorDia).toBe(4)
+    await prisma.tarea.delete({ where: { id: tarea.id } })
+    expect(await prisma.tareaObservacion.count({ where: { tareaId: tarea.id } })).toBe(0)
+    expect(await prisma.contenidoPieza.count({ where: { tareaId: tarea.id } })).toBe(0)
   })
 })

@@ -1,12 +1,13 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { DatoPersonalError } from "@/lib/datos-personales"
 import { DomainError, PermisoDenegado } from "@/lib/domain"
 import { ESTADOS_TAREA, type EstadoTareaPlan } from "@/lib/plan-trabajo"
 import { requireActor } from "@/server/session"
-import { asignarEntregable, crearActividadPlan, crearEntregable, crearKpiPlan, crearProyectoPlan, deshacerAlta, editarFilaPlan, editarMasivo, eliminarActividadPlan, moverActividad, renombrarEntregable, reordenarActividades, restaurarActividadPlan, vincularKpiActividad, type FotoActividad } from "@/server/plan-trabajo"
+import { asignarEntregable, crearActividadPlan, crearEnlacePlan, crearEntregable, crearKpiPlan, crearObservacionPlan, crearProyectoPlan, deshacerAlta, editarFilaPlan, editarMasivo, eliminarActividadPlan, eliminarEnlacePlan, eliminarObservacionPlan, guardarFechaContenido, guardarMetaContenido, moverActividad, renombrarEntregable, reordenarActividades, restaurarActividadPlan, vincularKpiActividad, type FotoActividad } from "@/server/plan-trabajo"
 
-export type ResultadoPlan = { ok: true; message: string; id?: string } | { ok: false; error: string }
+export type ResultadoPlan = { ok: true; message: string; id?: string } | { ok: false; error: string; codigo?: string }
 
 function refrescarPlan() {
   revalidatePath("/plan")
@@ -16,7 +17,9 @@ function refrescarPlan() {
 }
 
 function fallo(error: unknown): ResultadoPlan {
-  if (error instanceof PermisoDenegado || error instanceof DomainError) return { ok: false, error: error.message }
+  if (error instanceof PermisoDenegado || error instanceof DomainError) {
+    return { ok: false, error: error.message, ...(error instanceof DatoPersonalError ? { codigo: error.codigo } : {}) }
+  }
   console.error(error)
   return { ok: false, error: "No se pudo guardar la fila." }
 }
@@ -257,6 +260,72 @@ export async function eliminarActividadPlanAction(input: { id: string; subtareas
     const borrado = await eliminarActividadPlan(actor, input)
     refrescarPlan()
     return { ok: true as const, ...borrado }
+  } catch (error) {
+    return fallo(error)
+  }
+}
+
+export async function crearObservacionAction(input: { tareaId: string; cuerpo: string; revisado?: boolean }) {
+  const actor = await requireActor()
+  try {
+    const observacion = await crearObservacionPlan(actor, input)
+    refrescarPlan()
+    return { ok: true as const, observacion }
+  } catch (error) {
+    return fallo(error)
+  }
+}
+
+export async function eliminarObservacionAction(id: string) {
+  const actor = await requireActor()
+  try {
+    await eliminarObservacionPlan(actor, id)
+    refrescarPlan()
+    return { ok: true as const, message: "Observación eliminada." }
+  } catch (error) {
+    return fallo(error)
+  }
+}
+
+export async function crearEnlaceAction(input: { tareaId: string; url: string; titulo?: string }) {
+  const actor = await requireActor()
+  try {
+    const enlace = await crearEnlacePlan(actor, input)
+    refrescarPlan()
+    return { ok: true as const, enlace }
+  } catch (error) {
+    return fallo(error)
+  }
+}
+
+export async function eliminarEnlaceAction(id: string) {
+  const actor = await requireActor()
+  try {
+    await eliminarEnlacePlan(actor, id)
+    refrescarPlan()
+    return { ok: true as const, message: "Enlace eliminado." }
+  } catch (error) {
+    return fallo(error)
+  }
+}
+
+export async function guardarFechaContenidoAction(input: { tareaId: string; fechaEntrega: string | null }) {
+  const actor = await requireActor()
+  try {
+    const fechaEntrega = await guardarFechaContenido(actor, input)
+    refrescarPlan()
+    return { ok: true as const, fechaEntrega }
+  } catch (error) {
+    return fallo(error)
+  }
+}
+
+export async function guardarMetaContenidoAction(input: { userId: string; proyectoId: string; videosPorDia: number }) {
+  const actor = await requireActor()
+  try {
+    const videosPorDia = await guardarMetaContenido(actor, input)
+    refrescarPlan()
+    return { ok: true as const, videosPorDia }
   } catch (error) {
     return fallo(error)
   }

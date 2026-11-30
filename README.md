@@ -147,6 +147,33 @@ El respaldo diario es `BACKUP_PASSPHRASE=... npm run backup`. Restaura con `npm 
 
 En un servidor, programe el POST a `/api/cron/sla` con `Authorization: Bearer $CRON_SECRET`.
 
+## Importar el plan de contenidos
+
+El archivo principal es la pestaña «Producción semanal». Los encabezados se reconocen sin importar mayúsculas ni tildes. Columnas esperadas:
+
+| Encabezado | Uso |
+| --- | --- |
+| ID / Código | Código único de la pieza, por ejemplo CI-7 o ZZ-1 |
+| Pieza/Título | Título de la actividad |
+| Frente | Escuela CIFES, Luvania, YouTube CIFES, CIFES Clínica o Luvania Clínica |
+| Tipo | Video, Reserva o Apoyo |
+| Canal | Texto libre |
+| Formato | Opcional |
+| Responsable | Se empareja por el primer nombre con un usuario existente |
+| Fecha entrega | `DD/MM/AAAA` o `AAAA-MM-DD` |
+| Fecha publicación | Opcional |
+| Semana | Opcional |
+| Origen | Opcional |
+| Cumplimiento | No cambia el estado de una tarea que ya existe |
+
+Los CSV opcionales de los briefs de CIFES y Luvania completan guion, referencia, notas y KPI cuando el código coincide y el campo está vacío. Una segunda corrida no pisa el estado, el responsable, las observaciones ni los enlaces: solo llena campos vacíos y agrega códigos nuevos.
+
+```bash
+npx tsx scripts/importar-contenidos.ts fixtures/contenidos-zz.csv --briefs fixtures/brief-cifes-zz.csv,fixtures/brief-luvania-zz.csv --dry-run
+```
+
+`--marcar-hecho ZZ-1,ZZ-2` marca hechas solo las piezas que se crean en esa corrida.
+
 ## Alcance
 
 El MVP está en `docs/HU_STATUS.md`. No incluye base de conocimiento, encuestas, automatizaciones, portal externo ni lo que el backlog original hubiera dejado para la fase 2 o la fase 3.

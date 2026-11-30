@@ -287,4 +287,13 @@ describe("estado de la actividad", () => {
     expect(guardarCeldaAction).not.toHaveBeenCalled()
     expect(screen.getByLabelText("Elegir inicio")).toBeTruthy()
   })
+
+  it("abre las observaciones bajo la fila y Escape las cierra", () => {
+    renderPlan("PENDIENTE")
+    fireEvent.click(screen.getByTestId("abrir-notas-t1"))
+    expect(screen.getByTestId("panel-actividad")).toBeTruthy()
+    expect(screen.getByTestId("nueva-observacion")).toBeTruthy()
+    fireEvent.keyDown(document, { key: "Escape" })
+    expect(screen.queryByTestId("panel-actividad")).toBeNull()
+  })
 })

@@ -115,6 +115,9 @@ model User {
   kpisPersona        Kpi[]               @relation("KpiPersona")
   medicionesKpi      KpiMedicion[]
   entregables        Entregable[]        @relation("EntregableResponsable")
+  observacionesTarea TareaObservacion[]  @relation("ObservacionAutor")
+  enlacesTarea       TareaEnlace[]       @relation("EnlaceCreador")
+  metasContenido     MetaContenido[]
 }
 
 model Empresa {
@@ -210,6 +213,7 @@ model Proyecto {
   requests    Request[]
   tasks       Tarea[]
   entregables Entregable[]
+  metasContenido MetaContenido[]
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
@@ -269,6 +273,9 @@ model Tarea {
   kpiId           String?
   kpiEnlace       Kpi?        @relation(fields: [kpiId], references: [id], onDelete: SetNull)
   registros       Comment[]
+  observaciones   TareaObservacion[]
+  enlaces         TareaEnlace[]
+  contenido       ContenidoPieza?
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
@@ -279,6 +286,69 @@ model Tarea {
   @@index([assigneeId, createdAt])
   @@index([assigneeId, completedAt])
   @@index([experimentoId])
+}
+
+model TareaObservacion {
+  id        String   @id @default(cuid())
+  tareaId   String
+  tarea     Tarea    @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  autorId   String
+  autor     User     @relation("ObservacionAutor", fields: [autorId], references: [id])
+  cuerpo    String
+  createdAt DateTime @default(now())
+
+  @@index([tareaId, createdAt])
+}
+
+model TareaEnlace {
+  id          String   @id @default(cuid())
+  tareaId     String
+  tarea       Tarea    @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  url         String
+  titulo      String?
+  creadoPorId String
+  creadoPor   User     @relation("EnlaceCreador", fields: [creadoPorId], references: [id])
+  createdAt   DateTime @default(now())
+
+  @@index([tareaId, createdAt])
+}
+
+model ContenidoPieza {
+  id               String    @id @default(cuid())
+  tareaId          String    @unique
+  tarea            Tarea     @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  codigo           String    @unique
+  frente           String
+  tipo             String
+  canal            String    @default("")
+  formato          String?
+  fechaEntrega     DateTime
+  fechaPublicacion DateTime?
+  semana           String?
+  fase             String?
+  origen           String?
+  guion            String?
+  referenciaUrl    String?
+  kpiExito         String?
+  notas            String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([frente, fechaEntrega])
+  @@index([fechaEntrega])
+}
+
+model MetaContenido {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  proyectoId   String
+  proyecto     Proyecto @relation(fields: [proyectoId], references: [id], onDelete: Cascade)
+  videosPorDia Int      @default(3)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([userId, proyectoId])
 }
 
 model AreaRole {

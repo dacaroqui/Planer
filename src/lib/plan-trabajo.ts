@@ -116,6 +116,8 @@ export type FilaPlan = {
   orden: number
   puedeEditar: boolean
   puedeRegistrar: boolean
+  observaciones?: { id: string; autorId: string; autor: string; cuerpo: string; createdAt: string }[]
+  enlaces?: { id: string; url: string; titulo: string; creadoPorId: string; createdAt: string }[]
 }
 
 export function etiquetaArea(team: string | null, description = "") {
@@ -155,6 +157,8 @@ export function presentarTarea(input: {
   orden?: number
   puedeEditar: boolean
   puedeRegistrar: boolean
+  observaciones?: FilaPlan["observaciones"]
+  enlaces?: FilaPlan["enlaces"]
 }): FilaPlan {
   const parsed = parsearTituloPlan(input.title)
   const guardados = input.participantes ? partirParticipantes(input.participantes) : []
@@ -191,6 +195,8 @@ export function presentarTarea(input: {
     orden: input.orden ?? 0,
     puedeEditar: input.puedeEditar,
     puedeRegistrar: input.puedeRegistrar,
+    observaciones: input.observaciones ?? [],
+    enlaces: input.enlaces ?? [],
   }
 }
 

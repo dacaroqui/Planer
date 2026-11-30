@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation"
 import { PlusIcon, SearchIcon } from "lucide-react"
 import { toast } from "sonner"
 import { EstadoVacio } from "@/components/estado-vacio"
+import { ContenidosVista } from "@/components/contenidos-vista"
 import { PlanCompacto } from "@/components/plan-compacto"
+import type { FilaContenido } from "@/lib/contenidos"
 import {
   ESTADO_TAREA_LABEL,
   filtrarPlan,
@@ -25,6 +27,8 @@ export function PlanTrabajo({
   empresaId,
   equipos,
   entregables = [],
+  contenidos = [],
+  actorId = "",
 }: {
   filas: FilaPlan[]
   proyectos: ProyectoPlan[]
@@ -33,7 +37,10 @@ export function PlanTrabajo({
   empresaId: string
   equipos: { value: string; label: string }[]
   entregables?: { id: string; proyectoId: string; nombre: string; fecha: string | null; orden: number }[]
+  contenidos?: FilaContenido[]
+  actorId?: string
 }) {
+  const [vista, setVista] = useState<"plan" | "contenidos">("plan")
   const [q, setQ] = useState("")
   const [area, setArea] = useState("")
   const [persona, setPersona] = useState("")
@@ -74,7 +81,11 @@ export function PlanTrabajo({
     <div className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-heading text-4xl text-[#15122A]">Plan de trabajo</h1>
+          <div data-testid="selector-vista" className="inline-flex rounded-lg border border-[#E4E7EC] bg-white p-0.5">
+            <button type="button" data-testid="toggle-plan" aria-pressed={vista === "plan"} className={`h-9 rounded-md px-3 text-sm font-medium ${vista === "plan" ? "bg-[#1658B0] text-white" : "text-[#3d4a63]"}`} onClick={() => setVista("plan")}>Plan de trabajo</button>
+            <button type="button" data-testid="toggle-contenidos" aria-pressed={vista === "contenidos"} className={`h-9 rounded-md px-3 text-sm font-medium ${vista === "contenidos" ? "bg-[#1658B0] text-white" : "text-[#3d4a63]"}`} onClick={() => setVista("contenidos")}>Contenidos</button>
+          </div>
+          <h1 className="mt-2 font-heading text-4xl text-[#15122A]">{vista === "plan" ? "Plan de trabajo" : "Contenidos"}</h1>
           <p className="mt-1 text-sm text-muted-foreground">Proyecto, entregable y actividad. Escriba en la fila y pulse Enter.</p>
           <p className="mt-2 text-xs text-muted-foreground">{resumen.map((item) => `${ESTADO_TAREA_LABEL[item.estado]} ${item.total}`).join(" · ")} · {visibles.length} actividades · {horas.estimadas} h est. · {horas.reales} h reales</p>
         </div>
@@ -93,34 +104,38 @@ export function PlanTrabajo({
       ) : null}
       {agregar ? <FormularioActividad proyectos={proyectos} proyectoId={agregar === "global" ? undefined : agregar} responsables={responsables} onClose={() => setAgregar(null)} /> : null}
       {nuevo ? <ProyectoNuevo empresaId={empresaId} equipos={equipos} onClose={() => setNuevo(false)} /> : null}
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="relative">
-          <SearchIcon className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" />
-          <input value={q} onChange={(event) => setQ(event.target.value)} aria-label="Buscar en el plan" placeholder="Buscar actividad, persona o bloqueo" className="h-10 w-64 rounded-lg border border-[#E4E7EC] bg-white pr-3 pl-9 text-sm" />
-        </label>
-        <select aria-label="Área" value={area} onChange={(event) => setArea(event.target.value)} className="h-10 rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm">
-          <option value="">Área</option>
-          {areasMenu.map((item) => <option key={item.team} value={item.team}>{item.area}</option>)}
-        </select>
-        <select aria-label="Persona" value={persona} onChange={(event) => setPersona(event.target.value)} className="h-10 rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm">
-          <option value="">Persona</option>
-          {personas.map((nombre) => <option key={nombre} value={nombre}>{nombre}</option>)}
-        </select>
-        <select aria-label="Estado" value={estado} onChange={(event) => setEstado(event.target.value)} className="h-10 rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm">
-          <option value="">Estado</option>
-          {ESTADO_TAREA_LABEL && Object.entries(ESTADO_TAREA_LABEL).map(([valor, etiqueta]) => <option key={valor} value={valor}>{etiqueta}</option>)}
-        </select>
-        <select aria-label="Proyecto" value={proyecto} onChange={(event) => setProyecto(event.target.value)} className="h-10 max-w-56 rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm">
-          <option value="">Proyecto</option>
-          {proyectos.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select>
-        <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={sinAsignar} onChange={(event) => setSinAsignar(event.target.checked)} /> Solo sin asignar</label>
-        <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={bloqueadas} onChange={(event) => setBloqueadas(event.target.checked)} /> Solo bloqueadas</label>
-      </div>
-      {grupos.length === 0 ? (
-        <EstadoVacio compacto titulo="Ninguna actividad coincide" texto="Quite un filtro o busque con otras palabras." />
-      ) : (
-        <PlanCompacto filas={visibles} proyectos={grupos.map((grupo) => grupo.proyecto)} entregables={entregables} enfocar={enfocar} responsables={responsables} onDetalles={(proyectoId) => setAgregar(proyectoId)} />
+      {vista === "contenidos" ? <ContenidosVista filas={contenidos} responsables={responsables} actorId={actorId} /> : (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="relative">
+              <SearchIcon className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" />
+              <input value={q} onChange={(event) => setQ(event.target.value)} aria-label="Buscar en el plan" placeholder="Buscar actividad, persona o bloqueo" className="h-10 w-64 rounded-lg border border-[#E4E7EC] bg-white pr-3 pl-9 text-sm" />
+            </label>
+            <select aria-label="Área" value={area} onChange={(event) => setArea(event.target.value)} className="h-10 rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm">
+              <option value="">Área</option>
+              {areasMenu.map((item) => <option key={item.team} value={item.team}>{item.area}</option>)}
+            </select>
+            <select aria-label="Persona" value={persona} onChange={(event) => setPersona(event.target.value)} className="h-10 rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm">
+              <option value="">Persona</option>
+              {personas.map((nombre) => <option key={nombre} value={nombre}>{nombre}</option>)}
+            </select>
+            <select aria-label="Estado" value={estado} onChange={(event) => setEstado(event.target.value)} className="h-10 rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm">
+              <option value="">Estado</option>
+              {ESTADO_TAREA_LABEL && Object.entries(ESTADO_TAREA_LABEL).map(([valor, etiqueta]) => <option key={valor} value={valor}>{etiqueta}</option>)}
+            </select>
+            <select aria-label="Proyecto" value={proyecto} onChange={(event) => setProyecto(event.target.value)} className="h-10 max-w-56 rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm">
+              <option value="">Proyecto</option>
+              {proyectos.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+            <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={sinAsignar} onChange={(event) => setSinAsignar(event.target.checked)} /> Solo sin asignar</label>
+            <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={bloqueadas} onChange={(event) => setBloqueadas(event.target.checked)} /> Solo bloqueadas</label>
+          </div>
+          {grupos.length === 0 ? (
+            <EstadoVacio compacto titulo="Ninguna actividad coincide" texto="Quite un filtro o busque con otras palabras." />
+          ) : (
+            <PlanCompacto filas={visibles} proyectos={grupos.map((grupo) => grupo.proyecto)} entregables={entregables} enfocar={enfocar} responsables={responsables} actorId={actorId} onDetalles={(proyectoId) => setAgregar(proyectoId)} />
+          )}
+        </>
       )}
     </div>
   )

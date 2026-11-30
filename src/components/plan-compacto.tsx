@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react"
 import Link from "next/link"
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
-import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, GripVerticalIcon, MoveHorizontalIcon, TargetIcon, Trash2Icon, XIcon } from "lucide-react"
+import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, GripVerticalIcon, Link2Icon, MoveHorizontalIcon, StickyNoteIcon, TargetIcon, Trash2Icon, XIcon } from "lucide-react"
+import { PanelActividad } from "@/components/panel-actividad"
 import { toast } from "sonner"
 import { Avatar } from "@/components/iconos-planer"
 import { CUMPLIMIENTO_LABEL, cumplimientoFecha, porcentajeEntregable, porcentajeProyecto } from "@/lib/entregables"
@@ -46,7 +47,7 @@ function fechaCompleta(valor: string) {
   return fecha.getUTCFullYear() === anio && fecha.getUTCMonth() === mes - 1 && fecha.getUTCDate() === dia
 }
 
-const COLUMNAS_FILA = "22px minmax(0,1fr) 28px 64px 22px 22px 22px 40px minmax(120px,150px) max-content 28px"
+const COLUMNAS_FILA = "22px minmax(0,1fr) 28px 64px 22px 22px 22px 40px minmax(120px,150px) 22px 22px max-content 28px"
 
 function etiquetaKpi(fila: FilaPlan) {
   const vinculado = fila.kpisDisponibles?.find((item) => item.id === fila.kpiId)
@@ -62,6 +63,7 @@ export function PlanCompacto({
   enfocar,
   onDetalles,
   responsables = [],
+  actorId = "",
 }: {
   filas: FilaPlan[]
   proyectos: ProyectoPlan[]
@@ -69,6 +71,7 @@ export function PlanCompacto({
   enfocar: string | null
   onDetalles: (proyectoId: string) => void
   responsables?: ResponsablePlan[]
+  actorId?: string
 }) {
   const [local, setLocal] = useState(filas)
   const [listaEntregables, setListaEntregables] = useState(entregables)
@@ -184,9 +187,9 @@ export function PlanCompacto({
               <button type="button" className="shrink-0 text-xs text-[#3d4a63]" onClick={() => onDetalles(proyecto.id)}>Más detalles</button>
             </header>
             {grupos.map((entregable) => (
-              <BloqueEntregable key={entregable.id} entregable={entregable} filas={raices.filter((fila) => fila.entregableId === entregable.id)} todas={todas} proyecto={proyecto} proyectos={proyectos} entregables={grupos} responsables={responsables} sobre={sobre} altas={altas} onCrear={crear} onCambio={setLocal} onRenombrar={setListaEntregables} onMover={moverTeclado} />
+              <BloqueEntregable key={entregable.id} entregable={entregable} filas={raices.filter((fila) => fila.entregableId === entregable.id)} todas={todas} proyecto={proyecto} proyectos={proyectos} entregables={grupos} responsables={responsables} sobre={sobre} altas={altas} onCrear={crear} onCambio={setLocal} onRenombrar={setListaEntregables} onMover={moverTeclado} actorId={actorId} />
             ))}
-            <BloqueEntregable entregable={null} filas={raices.filter((fila) => !fila.entregableId)} todas={todas} proyecto={proyecto} proyectos={proyectos} entregables={grupos} responsables={responsables} sobre={sobre} altas={altas} onCrear={crear} onCambio={setLocal} onRenombrar={setListaEntregables} onMover={moverTeclado} />
+            <BloqueEntregable entregable={null} filas={raices.filter((fila) => !fila.entregableId)} todas={todas} proyecto={proyecto} proyectos={proyectos} entregables={grupos} responsables={responsables} sobre={sobre} altas={altas} onCrear={crear} onCambio={setLocal} onRenombrar={setListaEntregables} onMover={moverTeclado} actorId={actorId} />
             <AltaEntregable proyectoId={proyecto.id} onCreado={(item) => setListaEntregables((lista) => [...lista, item])} />
           </section>
         )
@@ -218,10 +221,11 @@ function moverFila(lista: FilaPlan[], id: string, delta: number) {
   return [...sin.slice(0, insertarEn), fila, ...sin.slice(insertarEn)]
 }
 
-function EditorFecha({
-  campo, abierta, valor, color, borrador, onBorrador, onAbrir, onCerrar, onGuardar,
+export function EditorFecha({
+  campo, abierta, valor, color, borrador, onBorrador, onAbrir, onCerrar, onGuardar, etiqueta: etiquetaProp,
 }: {
   campo: "inicio" | "fin"
+  etiqueta?: string
   abierta: boolean
   valor: string | null
   color?: string
@@ -231,7 +235,7 @@ function EditorFecha({
   onCerrar: () => void
   onGuardar: (valor: string | null) => void
 }) {
-  const etiqueta = campo === "inicio" ? "Inicio" : "Fin"
+  const etiqueta = etiquetaProp || (campo === "inicio" ? "Inicio" : "Fin")
   const pop = useCerrarPopover(abierta, onCerrar, {
     ignorarMousedown: esCalendarioNativo,
     diferirClicFuera: true,
@@ -268,7 +272,7 @@ function Barra({ valor }: { valor: number }) {
 }
 
 function BloqueEntregable({
-  entregable, filas, todas, proyecto, proyectos, entregables, responsables, sobre, altas, onCrear, onCambio, onRenombrar, onMover,
+  entregable, filas, todas, proyecto, proyectos, entregables, responsables, sobre, altas, onCrear, onCambio, onRenombrar, onMover, actorId,
 }: {
   entregable: EntregableVista | null
   filas: FilaPlan[]
@@ -283,6 +287,7 @@ function BloqueEntregable({
   onCambio: Dispatch<SetStateAction<FilaPlan[]>>
   onRenombrar: Dispatch<SetStateAction<EntregableVista[]>>
   onMover: (id: string, delta: number) => void
+  actorId: string
 }) {
   const clave = `${proyecto.id}:${entregable?.id || "sin"}`
   const pct = porcentajeEntregable(filas.map((fila) => ({ hecha: fila.estado === "HECHA" })))
@@ -306,7 +311,7 @@ function BloqueEntregable({
         {entregable?.fecha ? <span className={`text-xs ${COLOR[marca]}`} title={fechaCorta(entregable.fecha)}><CalendarIcon className="inline size-3.5" /></span> : null}
       </div>
       {filas.map((fila) => (
-        <Fila key={fila.id} fila={fila} hijas={todas.filter((item) => item.parentId === fila.id)} nivel={0} proyecto={proyecto} proyectos={proyectos} entregables={entregables} responsables={responsables} sobre={sobre} onCambio={onCambio} onCrear={onCrear} onMover={onMover} />
+        <Fila key={fila.id} fila={fila} hijas={todas.filter((item) => item.parentId === fila.id)} nivel={0} proyecto={proyecto} proyectos={proyectos} entregables={entregables} responsables={responsables} sobre={sobre} onCambio={onCambio} onCrear={onCrear} onMover={onMover} actorId={actorId} />
       ))}
       <div className="px-3 py-1.5">
         <input
@@ -328,7 +333,7 @@ function BloqueEntregable({
 }
 
 function Fila({
-  fila, hijas, nivel, proyecto, proyectos, entregables, responsables, sobre, onCambio, onCrear, onMover,
+  fila, hijas, nivel, proyecto, proyectos, entregables, responsables, sobre, onCambio, onCrear, onMover, actorId,
 }: {
   fila: FilaPlan
   hijas: FilaPlan[]
@@ -341,6 +346,7 @@ function Fila({
   onCambio: Dispatch<SetStateAction<FilaPlan[]>>
   onCrear: (proyectoId: string, entregableId: string | null, titulo: string, campo: HTMLInputElement, parentId?: string | null) => Promise<void>
   onMover: (id: string, delta: number) => void
+  actorId: string
 }) {
   const arrastre = useDraggable({ id: fila.id, disabled: !fila.puedeEditar })
   const suelta = useDroppable({ id: fila.id })
@@ -357,6 +363,8 @@ function Fila({
   const [titulo, setTitulo] = useState(false)
   const [borrar, setBorrar] = useState(false)
   const [estadoAbierto, setEstadoAbierto] = useState(false)
+  const [panel, setPanel] = useState(false)
+  const panelPop = useCerrarPopover(panel, () => setPanel(false), { ignorarMousedown: (event) => Boolean((event.target as HTMLElement | null)?.closest?.("[data-notas]")) })
   const estadoPop = useCerrarPopover(estadoAbierto, () => setEstadoAbierto(false))
   const kpiPop = useCerrarPopover(kpi, () => { setKpi(false); setNuevoKpi(false) })
   const gentePop = useCerrarPopover(gente, () => setGente(false))
@@ -493,6 +501,18 @@ function Fila({
             </span>
           ) : null}
         </span>
+        <span data-notas className="flex items-center justify-center">
+          <button ref={panelPop.disparador} type="button" data-testid={`abrir-notas-${fila.id}`} aria-label={`Observaciones de ${fila.actividad}`} aria-expanded={panel} className="relative text-[#98A2B3] hover:text-[#1658B0]" onClick={() => setPanel((valor) => !valor)}>
+            <StickyNoteIcon className="size-3.5" />
+            {(fila.observaciones?.length ?? 0) > 0 ? <span className="absolute -top-1 -right-1 text-[9px] text-[#1658B0]">{fila.observaciones?.length}</span> : null}
+          </button>
+        </span>
+        <span data-notas className="flex items-center justify-center">
+          <button type="button" data-testid={`abrir-enlaces-${fila.id}`} aria-label={`Enlaces de ${fila.actividad}`} aria-expanded={panel} className="relative text-[#98A2B3] hover:text-[#1658B0]" onClick={() => setPanel((valor) => !valor)}>
+            <Link2Icon className="size-3.5" />
+            {(fila.enlaces?.length ?? 0) > 0 ? <span className="absolute -top-1 -right-1 text-[9px] text-[#1658B0]">{fila.enlaces?.length}</span> : null}
+          </button>
+        </span>
         <span className="relative">
           <button type="button" aria-expanded={menu !== "cerrado"} aria-haspopup="menu" className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[#E4E7EC] bg-white px-1.5 text-[11px] font-medium text-[#1658B0]" onClick={() => setMenu((valor) => valor === "cerrado" ? "entregables" : "cerrado")}>
             <MoveHorizontalIcon className="size-3.5" /> Mover
@@ -524,9 +544,22 @@ function Fila({
           <button type="button" aria-label={`Eliminar ${fila.actividad}`} className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-[#98A2B3] opacity-0 group-hover:opacity-100 focus:opacity-100" onClick={() => setBorrar(true)}><Trash2Icon className="size-3.5" /></button>
         </span>
       </div>
+      {panel ? (
+        <div ref={(nodo) => { panelPop.caja.current = nodo }}>
+          <PanelActividad
+            tareaId={fila.id}
+            actorId={actorId}
+            puedeEditar={fila.puedeEditar}
+            observaciones={fila.observaciones ?? []}
+            enlaces={fila.enlaces ?? []}
+            onObservaciones={(lista) => onCambio((items) => items.map((item) => item.id === fila.id ? { ...item, observaciones: lista } : item))}
+            onEnlaces={(lista) => onCambio((items) => items.map((item) => item.id === fila.id ? { ...item, enlaces: lista } : item))}
+          />
+        </div>
+      ) : null}
       {nivel === 0 && abierta ? (
         <div>
-          {hijas.map((hija) => <Fila key={hija.id} fila={hija} hijas={[]} nivel={1} proyecto={proyecto} proyectos={proyectos} entregables={entregables} responsables={responsables} sobre={sobre} onCambio={onCambio} onCrear={onCrear} onMover={onMover} />)}
+          {hijas.map((hija) => <Fila key={hija.id} fila={hija} hijas={[]} nivel={1} proyecto={proyecto} proyectos={proyectos} entregables={entregables} responsables={responsables} sobre={sobre} onCambio={onCambio} onCrear={onCrear} onMover={onMover} actorId={actorId} />)}
           <div className="px-3 py-1" style={{ paddingLeft: 36 }}>
             <input
               aria-label={`Subtarea de ${fila.actividad}`}

@@ -1,7 +1,9 @@
 import { appBaseUrl, createEmailProvider } from "@/lib/email"
 import { correoAsignacionHabilitado } from "@/lib/correo-asignacion"
 import { prisma } from "@/lib/prisma"
+import { DatoPersonalError, pareceDatoPersonal } from "@/lib/datos-personales"
 import { DomainError, PermisoDenegado, esTeam, type Actor, type TeamName } from "@/lib/domain"
+import { urlPublica, VIDEOS_POR_DIA } from "@/lib/contenidos"
 import { esAdmin } from "@/lib/permissions"
 import {
   presentarTarea,
@@ -26,6 +28,8 @@ export async function listarPlan(actor: Actor): Promise<FilaPlan[]> {
     },
     include: {
       assignee: { select: { id: true, name: true } },
+      observaciones: { include: { autor: { select: { id: true, name: true } } }, orderBy: { createdAt: "asc" } },
+      enlaces: { orderBy: { createdAt: "asc" } },
       kpiEnlace: { select: { id: true, nombre: true, actual: true, meta: true, unidad: true } },
       project: { include: { objetivo: { include: { kpis: { select: { id: true, nombre: true, actual: true, meta: true, unidad: true } } } } } },
     },
@@ -78,6 +82,8 @@ export async function listarPlan(actor: Actor): Promise<FilaPlan[]> {
       orden: tarea.orden,
       puedeEditar: puedeEditarPlan(actor, tarea.project.team),
       puedeRegistrar: puedeRegistrarAvance(actor.id, tarea.assigneeId, puedeEditarPlan(actor, tarea.project.team)),
+      observaciones: tarea.observaciones.map((nota) => ({ id: nota.id, autorId: nota.autorId, autor: nota.autor.name, cuerpo: nota.cuerpo, createdAt: nota.createdAt.toISOString() })),
+      enlaces: tarea.enlaces.map((enlace) => ({ id: enlace.id, url: enlace.url, titulo: enlace.titulo || "", creadoPorId: enlace.creadoPorId, createdAt: enlace.createdAt.toISOString() })),
     })]
   })
 }
@@ -515,4 +521,119 @@ export async function restaurarActividadPlan(actor: Actor, input: { foto: FotoAc
   })
   await prisma.tarea.create({ data: datos(input.foto) })
   for (const hija of input.hijas) await prisma.tarea.create({ data: datos(hija) })
+}
+
+async function tareaEditable(actor: Actor, tareaId: string) {
+  const tarea = await prisma.tarea.findUnique({ where: { id: tareaId }, include: { project: true } })
+  if (!tarea?.projectId || !tarea.project) throw new DomainError("La actividad no está en un proyecto.")
+  await exigirEditor(actor, tarea.projectId)
+  return tarea
+}
+
+export async function crearObservacionPlan(actor: Actor, input: { tareaId: string; cuerpo: string; revisado?: boolean }) {
+  const tarea = await tareaEditable(actor, input.tareaId)
+  const cuerpo = input.cuerpo.trim()
+  if (cuerpo.length < 2) throw new DomainError("Escriba la observación.")
+  if (pareceDatoPersonal(cuerpo) && !input.revisado) throw new DatoPersonalError()
+  const nota = await prisma.tareaObservacion.create({
+    data: { tareaId: tarea.id, autorId: actor.id, cuerpo },
+    include: { autor: { select: { name: true } } },
+  })
+  return { id: nota.id, autorId: nota.autorId, autor: nota.autor.name, cuerpo: nota.cuerpo, createdAt: nota.createdAt.toISOString() }
+}
+
+export async function eliminarObservacionPlan(actor: Actor, id: string) {
+  const nota = await prisma.tareaObservacion.findUnique({ where: { id }, include: { tarea: true } })
+  if (!nota?.tarea.projectId) throw new DomainError("La observación no existe.")
+  await exigirEditor(actor, nota.tarea.projectId)
+  if (nota.autorId !== actor.id && !esAdmin(actor)) throw new PermisoDenegado("Solo el autor elimina su observación.")
+  await prisma.tareaObservacion.delete({ where: { id } })
+}
+
+export async function crearEnlacePlan(actor: Actor, input: { tareaId: string; url: string; titulo?: string }) {
+  const tarea = await tareaEditable(actor, input.tareaId)
+  const url = urlPublica(input.url)
+  if (!url) throw new DomainError("El enlace debe empezar por http:// o https://.")
+  const enlace = await prisma.tareaEnlace.create({
+    data: { tareaId: tarea.id, url, titulo: input.titulo?.trim() || null, creadoPorId: actor.id },
+  })
+  return { id: enlace.id, url: enlace.url, titulo: enlace.titulo || "", creadoPorId: enlace.creadoPorId, createdAt: enlace.createdAt.toISOString() }
+}
+
+export async function eliminarEnlacePlan(actor: Actor, id: string) {
+  const enlace = await prisma.tareaEnlace.findUnique({ where: { id }, include: { tarea: true } })
+  if (!enlace?.tarea.projectId) throw new DomainError("El enlace no existe.")
+  await exigirEditor(actor, enlace.tarea.projectId)
+  await prisma.tareaEnlace.delete({ where: { id } })
+}
+
+export async function listarContenidos(actor: Actor) {
+  const proyectos = await listarProyectos(actor)
+  const ids = proyectos.map((proyecto) => proyecto.id)
+  if (ids.length === 0) return []
+  const [piezas, metas] = await Promise.all([
+    prisma.contenidoPieza.findMany({
+      where: { tarea: { projectId: { in: ids } } },
+      include: {
+        tarea: {
+          include: {
+            assignee: { select: { id: true, name: true } },
+            observaciones: { include: { autor: { select: { id: true, name: true } } }, orderBy: { createdAt: "asc" } },
+            enlaces: { orderBy: { createdAt: "asc" } },
+            project: { select: { id: true, team: true } },
+          },
+        },
+      },
+      orderBy: [{ fechaEntrega: "asc" }, { codigo: "asc" }],
+    }),
+    prisma.metaContenido.findMany({ where: { proyectoId: { in: ids } } }),
+  ])
+  return piezas.flatMap((pieza) => {
+    if (!pieza.tarea.project) return []
+    const meta = metas.find((item) => item.userId === pieza.tarea.assigneeId && item.proyectoId === pieza.tarea.projectId)
+    return [{
+      tareaId: pieza.tareaId,
+      proyectoId: pieza.tarea.project.id,
+      codigo: pieza.codigo,
+      titulo: pieza.tarea.title,
+      frente: pieza.frente,
+      tipo: pieza.tipo,
+      canal: pieza.canal,
+      formato: pieza.formato || "",
+      fechaEntrega: pieza.fechaEntrega.toISOString().slice(0, 10),
+      fechaPublicacion: pieza.fechaPublicacion ? pieza.fechaPublicacion.toISOString().slice(0, 10) : null,
+      semana: pieza.semana || "",
+      estado: pieza.tarea.status,
+      responsableId: pieza.tarea.assigneeId,
+      responsable: pieza.tarea.assignee?.name || "Sin asignar",
+      puedeEditar: puedeEditarPlan(actor, pieza.tarea.project.team),
+      videosPorDia: meta?.videosPorDia ?? VIDEOS_POR_DIA,
+      observaciones: pieza.tarea.observaciones.map((nota) => ({ id: nota.id, autorId: nota.autorId, autor: nota.autor.name, cuerpo: nota.cuerpo, createdAt: nota.createdAt.toISOString() })),
+      enlaces: pieza.tarea.enlaces.map((enlace) => ({ id: enlace.id, url: enlace.url, titulo: enlace.titulo || "", creadoPorId: enlace.creadoPorId, createdAt: enlace.createdAt.toISOString() })),
+    }]
+  })
+}
+
+export async function guardarFechaContenido(actor: Actor, input: { tareaId: string; fechaEntrega: string | null }) {
+  const pieza = await prisma.contenidoPieza.findUnique({ where: { tareaId: input.tareaId }, include: { tarea: true } })
+  if (!pieza?.tarea.projectId) throw new DomainError("La pieza no existe.")
+  await exigirEditor(actor, pieza.tarea.projectId)
+  const fecha = input.fechaEntrega ? new Date(`${input.fechaEntrega}T12:00:00.000Z`) : null
+  if (input.fechaEntrega && Number.isNaN(fecha?.getTime())) throw new DomainError("La fecha no es válida.")
+  if (!fecha) throw new DomainError("La pieza necesita fecha de entrega.")
+  await prisma.contenidoPieza.update({ where: { tareaId: input.tareaId }, data: { fechaEntrega: fecha } })
+  await prisma.tarea.update({ where: { id: input.tareaId }, data: { dueDate: fecha } })
+  return input.fechaEntrega
+}
+
+export async function guardarMetaContenido(actor: Actor, input: { userId: string; proyectoId: string; videosPorDia: number }) {
+  await exigirEditor(actor, input.proyectoId)
+  const videosPorDia = Math.round(input.videosPorDia)
+  if (videosPorDia < 1 || videosPorDia > 20) throw new DomainError("La meta diaria va de 1 a 20 videos.")
+  await prisma.metaContenido.upsert({
+    where: { userId_proyectoId: { userId: input.userId, proyectoId: input.proyectoId } },
+    create: { userId: input.userId, proyectoId: input.proyectoId, videosPorDia },
+    update: { videosPorDia },
+  })
+  return videosPorDia
 }
