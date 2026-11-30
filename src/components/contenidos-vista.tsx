@@ -20,7 +20,6 @@ import {
   hoyBogota,
   lunesDe,
   progresoPersona,
-  progresoSemana,
   sumarDias,
   type FilaContenido,
   type FrenteContenido,
@@ -56,10 +55,15 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId }: { f
   })
   const dias = [...new Set(visibles.map((fila) => fila.fechaEntrega))].sort()
   const personasHoy = resumenDia(filas.filter((fila) => fila.fechaEntrega === hoy), hoy)
-  const personasSemana = new Set(visibles.filter((fila) => fila.tipo === "Video" && fila.responsableId).map((fila) => fila.responsableId)).size
+  const habiles = diasHabiles(lunes, domingo)
+  const metas = new Map<string, number>()
+  for (const fila of visibles) {
+    if (fila.tipo !== "Video" || !fila.responsableId) continue
+    metas.set(fila.responsableId, fila.videosPorDia)
+  }
   const hechosSemana = visibles.filter((fila) => fila.tipo === "Video" && fila.estado === "HECHA").length
-  const metaMedia = visibles.find((fila) => fila.tipo === "Video")?.videosPorDia ?? 3
-  const semana = progresoSemana(hechosSemana, personasSemana, metaMedia, diasHabiles(lunes, domingo))
+  const metaSemana = [...metas.values()].reduce((suma, videos) => suma + videos * habiles, 0)
+  const semana = { hechos: hechosSemana, meta: metaSemana, porcentaje: metaSemana ? Math.min(100, Math.round((hechosSemana / metaSemana) * 100)) : 0 }
   function actualizar(tareaId: string, patch: Partial<FilaContenido>) {
     setFilas((lista) => lista.map((fila) => fila.tareaId === tareaId ? { ...fila, ...patch } : fila))
   }
