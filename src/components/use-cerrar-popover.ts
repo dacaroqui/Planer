@@ -35,8 +35,8 @@ export function useCerrarPopover(abierto: boolean, cerrar: () => void, opciones?
       if (opcionesRef.current?.diferirClicFuera) {
         window.clearTimeout(timer)
         timer = window.setTimeout(() => {
-          const entrada = caja.current?.querySelector("input[type='date']")
-          if (entrada instanceof HTMLInputElement && document.activeElement === entrada) return
+          const activo = document.activeElement
+          if (activo instanceof HTMLInputElement && caja.current?.contains(activo)) return
           actuar()
         }, 0)
         return
