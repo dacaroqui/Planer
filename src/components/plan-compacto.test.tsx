@@ -296,4 +296,43 @@ describe("estado de la actividad", () => {
     fireEvent.keyDown(document, { key: "Escape" })
     expect(screen.queryByTestId("panel-actividad")).toBeNull()
   })
+
+  it("muestra la fecha en la celda, acepta texto y no borra con un check vacío", async () => {
+    guardarCeldaAction.mockResolvedValue({ ok: true })
+    render(
+      <PlanCompacto
+        filas={[{ ...fila("PENDIENTE"), inicio: "2026-12-16" }]}
+        proyectos={[{ id: "p1", name: "Escuela de ejemplo", team: "MARKETING", area: "Marketing", inicio: "2026-11-01", fin: "2026-12-31" }]}
+        entregables={[]}
+        enfocar={null}
+        onDetalles={() => undefined}
+      />,
+    )
+    const inicio = screen.getByRole("button", { name: "Inicio" })
+    expect(inicio.textContent).toMatch(/16 dic/)
+    expect(inicio.className).toContain("text-[#1658B0]")
+    expect(inicio.getAttribute("title")).toBe("16/12/2026")
+    expect(screen.getByTitle("Horas estimadas / reales").textContent).toMatch(/– h/)
+    fireEvent.click(inicio)
+    fireEvent.change(screen.getByLabelText("Elegir inicio"), { target: { value: "20/12/2026" } })
+    expect(guardarCeldaAction).toHaveBeenCalledWith({ id: "t1", fechaInicio: "2026-12-20" })
+    await waitFor(() => expect(screen.getByRole("button", { name: "Inicio" }).textContent).toMatch(/20 dic/))
+    guardarCeldaAction.mockClear()
+    fireEvent.click(screen.getByRole("button", { name: "Inicio" }))
+    fireEvent.change(screen.getByLabelText("Elegir inicio"), { target: { value: "5/1/27" } })
+    expect(guardarCeldaAction).toHaveBeenCalledWith({ id: "t1", fechaInicio: "2027-01-05" })
+    guardarCeldaAction.mockClear()
+    fireEvent.click(screen.getByRole("button", { name: "Fin" }))
+    fireEvent.change(screen.getByLabelText("Elegir fin"), { target: { value: "20/1" } })
+    fireEvent.click(screen.getByRole("button", { name: "Guardar fin" }))
+    expect(guardarCeldaAction).not.toHaveBeenCalled()
+    expect(screen.getByText("Escribe una fecha completa (dd/mm/aaaa)")).toBeTruthy()
+    expect(screen.getByLabelText("Elegir fin")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Quitar fin" }))
+    expect(guardarCeldaAction).toHaveBeenCalledWith({ id: "t1", fechaFin: null })
+    guardarCeldaAction.mockResolvedValue({ ok: false, error: "No se pudo guardar." })
+    fireEvent.click(screen.getByRole("button", { name: "Inicio" }))
+    fireEvent.change(screen.getByLabelText("Elegir inicio"), { target: { value: "1/2/2026" } })
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("No se pudo guardar."))
+  })
 })

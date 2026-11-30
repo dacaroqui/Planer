@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react"
 import Link from "next/link"
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
-import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, GripVerticalIcon, Link2Icon, MoveHorizontalIcon, StickyNoteIcon, TargetIcon, Trash2Icon, XIcon } from "lucide-react"
+import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ClockIcon, GripVerticalIcon, Link2Icon, MoveHorizontalIcon, StickyNoteIcon, TargetIcon, Trash2Icon, XIcon } from "lucide-react"
 import { PanelActividad } from "@/components/panel-actividad"
 import { toast } from "sonner"
 import { Avatar } from "@/components/iconos-planer"
@@ -34,6 +34,8 @@ function hoyIso() {
   return new Date().toISOString().slice(0, 10)
 }
 
+const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+
 function fechaCorta(iso: string | null) {
   if (!iso) return "Sin fecha"
   const [anio, mes, dia] = iso.split("-")
@@ -47,7 +49,40 @@ function fechaCompleta(valor: string) {
   return fecha.getUTCFullYear() === anio && fecha.getUTCMonth() === mes - 1 && fecha.getUTCDate() === dia
 }
 
-const COLUMNAS_FILA = "22px minmax(0,1fr) 28px 64px 22px 22px 22px 40px minmax(120px,150px) 22px 22px max-content 28px"
+function interpretarFecha(texto: string) {
+  const valor = texto.trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(valor)) return fechaCompleta(valor) ? valor : null
+  const partes = valor.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})$/)
+  if (!partes) return null
+  const dia = Number(partes[1])
+  const mes = Number(partes[2])
+  let anio = Number(partes[3])
+  if (partes[3].length === 2) anio += anio >= 70 ? 1900 : 2000
+  const iso = `${String(anio).padStart(4, "0")}-${String(mes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`
+  return fechaCompleta(iso) ? iso : null
+}
+
+function conBarras(texto: string, anterior: string) {
+  if (texto.length < anterior.length || texto.includes("-") || texto.includes("/") || texto.includes(".")) return texto
+  const digitos = texto.replace(/\D/g, "").slice(0, 8)
+  if (digitos.length <= 2) return digitos
+  if (digitos.length <= 4) return `${digitos.slice(0, 2)}/${digitos.slice(2)}`
+  return `${digitos.slice(0, 2)}/${digitos.slice(2, 4)}/${digitos.slice(4)}`
+}
+
+function isoATexto(iso: string) {
+  const [anio, mes, dia] = iso.split("-")
+  return `${dia}/${mes}/${anio}`
+}
+
+function fechaVisible(iso: string | null) {
+  if (!iso || !fechaCompleta(iso)) return ""
+  const [anio, mes, dia] = iso.split("-").map(Number)
+  const base = `${dia} ${MESES_CORTOS[mes - 1]}`
+  return anio === new Date().getFullYear() ? base : `${base} ${anio}`
+}
+
+const COLUMNAS_FILA = "22px minmax(0,1fr) 28px 64px 22px 72px 72px 68px minmax(100px,150px) 22px 22px max-content 28px"
 
 function etiquetaKpi(fila: FilaPlan) {
   const vinculado = fila.kpisDisponibles?.find((item) => item.id === fila.kpiId)
@@ -236,27 +271,56 @@ export function EditorFecha({
   onGuardar: (valor: string | null) => void
 }) {
   const etiqueta = etiquetaProp || (campo === "inicio" ? "Inicio" : "Fin")
+  const calendario = useRef<HTMLInputElement>(null)
+  const [aviso, setAviso] = useState(false)
+  const [pulso, setPulso] = useState(false)
+  const previa = useRef(valor)
   const pop = useCerrarPopover(abierta, onCerrar, {
     ignorarMousedown: esCalendarioNativo,
     diferirClicFuera: true,
     alClicFuera: confirmarSiCambio,
   })
+  useEffect(() => {
+    if (previa.current === valor) return
+    previa.current = valor
+    setPulso(true)
+    const timer = window.setTimeout(() => setPulso(false), 700)
+    return () => window.clearTimeout(timer)
+  }, [valor])
+  function textoVisible(texto: string) {
+    return texto.includes("-") && fechaCompleta(texto) ? isoATexto(texto) : texto
+  }
+  function confirmar(texto: string) {
+    const iso = interpretarFecha(texto)
+    if (!iso) { setAviso(true); return }
+    setAviso(false)
+    onGuardar(iso)
+  }
   function confirmarSiCambio() {
-    const entrada = pop.caja.current?.querySelector("input[type='date']")
-    const actual = entrada instanceof HTMLInputElement ? entrada.value : borrador
-    if (fechaCompleta(actual) && actual !== (valor ?? "")) onGuardar(actual)
+    const entrada = pop.caja.current?.querySelector("input[data-fecha-texto]")
+    const texto = entrada instanceof HTMLInputElement ? entrada.value : borrador
+    const iso = interpretarFecha(texto)
+    if (iso && iso !== (valor ?? "")) onGuardar(iso)
     else onCerrar()
   }
+  const isoCalendario = interpretarFecha(borrador) || (fechaCompleta(borrador) ? borrador : "")
   return (
     <span ref={(nodo) => { pop.caja.current = nodo }} className={`group/fecha relative ${abierta ? "z-40" : ""}`}>
-      <button ref={pop.disparador} type="button" className={color || "text-[#98A2B3]"} aria-label={etiqueta} onClick={() => abierta ? onCerrar() : onAbrir()}><CalendarIcon className="size-3.5" /></button>
+      <button ref={pop.disparador} type="button" title={valor ? fechaCorta(valor) : "Sin fecha"} className={`inline-flex items-center gap-1 text-[11px] ${color || "text-[#98A2B3]"} ${pulso ? "animate-pulse" : ""}`} aria-label={etiqueta} onClick={() => abierta ? onCerrar() : onAbrir()}>
+        <CalendarIcon className="size-3.5 shrink-0" />
+        {valor ? <span data-testid={`fecha-${campo}`}>{fechaVisible(valor)}</span> : null}
+        {pulso ? <CheckIcon className="size-3 text-[#16A34A]" /> : null}
+      </button>
       <span className={abierta ? "hidden" : "pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded bg-[#15122A] px-2 py-1 text-[10px] text-white group-hover/fecha:block"}>{etiqueta} {fechaCorta(valor)}</span>
       {abierta ? (
-        <span className="absolute left-0 z-40 mt-1 flex w-max items-center gap-1 rounded border border-[#1658B0] bg-white p-1 shadow">
-          <input autoFocus type="date" lang="es-CO" aria-label={`Elegir ${etiqueta.toLowerCase()}`} value={borrador} onInput={(event) => onBorrador(event.currentTarget.value)} onChange={(event) => { const siguiente = event.currentTarget.value; onBorrador(siguiente); if (fechaCompleta(siguiente)) onGuardar(siguiente) }} onKeyDown={(event) => { if (event.key === "Enter" && fechaCompleta(event.currentTarget.value)) { event.preventDefault(); onGuardar(event.currentTarget.value) } if (event.key === "Escape") onCerrar() }} className="h-8 w-36 rounded border border-[#E4E7EC] px-1" />
-          <button type="button" aria-label={`Guardar ${etiqueta.toLowerCase()}`} className="inline-flex size-7 items-center justify-center rounded bg-[#1658B0] text-white" onClick={() => onGuardar(borrador || null)}><CheckIcon className="size-3.5" /></button>
+        <span className="absolute left-0 z-40 mt-1 flex w-max flex-wrap items-center gap-1 rounded border border-[#1658B0] bg-white p-1 shadow">
+          <input autoFocus data-fecha-texto aria-label={`Elegir ${etiqueta.toLowerCase()}`} inputMode="numeric" placeholder="dd/mm/aaaa" value={textoVisible(borrador)} onChange={(event) => { const siguiente = conBarras(event.target.value, textoVisible(borrador)); onBorrador(siguiente); const iso = interpretarFecha(siguiente); if (iso) onGuardar(iso); else setAviso(false) }} onKeyDown={(event) => { if (event.key === "Enter" && interpretarFecha(event.currentTarget.value)) { event.preventDefault(); confirmar(event.currentTarget.value) } if (event.key === "Escape") onCerrar() }} className="h-8 w-28 rounded border border-[#E4E7EC] px-1 text-sm" />
+          <button type="button" aria-label={`Calendario ${etiqueta.toLowerCase()}`} className="inline-flex size-7 items-center justify-center rounded border border-[#E4E7EC] text-[#1658B0]" onClick={() => calendario.current?.showPicker?.()}><CalendarIcon className="size-3.5" /></button>
+          <input ref={calendario} tabIndex={-1} aria-hidden type="date" className="sr-only" value={isoCalendario} onChange={(event) => { if (fechaCompleta(event.target.value)) onGuardar(event.target.value) }} />
+          <button type="button" aria-label={`Guardar ${etiqueta.toLowerCase()}`} className="inline-flex size-7 items-center justify-center rounded bg-[#1658B0] text-white" onClick={() => confirmar(textoVisible(borrador))}><CheckIcon className="size-3.5" /></button>
           <button type="button" aria-label={`Cancelar ${etiqueta.toLowerCase()}`} className="inline-flex size-7 items-center justify-center rounded border border-[#E4E7EC]" onClick={onCerrar}><XIcon className="size-3.5" /></button>
           <button type="button" aria-label={`Quitar ${etiqueta.toLowerCase()}`} className="h-7 rounded border border-[#E4E7EC] px-1 text-[11px]" onClick={() => onGuardar(null)}>Quitar</button>
+          {aviso ? <span className="basis-full text-[11px] text-amber-700">Escribe una fecha completa (dd/mm/aaaa)</span> : null}
         </span>
       ) : null}
     </span>
@@ -475,9 +539,9 @@ function Fila({
           ) : null}
         </span>
         <span title={fila.bloqueo || "Sin bloqueo"} className={fila.bloqueo ? "text-red-700" : "text-[#98A2B3]"}>●</span>
-        <EditorFecha campo="inicio" abierta={fecha === "inicio"} valor={fila.inicio} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(fila.inicio ?? ""); setFecha("inicio") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ inicio: valor }, { id: fila.id, fechaInicio: valor }) }} />
+        <EditorFecha campo="inicio" abierta={fecha === "inicio"} valor={fila.inicio} color={fila.inicio ? "text-[#1658B0]" : "text-[#98A2B3]"} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(fila.inicio ?? ""); setFecha("inicio") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ inicio: valor }, { id: fila.id, fechaInicio: valor }) }} />
         <EditorFecha campo="fin" abierta={fecha === "fin"} valor={fila.fin} color={COLOR_FIN[finEstado]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(fila.fin ?? ""); setFecha("fin") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ fin: valor }, { id: fila.id, fechaFin: valor }) }} />
-        <span className="text-[11px] tabular-nums text-[#3d4a63]" title="Horas estimadas / reales">{fila.horasEstimadas ?? "–"}/{fila.horasReales ?? "–"}</span>
+        <span className="inline-flex items-center gap-1 text-[11px] tabular-nums text-[#3d4a63]" title="Horas estimadas / reales"><ClockIcon className="size-3 shrink-0 text-[#98A2B3]" />{fila.horasEstimadas == null && fila.horasReales == null ? "– h" : `${fila.horasEstimadas ?? "–"}h / ${fila.horasReales ?? "–"}h`}</span>
         <span ref={(nodo) => { kpiPop.caja.current = nodo }} className="relative min-w-0">
           <button ref={kpiPop.disparador} type="button" className={`flex w-full items-center gap-1 text-left text-[11px] leading-tight ${texto ? "text-[#1658B0]" : "text-[#98A2B3]"}`} title={texto || "Elegir KPI"} aria-label={texto ? `KPI ${texto}` : "Elegir KPI"} onClick={() => setKpi((valor) => !valor)}>
             {texto ? <span className="min-w-0 whitespace-normal">{texto}</span> : <><TargetIcon className="size-3 shrink-0" /> Elegir KPI</>}
