@@ -95,6 +95,8 @@ export type FilaPlan = {
   actividad: string
   responsableId: string | null
   responsable: string
+  invitacionPendiente?: boolean
+  responsablePendienteEmail?: string | null
   participantes: string[]
   estado: EstadoTareaPlan
   bloqueo: string
@@ -141,6 +143,8 @@ export function presentarTarea(input: {
   fechaInicio: Date | null
   assigneeId: string | null
   assigneeName: string | null
+  responsablePendienteEmail?: string | null
+  responsablePendienteNombre?: string | null
   proyectoId: string
   proyecto: string
   team: string | null
@@ -179,7 +183,9 @@ export function presentarTarea(input: {
     team: input.team,
     actividad: parsed.titulo,
     responsableId: input.assigneeId,
-    responsable: input.assigneeName || "Sin asignar",
+    responsable: input.assigneeName || input.responsablePendienteNombre || (input.responsablePendienteEmail ? "Invitación pendiente" : "Sin asignar"),
+    invitacionPendiente: Boolean(!input.assigneeId && input.responsablePendienteEmail),
+    responsablePendienteEmail: input.assigneeId ? null : (input.responsablePendienteEmail || null),
     participantes: guardados.length ? guardados : parsed.participantes.length ? parsed.participantes : delRol,
     estado: input.status,
     bloqueo: input.bloqueo?.trim() || parsed.bloqueo,
@@ -275,7 +281,7 @@ export function filtrarPlan(filas: FilaPlan[], filtros: FiltrosPlan) {
     if (filtros.area && fila.team !== filtros.area && fila.area !== filtros.area) return false
     if (filtros.estado && fila.estado !== filtros.estado) return false
     if (filtros.proyecto && fila.proyectoId !== filtros.proyecto && fila.proyecto !== filtros.proyecto) return false
-    if (filtros.sinAsignar && fila.responsableId) return false
+    if (filtros.sinAsignar && (fila.responsableId || fila.invitacionPendiente)) return false
     if (filtros.bloqueadas && !fila.bloqueo) return false
     if (persona) {
       const enResponsable = fila.responsable.toLowerCase().includes(persona)

@@ -91,7 +91,7 @@ export function Marco({
     })
   }
   return (
-    <div className="min-h-screen bg-background text-foreground lg:grid" style={{ gridTemplateColumns: abierta ? "248px 1fr" : "64px 1fr" }}>
+    <div className="min-h-screen bg-background text-foreground lg:grid lg:h-screen lg:overflow-hidden" style={{ gridTemplateColumns: abierta ? "248px 1fr" : "64px 1fr" }}>
       <aside className={cn("hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex lg:flex-col", abierta ? "px-3" : "px-2")}>
         <div className="flex items-center justify-between py-4">
           {abierta ? (
@@ -164,8 +164,8 @@ export function Marco({
           ) : null}
         </nav>
       </aside>
-      <div className="min-w-0">
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-white px-3 py-2">
+      <div className="flex min-w-0 flex-col lg:h-screen">
+        <header className="z-40 flex shrink-0 items-center gap-3 border-b border-border bg-white px-3 py-2">
           <Link href={inicio} className="text-sm font-semibold text-[#1658B0] lg:hidden">Planer</Link>
           <form action="/requerimientos" className="relative mx-auto w-full max-w-xl">
             <SearchIcon className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" />
@@ -189,7 +189,7 @@ export function Marco({
           <Usuario actor={actor} />
         </header>
         <Atajos />
-        <main className="mx-auto w-full max-w-[1400px] px-4 pt-1 pb-5 md:px-6">
+        <main className="mx-auto min-h-0 w-full max-w-[1400px] flex-1 overflow-y-auto px-4 pt-1 pb-5 md:px-6">
           <PageHeader inicio={inicio} />
           {children}
         </main>

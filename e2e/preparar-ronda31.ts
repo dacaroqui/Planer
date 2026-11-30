@@ -78,7 +78,8 @@ async function main() {
   await prisma.tareaAdjunto.deleteMany({ where: { tarea: { createdBy: { email: correo } } } })
   await prisma.tareaHistorial.deleteMany({ where: { tarea: { createdBy: { email: correo } } } })
   await prisma.tareaEnlace.deleteMany({ where: { tarea: { createdBy: { email: correo } } } })
-  await prisma.tarea.deleteMany({ where: { createdBy: { email: correo } } })
+  await prisma.tarea.deleteMany({ where: { OR: [{ createdBy: { email: correo } }, { assignee: { email: { in: ["oscar.ronda31@cifes.edu.co", "marco.ronda31@cifes.edu.co"] } } }] } })
+  await prisma.user.deleteMany({ where: { email: { in: ["oscar.ronda31@cifes.edu.co", "marco.ronda31@cifes.edu.co"] } } })
   await prisma.proyecto.deleteMany({ where: { leader: { email: correo } } })
   await prisma.user.deleteMany({ where: { email: correo } })
   const area = await prisma.area.create({ data: { name: `Ronda 31 ${Date.now()}` } })
@@ -137,7 +138,56 @@ async function main() {
       data: { tareaId: tarea.id, nombre: archivo.nombre, mime: archivo.mime, size: archivo.bytes.length, path: clave, subidoPorId: usuario.id },
     })
   }
-  const salida = { email: correo, password: clave, tareaId: tarea.id }
+  const oscar = await prisma.user.create({
+    data: { name: "Oscar Ejemplo", email: "oscar.ronda31@cifes.edu.co", role: "SOLICITANTE", areaId: area.id },
+  })
+  const marco = await prisma.user.create({
+    data: { name: "Marco Ejemplo", email: "marco.ronda31@cifes.edu.co", role: "SOLICITANTE", areaId: area.id },
+  })
+  const contenidos = await prisma.proyecto.create({
+    data: {
+      name: "Contenidos diciembre",
+      description: "Área: Marketing",
+      team: "MARKETING",
+      empresaId: empresa.id,
+      leaderId: usuario.id,
+      startsAt: new Date("2026-12-01T12:00:00.000Z"),
+      targetAt: new Date("2026-12-31T12:00:00.000Z"),
+    },
+  })
+  const semana = await prisma.entregable.create({
+    data: { proyectoId: contenidos.id, nombre: "Semana 1 · diciembre", orden: 0, fechaInicio: new Date("2026-12-01T12:00:00.000Z"), fechaCompromiso: new Date("2026-12-06T12:00:00.000Z") },
+  })
+  const piezas = [
+    { codigo: "R32-1", titulo: "Apertura de la escuela", responsableId: usuario.id, email: null, nombre: null, dia: "2026-12-01" },
+    { codigo: "R32-2", titulo: "Toma de Oscar", responsableId: oscar.id, email: null, nombre: null, dia: "2026-12-02" },
+    { codigo: "R32-3", titulo: "Guion de Valeria", responsableId: null, email: "valeria.ronda31@cifes.edu.co", nombre: "Valeria", dia: "2026-12-03" },
+    { codigo: "R32-4", titulo: "Cierre de Marco", responsableId: marco.id, email: null, nombre: null, dia: "2026-12-03" },
+  ]
+  for (const pieza of piezas) {
+    await prisma.tarea.create({
+      data: {
+        title: pieza.titulo,
+        projectId: contenidos.id,
+        createdById: usuario.id,
+        assigneeId: pieza.responsableId,
+        responsablePendienteEmail: pieza.email,
+        responsablePendienteNombre: pieza.nombre,
+        entregableId: semana.id,
+        dueDate: new Date(`${pieza.dia}T12:00:00.000Z`),
+        contenido: {
+          create: {
+            codigo: pieza.codigo,
+            frente: "ESCUELA_CIFES",
+            tipo: "Video",
+            canal: "Instagram",
+            fechaEntrega: new Date(`${pieza.dia}T12:00:00.000Z`),
+          },
+        },
+      },
+    })
+  }
+  const salida = { email: correo, password: clave, tareaId: tarea.id, proyecto: proyecto.name }
   await writeFile("/tmp/ronda31.json", JSON.stringify(salida))
   console.log(JSON.stringify(salida))
   await prisma.$disconnect()

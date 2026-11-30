@@ -230,6 +230,7 @@ model Entregable {
   proyectoId      String
   proyecto        Proyecto  @relation(fields: [proyectoId], references: [id], onDelete: Cascade)
   nombre          String
+  fechaInicio     DateTime?
   fechaCompromiso DateTime?
   responsableId   String?
   responsable     User?     @relation("EntregableResponsable", fields: [responsableId], references: [id], onDelete: SetNull)
@@ -274,6 +275,8 @@ model Tarea {
   bloqueo         String?
   notaRol         String?
   criterioAceptacion String?
+  responsablePendienteEmail  String?
+  responsablePendienteNombre String?
   orden           Int         @default(0)
   entregableId    String?
   entregable      Entregable? @relation(fields: [entregableId], references: [id], onDelete: SetNull)
@@ -292,6 +295,7 @@ model Tarea {
   @@index([projectId, orden])
   @@index([entregableId])
   @@index([kpiId])
+  @@index([responsablePendienteEmail])
   @@index([assigneeId, createdAt])
   @@index([assigneeId, completedAt])
   @@index([experimentoId])
@@ -402,16 +406,18 @@ model ContenidoPieza {
 }
 
 model MetaContenido {
-  id           String   @id @default(cuid())
-  userId       String
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  proyectoId   String
-  proyecto     Proyecto @relation(fields: [proyectoId], references: [id], onDelete: Cascade)
-  videosPorDia Int      @default(3)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id             String    @id @default(cuid())
+  userId         String?
+  user           User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  proyectoId     String
+  proyecto       Proyecto  @relation(fields: [proyectoId], references: [id], onDelete: Cascade)
+  videosPorDia   Int       @default(3)
+  pendienteEmail String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   @@unique([userId, proyectoId])
+  @@unique([pendienteEmail, proyectoId])
 }
 
 model AreaRole {

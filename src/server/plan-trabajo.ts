@@ -98,6 +98,8 @@ export async function listarPlan(actor: Actor): Promise<FilaPlan[]> {
       observaciones: tarea.observaciones.map((nota) => ({ id: nota.id, autorId: nota.autorId, autor: nota.autor.name, cuerpo: nota.cuerpo, createdAt: nota.createdAt.toISOString() })),
       enlaces: tarea.enlaces.map((enlace) => ({ id: enlace.id, url: enlace.url, titulo: enlace.titulo || "", creadoPorId: enlace.creadoPorId, createdAt: enlace.createdAt.toISOString() })),
       criterioAceptacion: tarea.criterioAceptacion || "",
+      responsablePendienteEmail: tarea.responsablePendienteEmail,
+      responsablePendienteNombre: tarea.responsablePendienteNombre,
       esContenido: Boolean(tarea.contenido),
       adjuntos: tarea._count.adjuntos,
     })]
@@ -309,6 +311,9 @@ export async function editarFilaPlan(
     await prisma.tarea.update({ where: { id: tarea.id }, data: { entregableId: null } })
     await prisma.tarea.updateMany({ where: { parentId: tarea.id }, data: { projectId, entregableId: null } })
   }
+  if (input.assigneeId !== undefined) {
+    await prisma.tarea.update({ where: { id: tarea.id }, data: { responsablePendienteEmail: null, responsablePendienteNombre: null } })
+  }
   const luego = await prisma.tarea.findUniqueOrThrow({
     where: { id: tarea.id },
     include: { assignee: { select: { name: true } }, entregable: { select: { nombre: true } } },
@@ -411,7 +416,7 @@ export async function crearEntregable(actor: Actor, input: { proyectoId: string;
   })
 }
 
-export async function renombrarEntregable(actor: Actor, input: { id: string; nombre: string; fecha?: string | null }) {
+export async function renombrarEntregable(actor: Actor, input: { id: string; nombre: string; fecha?: string | null; fechaInicio?: string | null }) {
   const actual = await prisma.entregable.findUnique({ where: { id: input.id } })
   if (!actual) throw new DomainError("El entregable no existe.")
   await exigirEditor(actor, actual.proyectoId)
@@ -421,6 +426,7 @@ export async function renombrarEntregable(actor: Actor, input: { id: string; nom
     data: {
       nombre: input.nombre.trim(),
       ...(input.fecha !== undefined ? { fechaCompromiso: input.fecha ? new Date(`${input.fecha}T12:00:00.000Z`) : null } : {}),
+      ...(input.fechaInicio !== undefined ? { fechaInicio: input.fechaInicio ? new Date(`${input.fechaInicio}T12:00:00.000Z`) : null } : {}),
     },
   })
 }
@@ -647,7 +653,11 @@ export async function listarContenidos(actor: Actor) {
   ])
   return piezas.flatMap((pieza) => {
     if (!pieza.tarea.project) return []
-    const meta = metas.find((item) => item.userId === pieza.tarea.assigneeId && item.proyectoId === pieza.tarea.projectId)
+    const pendiente = !pieza.tarea.assigneeId && Boolean(pieza.tarea.responsablePendienteEmail)
+    const meta = metas.find((item) => (
+      (pieza.tarea.assigneeId && item.userId === pieza.tarea.assigneeId && item.proyectoId === pieza.tarea.projectId)
+      || (pendiente && item.pendienteEmail === pieza.tarea.responsablePendienteEmail && item.proyectoId === pieza.tarea.projectId)
+    ))
     return [{
       tareaId: pieza.tareaId,
       proyectoId: pieza.tarea.project.id,
@@ -662,7 +672,9 @@ export async function listarContenidos(actor: Actor) {
       semana: pieza.semana || "",
       estado: pieza.tarea.status,
       responsableId: pieza.tarea.assigneeId,
-      responsable: pieza.tarea.assignee?.name || "Sin asignar",
+      responsable: pieza.tarea.assignee?.name || pieza.tarea.responsablePendienteNombre || (pendiente ? "Invitación pendiente" : "Sin asignar"),
+      invitacionPendiente: pendiente,
+      responsablePendienteEmail: pendiente ? pieza.tarea.responsablePendienteEmail : null,
       puedeEditar: puedeEditarPlan(actor, pieza.tarea.project.team),
       videosPorDia: meta?.videosPorDia ?? VIDEOS_POR_DIA,
       observaciones: pieza.tarea.observaciones.map((nota) => ({ id: nota.id, autorId: nota.autorId, autor: nota.autor.name, cuerpo: nota.cuerpo, createdAt: nota.createdAt.toISOString() })),

@@ -17,6 +17,8 @@ export type FilaContenido = {
   estado: EstadoTareaPlan
   responsableId: string | null
   responsable: string
+  invitacionPendiente?: boolean
+  responsablePendienteEmail?: string | null
   puedeEditar: boolean
   videosPorDia: number
   observaciones: ObservacionVista[]
@@ -308,6 +310,46 @@ export function coincidirResponsable(nombre: string, usuarios: UsuarioImport[], 
   if (porNombre.length === 1) return { usuario: porNombre[0], ambiguo: false }
   if (porNombre.length > 1) return { usuario: null, ambiguo: true }
   return { usuario: null, ambiguo: false }
+}
+
+export type DestinoResponsable =
+  | { tipo: "usuario"; usuario: UsuarioImport; nombre: string }
+  | { tipo: "pendiente"; email: string; nombre: string }
+  | { tipo: "sin_asignar"; ambiguo: boolean; nombre: string }
+
+export function destinoResponsable(
+  nombre: string,
+  usuarios: UsuarioImport[],
+  overrides: Record<string, string> = {},
+): DestinoResponsable {
+  const limpio = nombre.trim()
+  const match = coincidirResponsable(nombre, usuarios, overrides)
+  if (match.usuario) return { tipo: "usuario", usuario: match.usuario, nombre: match.usuario.name }
+  const override = overrides[normalizarTexto(nombre)]
+  if (override && !match.ambiguo) {
+    return { tipo: "pendiente", email: override.trim().toLowerCase(), nombre: limpio || override.trim() }
+  }
+  return { tipo: "sin_asignar", ambiguo: match.ambiguo, nombre: limpio }
+}
+
+export function resumenAsignacion(destinos: DestinoResponsable[]) {
+  const personas: Record<string, number> = {}
+  const sinCoincidencia: string[] = []
+  const ambiguos: string[] = []
+  let sinAsignar = 0
+  for (const destino of destinos) {
+    if (destino.tipo === "usuario" || destino.tipo === "pendiente") {
+      personas[destino.nombre] = (personas[destino.nombre] || 0) + 1
+      continue
+    }
+    sinAsignar += 1
+    if (destino.ambiguo) {
+      if (destino.nombre && !ambiguos.includes(destino.nombre)) ambiguos.push(destino.nombre)
+    } else if (destino.nombre && !sinCoincidencia.includes(destino.nombre)) {
+      sinCoincidencia.push(destino.nombre)
+    }
+  }
+  return { personas, sinAsignar, sinCoincidencia, ambiguos }
 }
 
 export function hoyBogota(ahora = new Date()) {

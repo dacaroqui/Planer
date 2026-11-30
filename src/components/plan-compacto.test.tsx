@@ -32,6 +32,7 @@ import { PlanCompacto } from "@/components/plan-compacto"
 
 afterEach(() => {
   cleanup()
+  localStorage.clear()
   guardarCeldaAction.mockReset()
 })
 
@@ -301,11 +302,10 @@ describe("estado de la actividad", () => {
       />,
     )
     expect(screen.getByRole("link", { name: "Parrilla" }).getAttribute("href")).toBe("/plan/tarea/t1")
-    expect(screen.getByTestId("abrir-notas-t1").getAttribute("href")).toBe("/plan/tarea/t1#observaciones")
-    expect(screen.getByTestId("abrir-notas-t1").textContent).toContain("1")
-    const clip = screen.getByTestId("evidencias-t1")
-    expect(clip.getAttribute("href")).toBe("/plan/tarea/t1#evidencias")
-    expect(clip.textContent).toContain("2")
+    const abrir = screen.getByTestId("abrir-tarea-t1")
+    expect(abrir.getAttribute("href")).toBe("/plan/tarea/t1")
+    expect(abrir.textContent).toContain("2")
+    expect(screen.queryByTestId("abrir-notas-t1")).toBeNull()
   })
 
   it("muestra la fecha en la celda, acepta texto y no borra con un check vacío", async () => {
@@ -323,7 +323,6 @@ describe("estado de la actividad", () => {
     expect(inicio.textContent).toMatch(/16 dic/)
     expect(inicio.className).toContain("text-emerald-600")
     expect(inicio.getAttribute("title")).toBe("16/12/2026")
-    expect(screen.getByTitle("Horas estimadas / reales").textContent).toMatch(/– h/)
     fireEvent.click(inicio)
     fireEvent.change(screen.getByLabelText("Elegir inicio"), { target: { value: "20/12/2026" } })
     expect(guardarCeldaAction).not.toHaveBeenCalled()
@@ -402,11 +401,12 @@ describe("estado de la actividad", () => {
     expect(screen.getByTestId("enlaces-entregable-e1")).toBeTruthy()
     fireEvent.click(screen.getByTestId("enlaces-entregable-e1"))
     expect(screen.getByTestId("nuevo-enlace")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Fin" }).className).toContain("text-orange-600")
-    expect(screen.getByRole("button", { name: "Inicio" }).className).toContain("text-[#98A2B3]")
-    const criterio = screen.getByTestId("abrir-criterio-t1")
-    expect(criterio.getAttribute("href")).toBe("/plan/tarea/t1#criterio")
-    fireEvent.click(screen.getByRole("button", { name: "Fin" }))
+    expect(screen.getByRole("button", { name: "Fin", exact: true }).className).toContain("text-orange-600")
+    expect(screen.getByRole("button", { name: "Inicio", exact: true }).className).toContain("text-[#98A2B3]")
+    expect(screen.getByTestId("abrir-tarea-t1").getAttribute("href")).toBe("/plan/tarea/t1")
+    fireEvent.click(screen.getByRole("button", { name: "Inicio del entregable" }))
+    expect(screen.getByLabelText("Elegir inicio del entregable")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Fin", exact: true }))
     fireEvent.change(screen.getByLabelText("Elegir fin"), { target: { value: "01/01/1999" } })
     fireEvent.keyDown(screen.getByLabelText("Elegir fin"), { key: "Enter" })
     expect(guardarCeldaAction).not.toHaveBeenCalled()

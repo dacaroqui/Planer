@@ -111,7 +111,7 @@ export async function crearEntregableAction(input: { proyectoId: string; nombre:
   }
 }
 
-export async function renombrarEntregableAction(input: { id: string; nombre: string; fecha?: string | null }): Promise<ResultadoPlan> {
+export async function renombrarEntregableAction(input: { id: string; nombre: string; fecha?: string | null; fechaInicio?: string | null }): Promise<ResultadoPlan> {
   const actor = await requireActor()
   try {
     await renombrarEntregable(actor, input)

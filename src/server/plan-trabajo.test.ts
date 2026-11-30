@@ -25,7 +25,7 @@ async function persona(nombre: string, rol: "LIDER" | "AGENTE" | "ADMIN", team: 
 beforeEach(async () => {
   await prisma.notification.deleteMany({ where: { user: { email: { endsWith: SUFIJO } } } })
   await prisma.tarea.deleteMany({ where: { createdBy: { email: { endsWith: SUFIJO } } } })
-  await prisma.request.deleteMany({ where: { requester: { email: { endsWith: SUFIJO } } } })
+  await prisma.request.deleteMany({ where: { OR: [{ requester: { email: { endsWith: SUFIJO } } }, { empresa: { name: { startsWith: "Empresa plan" } } }] } })
   await prisma.proyecto.deleteMany({ where: { leader: { email: { endsWith: SUFIJO } } } })
   await prisma.areaRole.deleteMany({ where: { user: { email: { endsWith: SUFIJO } } } })
   await prisma.user.deleteMany({ where: { email: { endsWith: SUFIJO } } })

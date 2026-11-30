@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react"
 import Link from "next/link"
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
-import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ClockIcon, GripVerticalIcon, Link2Icon, ListChecksIcon, MoveHorizontalIcon, PaperclipIcon, StickyNoteIcon, TargetIcon, Trash2Icon, XIcon } from "lucide-react"
+import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, GripVerticalIcon, Link2Icon, MoveHorizontalIcon, TargetIcon, Trash2Icon, XIcon } from "lucide-react"
 import { PanelActividad } from "@/components/panel-actividad"
 import { toast } from "sonner"
 import { Avatar } from "@/components/iconos-planer"
@@ -14,7 +14,7 @@ import { esCalendarioNativo, useCerrarPopover } from "@/components/use-cerrar-po
 import { asignarEntregableAction, crearActividadAction, crearEntregableAction, crearKpiPlanAction, eliminarActividadPlanAction, guardarCeldaAction, moverActividadAction, renombrarEntregableAction, reordenarPlanAction, restaurarActividadPlanAction, vincularKpiAction } from "@/server/plan-actions"
 
 type ProyectoPlan = { id: string; name: string; team: string | null; area: string; inicio: string; fin: string }
-type EntregableVista = { id: string; proyectoId: string; nombre: string; fecha: string | null; orden: number; observaciones?: ObservacionVista[]; enlaces?: EnlaceVista[] }
+type EntregableVista = { id: string; proyectoId: string; nombre: string; fecha: string | null; inicio?: string | null; orden: number; observaciones?: ObservacionVista[]; enlaces?: EnlaceVista[] }
 type ResponsablePlan = { id: string; name: string; teams: string[] }
 
 const COLOR: Record<string, string> = {
@@ -92,7 +92,27 @@ function fechaVisible(iso: string | null) {
   return anio === new Date().getFullYear() ? base : `${base} ${anio}`
 }
 
-const COLUMNAS_FILA = "22px minmax(0,1fr) 28px 64px 22px 72px 72px 68px minmax(100px,150px) 22px 22px 22px 22px max-content 28px"
+const COLUMNAS_FILA = "22px minmax(240px,1.8fr) 28px 72px 80px 80px minmax(88px,1fr) max-content 22px 28px"
+const CLAVE_PLIEGUES = "planer-pliegues-v1"
+type Pliegues = { proyectos: string[]; entregables: string[] }
+
+function plieguesIniciales(proyectos: { id: string }[], filas: FilaPlan[]): Pliegues {
+  if (typeof window !== "undefined") {
+    try {
+      const guardado = JSON.parse(localStorage.getItem(CLAVE_PLIEGUES) || "") as Pliegues
+      if (Array.isArray(guardado.proyectos) && Array.isArray(guardado.entregables)) return guardado
+    } catch {
+      // La primera visita usa el plegado de contenidos.
+    }
+  }
+  return {
+    proyectos: proyectos.filter((proyecto) => {
+      const suyas = filas.filter((fila) => fila.proyectoId === proyecto.id)
+      return suyas.length > 0 && suyas.every((fila) => fila.esContenido)
+    }).map((proyecto) => proyecto.id),
+    entregables: [],
+  }
+}
 
 function etiquetaKpi(fila: FilaPlan) {
   const vinculado = fila.kpisDisponibles?.find((item) => item.id === fila.kpiId)
@@ -123,10 +143,11 @@ export function PlanCompacto({
   const [activo, setActivo] = useState<string | null>(null)
   const [sobre, setSobre] = useState<string | null>(null)
   const altas = useRef<Record<string, HTMLInputElement | null>>({})
-  const [plegados, setPlegados] = useState<Record<string, boolean>>(() => Object.fromEntries(proyectos.filter((proyecto) => {
-    const suyas = filas.filter((fila) => fila.proyectoId === proyecto.id)
-    return suyas.length > 0 && suyas.every((fila) => fila.esContenido)
-  }).map((proyecto) => [proyecto.id, true])))
+  const [pliegues, setPliegues] = useState<Pliegues>(() => plieguesIniciales(proyectos, filas))
+  function cambiarPliegues(siguiente: Pliegues) {
+    setPliegues(siguiente)
+    localStorage.setItem(CLAVE_PLIEGUES, JSON.stringify(siguiente))
+  }
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
   useEffect(() => { setLocal(filas) }, [filas])
   useEffect(() => { setListaEntregables(entregables) }, [entregables])
@@ -217,6 +238,10 @@ export function PlanCompacto({
   return (
     <DndContext sensors={sensors} onDragStart={(event) => setActivo(String(event.active.id))} onDragOver={(event) => setSobre(event.over ? String(event.over.id) : null)} onDragEnd={(event) => { void alSoltar(event) }} onDragCancel={() => { setActivo(null); setSobre(null) }}>
     <div className="overflow-x-hidden">
+      <div className="mb-2 flex justify-end gap-2">
+        <button type="button" className="h-7 rounded-md px-2 text-xs text-[#1658B0]" onClick={() => cambiarPliegues({ proyectos: [], entregables: [] })}>Expandir todo</button>
+        <button type="button" className="h-7 rounded-md px-2 text-xs text-[#3d4a63]" onClick={() => cambiarPliegues({ proyectos: proyectos.map((item) => item.id), entregables: listaEntregables.map((item) => item.id) })}>Contraer todo</button>
+      </div>
       {proyectos.map((proyecto) => {
         const todas = local.filter((fila) => fila.proyectoId === proyecto.id)
         const raices = todas.filter((fila) => !fila.parentId)
@@ -226,8 +251,8 @@ export function PlanCompacto({
         return (
           <section key={proyecto.id} className="mb-3 rounded-xl border border-[#E4E7EC] bg-white">
             <header className="flex items-center gap-3 border-b border-[#E4E7EC] bg-[#F4F8FE] px-3 py-2">
-              <button type="button" aria-expanded={!plegados[proyecto.id]} aria-label={plegados[proyecto.id] ? `Mostrar ${proyecto.name}` : `Ocultar ${proyecto.name}`} className="inline-flex size-6 shrink-0 items-center justify-center text-[#3d4a63]" onClick={() => setPlegados((mapa) => ({ ...mapa, [proyecto.id]: !mapa[proyecto.id] }))}>
-                {plegados[proyecto.id] ? <ChevronRightIcon className="size-4" /> : <ChevronDownIcon className="size-4" />}
+              <button type="button" aria-expanded={!pliegues.proyectos.includes(proyecto.id)} aria-label={pliegues.proyectos.includes(proyecto.id) ? `Mostrar ${proyecto.name}` : `Ocultar ${proyecto.name}`} className="inline-flex size-6 shrink-0 items-center justify-center text-[#3d4a63]" onClick={() => cambiarPliegues({ ...pliegues, proyectos: pliegues.proyectos.includes(proyecto.id) ? pliegues.proyectos.filter((id) => id !== proyecto.id) : [...pliegues.proyectos, proyecto.id] })}>
+                {pliegues.proyectos.includes(proyecto.id) ? <ChevronRightIcon className="size-4" /> : <ChevronDownIcon className="size-4" />}
               </button>
               <div className="min-w-0 flex-1">
                 <Link href={`/proyectos/${proyecto.id}`} className="truncate font-medium text-[#1658B0] hover:underline">{proyecto.name}</Link>
@@ -235,14 +260,14 @@ export function PlanCompacto({
               </div>
               <Barra valor={pct} />
               <span className={`shrink-0 text-xs font-medium ${COLOR[estado]}`}>{pct}% · {CUMPLIMIENTO_LABEL[estado]}</span>
-              <button type="button" className="shrink-0 text-xs font-medium text-[#1658B0]" onClick={() => { if (plegados[proyecto.id]) { setPlegados((mapa) => ({ ...mapa, [proyecto.id]: false })); return } const suelta = altas.current[`${proyecto.id}:sin`]; if (suelta) { suelta.focus(); return } Object.entries(altas.current).find(([clave, nodo]) => clave.startsWith(`${proyecto.id}:`) && nodo)?.[1]?.focus() }}>+ Agregar actividad</button>
+              <button type="button" className="shrink-0 text-xs font-medium text-[#1658B0]" onClick={() => { if (pliegues.proyectos.includes(proyecto.id)) { cambiarPliegues({ ...pliegues, proyectos: pliegues.proyectos.filter((id) => id !== proyecto.id) }); return } const suelta = altas.current[`${proyecto.id}:sin`]; if (suelta) { suelta.focus(); return } Object.entries(altas.current).find(([clave, nodo]) => clave.startsWith(`${proyecto.id}:`) && nodo)?.[1]?.focus() }}>+ Agregar actividad</button>
               <button type="button" className="shrink-0 text-xs text-[#3d4a63]" onClick={() => onDetalles(proyecto.id)}>Más detalles</button>
             </header>
-            {plegados[proyecto.id] ? null : <>
+            {pliegues.proyectos.includes(proyecto.id) ? null : <>
             {grupos.map((entregable) => (
-              <BloqueEntregable key={entregable.id} entregable={entregable} filas={raices.filter((fila) => fila.entregableId === entregable.id)} todas={todas} proyecto={proyecto} proyectos={proyectos} entregables={grupos} responsables={responsables} sobre={sobre} altas={altas} onCrear={crear} onCambio={setLocal} onRenombrar={setListaEntregables} onMover={moverTeclado} actorId={actorId} />
+              <BloqueEntregable key={entregable.id} entregable={entregable} plegado={pliegues.entregables.includes(entregable.id)} onPlegar={() => cambiarPliegues({ ...pliegues, entregables: pliegues.entregables.includes(entregable.id) ? pliegues.entregables.filter((id) => id !== entregable.id) : [...pliegues.entregables, entregable.id] })} filas={raices.filter((fila) => fila.entregableId === entregable.id)} todas={todas} proyecto={proyecto} proyectos={proyectos} entregables={grupos} responsables={responsables} sobre={sobre} altas={altas} onCrear={crear} onCambio={setLocal} onRenombrar={setListaEntregables} onMover={moverTeclado} actorId={actorId} />
             ))}
-            {raices.some((fila) => !fila.entregableId) ? <BloqueEntregable entregable={null} filas={raices.filter((fila) => !fila.entregableId)} todas={todas} proyecto={proyecto} proyectos={proyectos} entregables={grupos} responsables={responsables} sobre={sobre} altas={altas} onCrear={crear} onCambio={setLocal} onRenombrar={setListaEntregables} onMover={moverTeclado} actorId={actorId} /> : (
+            {raices.some((fila) => !fila.entregableId) ? <BloqueEntregable entregable={null} plegado={false} onPlegar={() => undefined} filas={raices.filter((fila) => !fila.entregableId)} todas={todas} proyecto={proyecto} proyectos={proyectos} entregables={grupos} responsables={responsables} sobre={sobre} altas={altas} onCrear={crear} onCambio={setLocal} onRenombrar={setListaEntregables} onMover={moverTeclado} actorId={actorId} /> : (
               <div className="px-3 py-1.5">
                 <input ref={(nodo) => { altas.current[`${proyecto.id}:sin`] = nodo }} aria-label={`Agregar actividad en ${proyecto.name}`} placeholder="Escriba y pulse Enter" className="h-8 w-full rounded-md border border-dashed border-[#1658B0] px-2 text-sm" onKeyDown={(event) => { if (event.key !== "Enter") return; const campo = event.currentTarget; const texto = campo.value.trim(); if (texto.length < 3) { toast.error("Escriba al menos 3 caracteres."); return } void crear(proyecto.id, null, texto, campo, null) }} />
               </div>
@@ -359,9 +384,11 @@ function Barra({ valor }: { valor: number }) {
 }
 
 function BloqueEntregable({
-  entregable, filas, todas, proyecto, proyectos, entregables, responsables, sobre, altas, onCrear, onCambio, onRenombrar, onMover, actorId,
+  entregable, plegado, onPlegar, filas, todas, proyecto, proyectos, entregables, responsables, sobre, altas, onCrear, onCambio, onRenombrar, onMover, actorId,
 }: {
   entregable: EntregableVista | null
+  plegado: boolean
+  onPlegar: () => void
   filas: FilaPlan[]
   todas: FilaPlan[]
   proyecto: ProyectoPlan
@@ -382,11 +409,21 @@ function BloqueEntregable({
   const [nombre, setNombre] = useState(entregable?.nombre || "")
   const [editando, setEditando] = useState(false)
   const [panelEntregable, setPanelEntregable] = useState(false)
+  const [fechaCampo, setFechaCampo] = useState<null | "inicio" | "fin">(null)
+  const [borradorFechaEntregable, setBorradorFechaEntregable] = useState("")
+  const [inicioEntregable, setInicioEntregable] = useState(entregable?.inicio ?? null)
+  const [finEntregable, setFinEntregable] = useState(entregable?.fecha ?? null)
+  const puedeFecha = todas.length === 0 || todas.some((fila) => fila.puedeEditar)
   const zona = useDroppable({ id: `grupo-${entregable?.id || "sin"}` })
   const marcado = sobre === `grupo-${entregable?.id || "sin"}` || filas.some((fila) => fila.id === sobre)
   return (
     <div ref={zona.setNodeRef} className={`border-b border-[#F0F2F5] ${marcado ? "bg-[#E7F0FB]" : ""}`}>
       <div className="flex items-center gap-2 bg-[#F8FAFD] px-3 py-1.5">
+        {entregable ? (
+          <button type="button" aria-expanded={!plegado} aria-label={plegado ? `Mostrar ${entregable.nombre}` : `Ocultar ${entregable.nombre}`} className="inline-flex size-6 shrink-0 items-center justify-center text-[#3d4a63]" onClick={onPlegar}>
+            {plegado ? <ChevronRightIcon className="size-3.5" /> : <ChevronDownIcon className="size-3.5" />}
+          </button>
+        ) : <span className="size-6" />}
         {entregable ? (
           editando ? (
             <input autoFocus aria-label="Nombre del entregable" value={nombre} onChange={(event) => setNombre(event.target.value)} onBlur={() => { setEditando(false); void renombrarEntregableAction({ id: entregable.id, nombre }).then((resultado) => { if (!resultado.ok) toast.error(resultado.error); else onRenombrar((lista) => lista.map((item) => item.id === entregable.id ? { ...item, nombre } : item)) }) }} className="h-7 min-w-0 flex-1 rounded border border-[#1658B0] px-2 text-sm" />
@@ -400,11 +437,16 @@ function BloqueEntregable({
             {(entregable.enlaces?.length ?? 0) > 0 ? <span className="absolute -top-1 -right-2 text-[9px] text-[#1658B0]">{entregable.enlaces?.length}</span> : null}
           </button>
         ) : null}
+        {entregable ? (
+          <>
+            <EditorFecha campo="inicio" etiqueta="Inicio del entregable" abierta={fechaCampo === "inicio"} valor={inicioEntregable} color={CLASE_FECHA[colorFechaActividad(inicioEntregable, false)]} borrador={borradorFechaEntregable} onBorrador={setBorradorFechaEntregable} onAbrir={() => { if (!puedeFecha) return; setBorradorFechaEntregable(inicioEntregable ?? ""); setFechaCampo("inicio") }} onCerrar={() => setFechaCampo(null)} onGuardar={(valor) => { setFechaCampo(null); void renombrarEntregableAction({ id: entregable.id, nombre: entregable.nombre, fechaInicio: valor }).then((resultado) => { if (!resultado.ok) toast.error(resultado.error); else { setInicioEntregable(valor); onRenombrar((lista) => lista.map((item) => item.id === entregable.id ? { ...item, inicio: valor } : item)) } }) }} />
+            <EditorFecha campo="fin" etiqueta="Fin del entregable" abierta={fechaCampo === "fin"} valor={finEntregable} color={CLASE_FECHA[colorFechaActividad(finEntregable, true)]} borrador={borradorFechaEntregable} onBorrador={setBorradorFechaEntregable} onAbrir={() => { if (!puedeFecha) return; setBorradorFechaEntregable(finEntregable ?? ""); setFechaCampo("fin") }} onCerrar={() => setFechaCampo(null)} onGuardar={(valor) => { setFechaCampo(null); void renombrarEntregableAction({ id: entregable.id, nombre: entregable.nombre, fecha: valor }).then((resultado) => { if (!resultado.ok) toast.error(resultado.error); else { setFinEntregable(valor); onRenombrar((lista) => lista.map((item) => item.id === entregable.id ? { ...item, fecha: valor } : item)) } }) }} />
+          </>
+        ) : null}
         <Barra valor={pct} />
         <span className={`text-xs ${COLOR[marca]}`}>{pct}% · {CUMPLIMIENTO_LABEL[marca]}</span>
-        {entregable?.fecha ? <span className={`text-xs ${COLOR[marca]}`} title={fechaCorta(entregable.fecha)}><CalendarIcon className="inline size-3.5" /></span> : null}
       </div>
-      {entregable && panelEntregable ? (
+      {entregable && panelEntregable && !plegado ? (
         <PanelActividad
           entregableId={entregable.id}
           actorId={actorId}
@@ -415,10 +457,10 @@ function BloqueEntregable({
           onEnlaces={(lista) => onRenombrar((items) => items.map((item) => item.id === entregable.id ? { ...item, enlaces: lista } : item))}
         />
       ) : null}
-      {filas.map((fila) => (
+      {plegado ? null : filas.map((fila) => (
         <Fila key={fila.id} fila={fila} hijas={todas.filter((item) => item.parentId === fila.id)} nivel={0} proyecto={proyecto} proyectos={proyectos} entregables={entregables} responsables={responsables} sobre={sobre} onCambio={onCambio} onCrear={onCrear} onMover={onMover} actorId={actorId} />
       ))}
-      <div className="px-3 py-1.5">
+      {plegado ? null : <div className="px-3 py-1.5">
         <input
           ref={(nodo) => { altas.current[clave] = nodo }}
           aria-label={`Agregar actividad en ${proyecto.name}`}
@@ -432,7 +474,7 @@ function BloqueEntregable({
             void onCrear(proyecto.id, entregable?.id || null, texto, campo, null)
           }}
         />
-      </div>
+      </div>}
     </div>
   )
 }
@@ -542,10 +584,12 @@ function Fila({
           <button type="button" aria-label={fila.estado === "HECHA" ? `Volver a pendiente ${fila.actividad}` : `Marcar hecha ${fila.actividad}`} aria-pressed={fila.estado === "HECHA"} className={`inline-flex size-4 shrink-0 items-center justify-center rounded border ${fila.estado === "HECHA" ? "border-[#16A34A] bg-[#16A34A] text-white" : "border-[#E4E7EC] text-transparent hover:text-[#16A34A]"}`} onClick={() => { const siguiente = alternarHecha(fila.estado); void guardar({ estado: siguiente }, { id: fila.id, status: siguiente }) }}>
             <CheckIcon className="size-3" />
           </button>
-          <Link href={`/plan/tarea/${fila.id}`} className={`min-w-0 flex-1 truncate text-left ${fila.estado === "HECHA" ? "text-[#98A2B3] line-through" : "text-[#15122A]"}`} title={fila.actividad}>{fila.actividad}</Link>
+          <Link href={`/plan/tarea/${fila.id}`} className={`min-w-0 flex-1 truncate text-left text-[15px] ${fila.estado === "HECHA" ? "text-[#98A2B3] line-through" : "text-[#15122A]"}`} title={fila.actividad}>{fila.actividad}</Link>
+          {fila.bloqueo ? <span title={fila.bloqueo} className="size-1.5 shrink-0 rounded-full bg-red-700" /> : null}
+          {fila.invitacionPendiente ? <span data-testid="invitacion-pendiente" className="shrink-0 rounded bg-amber-50 px-1 text-[10px] font-medium text-amber-800">invitación pendiente</span> : null}
         </span>
         <span ref={(nodo) => { gentePop.caja.current = nodo }} className="relative">
-          <button ref={gentePop.disparador} type="button" aria-label={`Responsable ${fila.responsable}`} title={fila.responsable} onClick={() => setGente((valor) => !valor)}><Avatar nombre={fila.responsableId ? fila.responsable : "?"} /></button>
+          <button ref={gentePop.disparador} type="button" aria-label={`Responsable ${fila.responsable}${fila.invitacionPendiente ? ", invitación pendiente" : ""}`} title={fila.invitacionPendiente ? `${fila.responsable} · invitación pendiente` : fila.responsable} onClick={() => setGente((valor) => !valor)}><Avatar nombre={fila.responsableId || fila.invitacionPendiente ? fila.responsable : "?"} /></button>
           {gente ? (
             <span className="absolute left-0 z-30 mt-1 grid w-52 rounded-md border border-[#E4E7EC] bg-white p-1 text-xs shadow">
               <input autoFocus aria-label="Buscar responsable" value={busca} onChange={(event) => setBusca(event.target.value)} placeholder="Buscar" className="mb-1 h-7 rounded border border-[#E4E7EC] px-2" />
@@ -571,10 +615,8 @@ function Fila({
             </span>
           ) : null}
         </span>
-        <span title={fila.bloqueo || "Sin bloqueo"} className={fila.bloqueo ? "text-red-700" : "text-[#98A2B3]"}>●</span>
         <EditorFecha campo="inicio" abierta={fecha === "inicio"} valor={fila.inicio} color={CLASE_FECHA[colorFechaActividad(fila.inicio, false, fila.estado === "HECHA", hoyIso())]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(fila.inicio ?? ""); setFecha("inicio") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ inicio: valor }, { id: fila.id, fechaInicio: valor }) }} />
         <EditorFecha campo="fin" abierta={fecha === "fin"} valor={fila.fin} color={CLASE_FECHA[colorFechaActividad(fila.fin, true, fila.estado === "HECHA", hoyIso())]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(fila.fin ?? ""); setFecha("fin") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ fin: valor }, { id: fila.id, fechaFin: valor }) }} />
-        <span className="inline-flex items-center gap-1 text-[11px] tabular-nums text-[#3d4a63]" title="Horas estimadas / reales"><ClockIcon className="size-3 shrink-0 text-[#98A2B3]" />{fila.horasEstimadas == null && fila.horasReales == null ? "– h" : `${fila.horasEstimadas ?? "–"}h / ${fila.horasReales ?? "–"}h`}</span>
         <span ref={(nodo) => { kpiPop.caja.current = nodo }} className="relative min-w-0">
           <button ref={kpiPop.disparador} type="button" className={`flex w-full items-center gap-1 text-left text-[11px] leading-tight ${texto ? "text-[#1658B0]" : "text-[#98A2B3]"}`} title={texto || "Elegir KPI"} aria-label={texto ? `KPI ${texto}` : "Elegir KPI"} onClick={() => setKpi((valor) => !valor)}>
             {texto ? <span className="min-w-0 whitespace-normal">{texto}</span> : <><TargetIcon className="size-3 shrink-0" /> Elegir KPI</>}
@@ -598,27 +640,10 @@ function Fila({
             </span>
           ) : null}
         </span>
-        <span className="flex items-center justify-center">
-          <Link data-testid={`abrir-criterio-${fila.id}`} aria-label={`Criterio de ${fila.actividad}`} href={`/plan/tarea/${fila.id}#criterio`} className={fila.criterioAceptacion?.trim() ? "text-emerald-600" : "text-[#98A2B3]"}><ListChecksIcon className="size-3.5" /></Link>
-        </span>
-        <span className="flex items-center justify-center">
-          <Link data-testid={`abrir-notas-${fila.id}`} aria-label={`Observaciones de ${fila.actividad}`} href={`/plan/tarea/${fila.id}#observaciones`} className="relative text-[#98A2B3] hover:text-[#1658B0]">
-            <StickyNoteIcon className="size-3.5" />
-            {(fila.observaciones?.length ?? 0) > 0 ? <span className="absolute -top-1 -right-1 text-[9px] text-[#1658B0]">{fila.observaciones?.length}</span> : null}
-          </Link>
-        </span>
-        <span className="flex items-center justify-center">
-          <Link data-testid={`abrir-enlaces-${fila.id}`} aria-label={`Enlaces de ${fila.actividad}`} href={`/plan/tarea/${fila.id}#enlaces`} className="relative text-[#98A2B3] hover:text-[#1658B0]">
-            <Link2Icon className="size-3.5" />
-            {(fila.enlaces?.length ?? 0) > 0 ? <span className="absolute -top-1 -right-1 text-[9px] text-[#1658B0]">{fila.enlaces?.length}</span> : null}
-          </Link>
-        </span>
-        <span className="flex items-center justify-center">
-          <Link data-testid={`evidencias-${fila.id}`} aria-label={`Evidencias de ${fila.actividad}`} href={`/plan/tarea/${fila.id}#evidencias`} className="relative text-[#98A2B3] hover:text-[#1658B0]">
-            <PaperclipIcon className="size-3.5" />
-            {(fila.adjuntos ?? 0) > 0 ? <span className="absolute -top-1 -right-2 text-[9px] text-[#1658B0]">{fila.adjuntos}</span> : null}
-          </Link>
-        </span>
+        <Link data-testid={`abrir-tarea-${fila.id}`} aria-label={`Abrir ${fila.actividad}`} href={`/plan/tarea/${fila.id}`} className="inline-flex items-center justify-end gap-1 text-[#98A2B3] hover:text-[#1658B0]">
+          {(fila.adjuntos ?? 0) > 0 ? <span className="text-[10px] tabular-nums text-[#98A2B3]">{fila.adjuntos}</span> : null}
+          <ChevronRightIcon className="size-4" />
+        </Link>
         <span className="relative">
           <button type="button" aria-expanded={menu !== "cerrado"} aria-haspopup="menu" className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[#E4E7EC] bg-white px-1.5 text-[11px] font-medium text-[#1658B0]" onClick={() => setMenu((valor) => valor === "cerrado" ? "entregables" : "cerrado")}>
             <MoveHorizontalIcon className="size-3.5" /> Mover

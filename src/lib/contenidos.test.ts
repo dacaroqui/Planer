@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import {
   coincidirResponsable,
+  destinoResponsable,
+  resumenAsignacion,
   contarVideos,
   diasHabiles,
   enriquecerPiezas,
@@ -81,6 +83,28 @@ describe("importación de contenidos", () => {
     expect(coincidirResponsable("Oscar", usuarios)).toMatchObject({ usuario: null, ambiguo: true })
     expect(coincidirResponsable("Oscar Ejemplo", usuarios).usuario?.id).toBe("a")
     expect(coincidirResponsable("Oscar", usuarios, { oscar: "oscar.alterno@cifes.edu.co" }).usuario?.id).toBe("c")
+  })
+
+  it("asigna a un correo de invitación pendiente y no deja sin responsable", () => {
+    const usuarios = [
+      { id: "o", name: "Oscar", email: "audiovisual2@cifes.edu.co" },
+      { id: "p", name: "Oscar prueba", email: "oscarprueba@cifes.edu.co" },
+    ]
+    const overrides = { valeria: "comunity1@cifes.edu.co", marco: "comunity2@cifes.edu.co" }
+    const destinos = [
+      destinoResponsable("Valeria", usuarios, overrides),
+      destinoResponsable("Marco", usuarios, overrides),
+      destinoResponsable("Oscar", usuarios, overrides),
+    ]
+    expect(destinos[0]).toMatchObject({ tipo: "pendiente", email: "comunity1@cifes.edu.co", nombre: "Valeria" })
+    expect(destinos[1]).toMatchObject({ tipo: "pendiente", email: "comunity2@cifes.edu.co", nombre: "Marco" })
+    expect(destinos[2]).toMatchObject({ tipo: "usuario", nombre: "Oscar" })
+    expect(resumenAsignacion(destinos)).toMatchObject({
+      personas: { Valeria: 1, Marco: 1, Oscar: 1 },
+      sinAsignar: 0,
+      sinCoincidencia: [],
+      ambiguos: [],
+    })
   })
 
   it("acepta http(s) y reconoce el dominio del enlace", () => {

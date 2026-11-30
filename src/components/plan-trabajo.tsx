@@ -87,9 +87,13 @@ export function PlanTrabajo({
             <button type="button" data-testid="toggle-plan" aria-pressed={vista === "plan"} className={`h-9 rounded-md px-3 text-sm font-medium ${vista === "plan" ? "bg-[#1658B0] text-white" : "text-[#3d4a63]"}`} onClick={() => setVista("plan")}>Plan de trabajo</button>
             <button type="button" data-testid="toggle-contenidos" aria-pressed={vista === "contenidos"} className={`h-9 rounded-md px-3 text-sm font-medium ${vista === "contenidos" ? "bg-[#1658B0] text-white" : "text-[#3d4a63]"}`} onClick={() => setVista("contenidos")}>Contenidos</button>
           </div>
-          <h1 className="mt-2 font-heading text-4xl text-[#15122A]">{vista === "plan" ? "Plan de trabajo" : "Contenidos"}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{vista === "contenidos" ? "Piezas de contenido por día, con meta diaria por persona" : "Proyecto, entregable y actividad. Escriba en la fila y pulse Enter."}</p>
-          {vista === "plan" ? <p className="mt-2 text-xs text-muted-foreground">{resumen.map((item) => `${ESTADO_TAREA_LABEL[item.estado]} ${item.total}`).join(" · ")} · {dePlan.length} actividades · {horas.estimadas} h est. · {horas.reales} h reales{piezas ? ` · Contenidos ${piezas}` : ""}</p> : null}
+          {vista === "plan" ? (
+            <>
+              <h1 className="mt-2 font-heading text-4xl text-[#15122A]">Plan de trabajo</h1>
+              <p className="mt-1 text-sm text-muted-foreground">Proyecto, entregable y actividad. Escriba en la fila y pulse Enter.</p>
+              <p className="mt-2 text-xs text-muted-foreground">{resumen.map((item) => `${ESTADO_TAREA_LABEL[item.estado]} ${item.total}`).join(" · ")} · {dePlan.length} actividades · {horas.estimadas} h est. · {horas.reales} h reales{piezas ? ` · Contenidos ${piezas}` : ""}</p>
+            </>
+          ) : null}
         </div>
         <div className="flex items-center gap-2">
           <a href={exportar} className="inline-flex h-9 items-center rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#1658B0]">Exportar</a>

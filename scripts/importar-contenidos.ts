@@ -1,7 +1,7 @@
 import "dotenv/config"
 import { readFileSync } from "node:fs"
 import { prisma } from "../src/lib/prisma"
-import { coincidirResponsable, enriquecerPiezas, filasDesdeCsv, llenarVacios, lunesDe, nombreEntregable, type PiezaImportada } from "../src/lib/contenidos"
+import { destinoResponsable, enriquecerPiezas, filasDesdeCsv, llenarVacios, lunesDe, nombreEntregable, resumenAsignacion, type PiezaImportada } from "../src/lib/contenidos"
 
 function argumento(nombre: string) {
   const indice = process.argv.indexOf(nombre)
@@ -35,18 +35,18 @@ async function main() {
   const leido = filasDesdeCsv(leer(ruta))
   const piezas = enriquecerPiezas(leido.piezas, briefs)
   const usuarios = await prisma.user.findMany({ where: { active: true, deactivatedAt: null }, select: { id: true, name: true, email: true } })
-  const asignaciones = piezas.map((pieza) => ({ pieza, match: coincidirResponsable(pieza.responsable, usuarios, overrides) }))
-  const sinCoincidencia = [...new Set(asignaciones.filter((item) => item.pieza.responsable && !item.match.usuario && !item.match.ambiguo).map((item) => item.pieza.responsable))]
-  const ambiguos = [...new Set(asignaciones.filter((item) => item.match.ambiguo).map((item) => item.pieza.responsable))]
+  const destinos = piezas.map((pieza) => destinoResponsable(pieza.responsable, usuarios, overrides))
+  const resumenGente = resumenAsignacion(destinos)
   const luneses = [...new Set(piezas.map((pieza) => lunesDe(pieza.fechaEntrega)))].sort()
   const resumen = {
     piezas: piezas.length,
     errores: leido.errores,
     frentes: contar(piezas, (pieza) => pieza.frente),
-    personas: contar(piezas, (pieza) => coincidirResponsable(pieza.responsable, usuarios, overrides).usuario?.name || "Sin asignar"),
+    personas: resumenGente.personas,
     semanas: contar(piezas, (pieza) => nombreEntregable(pieza.fechaEntrega, luneses.indexOf(lunesDe(pieza.fechaEntrega)) + 1)),
-    sinCoincidencia,
-    ambiguos,
+    sinCoincidencia: resumenGente.sinCoincidencia,
+    ambiguos: resumenGente.ambiguos,
+    invitacionesPendientes: destinos.filter((item) => item.tipo === "pendiente").length,
   }
   console.log(JSON.stringify(resumen, null, 2))
   if (dry) return
@@ -80,7 +80,8 @@ async function main() {
       targetAt: new Date(`${fechas.at(-1) || "2026-12-31"}T12:00:00.000Z`),
     },
   }))
-  for (const pieza of piezas) {
+  for (const [indice, pieza] of piezas.entries()) {
+    const destino = destinos[indice]
     const nombre = nombreEntregable(pieza.fechaEntrega, luneses.indexOf(lunesDe(pieza.fechaEntrega)) + 1)
     const entregable = await prisma.entregable.upsert({
       where: { id: (await prisma.entregable.findFirst({ where: { proyectoId: proyecto.id, nombre }, select: { id: true } }))?.id || `nuevo-${nombre}` },
@@ -90,7 +91,6 @@ async function main() {
       const ya = await prisma.entregable.findFirst({ where: { proyectoId: proyecto.id, nombre } })
       return ya || prisma.entregable.create({ data: { proyectoId: proyecto.id, nombre, orden: luneses.indexOf(lunesDe(pieza.fechaEntrega)) } })
     })
-    const persona = coincidirResponsable(pieza.responsable, usuarios, overrides).usuario
     const actual = await prisma.contenidoPieza.findUnique({ where: { codigo: pieza.codigo }, include: { tarea: true } })
     if (!actual) {
       const tarea = await prisma.tarea.create({
@@ -98,7 +98,9 @@ async function main() {
           title: pieza.titulo,
           projectId: proyecto.id,
           createdById: lider.id,
-          assigneeId: persona?.id || null,
+          assigneeId: destino?.tipo === "usuario" ? destino.usuario.id : null,
+          responsablePendienteEmail: destino?.tipo === "pendiente" ? destino.email : null,
+          responsablePendienteNombre: destino?.tipo === "pendiente" ? destino.nombre : null,
           entregableId: entregable.id,
           status: marcar.has(pieza.codigo) ? "HECHA" : "PENDIENTE",
           dueDate: new Date(`${pieza.fechaEntrega}T12:00:00.000Z`),
