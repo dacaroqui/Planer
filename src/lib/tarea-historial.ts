@@ -2,7 +2,7 @@ import { DateTime } from "luxon"
 import { ZONE } from "@/lib/time"
 import { ESTADO_TAREA_LABEL, type EstadoTareaPlan } from "@/lib/plan-trabajo"
 
-export const CAMPOS_HISTORIAL = ["creacion", "titulo", "estado", "responsable", "fechaInicio", "dueDate", "entregable", "criterio"] as const
+export const CAMPOS_HISTORIAL = ["creacion", "titulo", "estado", "responsable", "fechaInicio", "dueDate", "entregable", "criterio", "linkVideo"] as const
 export type CampoHistorial = (typeof CAMPOS_HISTORIAL)[number]
 
 export const ETIQUETA_HISTORIAL: Record<CampoHistorial, string> = {
@@ -14,6 +14,7 @@ export const ETIQUETA_HISTORIAL: Record<CampoHistorial, string> = {
   dueDate: "Fin",
   entregable: "Entregable",
   criterio: "Criterio de aceptación",
+  linkVideo: "Link del video",
 }
 
 export type FotoTarea = {
@@ -63,6 +64,7 @@ export function diferenciasTarea(antes: FotoTarea, despues: FotoTarea) {
 
 export function textoHistorial(campo: string, anterior: string, nuevo: string) {
   if (campo === "creacion") return `Creó la tarea${nuevo ? `: ${nuevo}` : ""}`
+  if (campo === "linkVideo") return nuevo ? `Agregó el link del video: ${nuevo}` : "Quitó el link del video"
   const etiqueta = ETIQUETA_HISTORIAL[campo as CampoHistorial] || campo
   if (!anterior) return `Definió ${etiqueta.toLowerCase()}: ${nuevo || "vacío"}`
   if (!nuevo) return `Quitó ${etiqueta.toLowerCase()} (era ${anterior})`

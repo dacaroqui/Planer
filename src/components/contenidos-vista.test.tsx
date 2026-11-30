@@ -1,13 +1,13 @@
 /**
  * @vitest-environment happy-dom
  */
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import { ContenidosVista } from "@/components/contenidos-vista"
 import type { FilaContenido } from "@/lib/contenidos"
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }))
-vi.mock("@/server/plan-actions", () => ({ guardarCeldaAction: vi.fn() }))
+vi.mock("@/server/plan-actions", () => ({ guardarCeldaAction: vi.fn(), guardarLinkVideoAction: vi.fn() }))
 
 function pieza(parcial: Partial<FilaContenido> & Pick<FilaContenido, "tareaId" | "codigo" | "titulo" | "fechaEntrega" | "responsable">): FilaContenido {
   return {
@@ -46,5 +46,9 @@ describe("vista de contenidos", () => {
     expect(screen.getByTestId("tarjeta-valeria@cifes.edu.co").textContent).toMatch(/invitación pendiente/)
     expect(screen.getByTestId("pieza-ZZ-1")).toBeTruthy()
     expect(screen.getByRole("button", { name: "Marcar hecha ZZ-1" })).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Marcar hecha ZZ-1" }))
+    expect(screen.getByText("Pega el link del video como evidencia")).toBeTruthy()
+    expect(screen.getByLabelText("Link del video de ZZ-1")).toBeTruthy()
+    expect(screen.getByTestId("filtro-evidencia")).toBeTruthy()
   })
 })

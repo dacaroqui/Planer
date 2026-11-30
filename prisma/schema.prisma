@@ -277,6 +277,7 @@ model Tarea {
   criterioAceptacion String?
   responsablePendienteEmail  String?
   responsablePendienteNombre String?
+  linkVideo       String?
   orden           Int         @default(0)
   entregableId    String?
   entregable      Entregable? @relation(fields: [entregableId], references: [id], onDelete: SetNull)
@@ -398,6 +399,7 @@ model ContenidoPieza {
   referenciaUrl    String?
   kpiExito         String?
   notas            String?
+  linkVideo        String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 

@@ -13,6 +13,7 @@ import {
   marcaEnlace,
   progresoPersona,
   progresoSemana,
+  linkVideoValido,
   urlPublica,
 } from "@/lib/contenidos"
 
@@ -105,6 +106,17 @@ describe("importación de contenidos", () => {
       sinCoincidencia: [],
       ambiguos: [],
     })
+  })
+
+  it("acepta el link del video solo por https", () => {
+    expect(linkVideoValido("https://drive.google.com/file/d/pieza")).toMatch(/^https:\/\/drive/)
+    expect(linkVideoValido("https://equipo.sharepoint.com/sites/cifes/video")).toMatch(/sharepoint/)
+    expect(linkVideoValido("https://teams.microsoft.com/l/mensaje")).toMatch(/teams/)
+    expect(linkVideoValido("https://www.youtube.com/watch?v=pieza")).toMatch(/youtube/)
+    expect(linkVideoValido("https://www.instagram.com/reel/pieza")).toMatch(/instagram/)
+    expect(linkVideoValido("https://www.tiktok.com/@cifes/video/1")).toMatch(/tiktok/)
+    expect(linkVideoValido("http://drive.google.com/file/d/pieza")).toBeNull()
+    expect(linkVideoValido("javascript:alert(1)")).toBeNull()
   })
 
   it("acepta http(s) y reconoce el dominio del enlace", () => {

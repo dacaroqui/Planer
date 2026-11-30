@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowLeftIcon, CheckIcon, FileIcon, PaperclipIcon, Trash2Icon, XIcon } from "lucide-react"
+import { ArrowLeftIcon, CheckIcon, ExternalLinkIcon, FileIcon, PaperclipIcon, Trash2Icon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Avatar } from "@/components/iconos-planer"
 import { IconoEnlace } from "@/components/icono-enlace"
@@ -48,6 +48,7 @@ export type TareaVista = {
   observaciones: ObservacionVista[]
   enlaces: EnlaceVista[]
   evidencias: EvidenciaVista[]
+  linkVideo?: string
   historial: { id: string; campo: string; valorAnterior: string; valorNuevo: string; usuario: string; createdAt: string }[]
   responsables: { id: string; name: string }[]
 }
@@ -229,6 +230,11 @@ export function TareaDetalle({ tarea, actorId }: { tarea: TareaVista; actorId: s
           </label>
         ) : null}
         {errorArchivo ? <p className="mb-2 text-sm text-red-700" role="alert">{errorArchivo}</p> : null}
+        {tarea.linkVideo ? (
+          <a data-testid="link-video" href={tarea.linkVideo} target="_blank" rel="noreferrer" className="mb-3 flex items-center gap-2 rounded-lg border border-[#E7F0FB] bg-[#F8FAFD] px-3 py-2 text-sm text-[#1658B0] hover:underline">
+            <ExternalLinkIcon className="size-4 shrink-0" /> Link del video
+          </a>
+        ) : null}
         <ul className="grid gap-3">
           {evidencias.map((item) => {
             const clase = claseEvidencia(item.nombre, item.mime)

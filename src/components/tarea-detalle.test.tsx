@@ -41,7 +41,11 @@ const tarea: TareaVista = {
     { id: "a2", nombre: "guion.pdf", mime: "application/pdf", size: 240, subidoPorId: "u1", subidoPor: "Ana Ejemplo", createdAt: "2026-11-30T20:00:00.000Z", eml: null },
     { id: "a3", nombre: "correo.eml", mime: "message/rfc822", size: 80, subidoPorId: "u1", subidoPor: "Ana Ejemplo", createdAt: "2026-11-30T20:00:00.000Z", eml: { de: "Ana Ejemplo <ana.ejemplo@cifes.edu.co>", asunto: "Pieza lista", fecha: "Mon, 30 Nov 2026 15:00:00 -0500" } },
   ],
-  historial: [{ id: "h1", campo: "estado", valorAnterior: "Pendiente", valorNuevo: "En curso", usuario: "Ana Ejemplo", createdAt: "2026-11-30T21:00:00.000Z" }],
+  linkVideo: "https://drive.google.com/file/d/ejemplo",
+  historial: [
+    { id: "h1", campo: "estado", valorAnterior: "Pendiente", valorNuevo: "En curso", usuario: "Ana Ejemplo", createdAt: "2026-11-30T21:00:00.000Z" },
+    { id: "h2", campo: "linkVideo", valorAnterior: "", valorNuevo: "https://drive.google.com/file/d/ejemplo", usuario: "Ana Ejemplo", createdAt: "2026-11-30T21:10:00.000Z" },
+  ],
   responsables: [{ id: "u1", name: "Ana Ejemplo" }],
 }
 
@@ -61,6 +65,8 @@ describe("página de la tarea", () => {
     expect(screen.getByText("Ana Ejemplo <ana.ejemplo@cifes.edu.co>")).toBeTruthy()
     expect(screen.getByText("Pieza lista")).toBeTruthy()
     expect(screen.getByText(/Cambió estado/)).toBeTruthy()
+    expect(screen.getByTestId("link-video").getAttribute("href")).toMatch(/drive\.google/)
+    expect(screen.getByText(/Agregó el link del video/)).toBeTruthy()
     expect(screen.getAllByText("Brief").length).toBeGreaterThan(0)
   })
 })

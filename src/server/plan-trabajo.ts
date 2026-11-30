@@ -3,7 +3,7 @@ import { correoAsignacionHabilitado } from "@/lib/correo-asignacion"
 import { prisma } from "@/lib/prisma"
 import { DatoPersonalError, pareceDatoPersonal } from "@/lib/datos-personales"
 import { DomainError, PermisoDenegado, esTeam, type Actor, type TeamName } from "@/lib/domain"
-import { urlPublica, VIDEOS_POR_DIA } from "@/lib/contenidos"
+import { MENSAJE_LINK_VIDEO, linkVideoValido, urlPublica, VIDEOS_POR_DIA } from "@/lib/contenidos"
 import { esAdmin } from "@/lib/permissions"
 import {
   presentarTarea,
@@ -239,7 +239,7 @@ export async function editarFilaPlan(
 ) {
   const tarea = await prisma.tarea.findUnique({
     where: { id: input.id },
-    include: { project: true, assignee: { select: { name: true } }, entregable: { select: { nombre: true } } },
+    include: { project: true, assignee: { select: { name: true } }, entregable: { select: { nombre: true } }, contenido: { select: { linkVideo: true } } },
   })
   if (!tarea?.projectId || !tarea.project) throw new DomainError("La tarea no está en un proyecto del plan.")
   await proyectoVisible(actor, tarea.projectId)
@@ -266,6 +266,9 @@ export async function editarFilaPlan(
   }
   if (input.status && !transicionTareaValida(tarea.status, input.status)) {
     throw new DomainError("Ese cambio de estado no está permitido.")
+  }
+  if (input.status === "HECHA" && tarea.status !== "HECHA" && tarea.contenido && !linkVideoValido(tarea.contenido.linkVideo || tarea.linkVideo || "")) {
+    throw new DomainError(MENSAJE_LINK_VIDEO)
   }
   const antes = fotoCampos({
     title: tarea.title,
@@ -681,6 +684,7 @@ export async function listarContenidos(actor: Actor) {
       enlaces: pieza.tarea.enlaces.map((enlace) => ({ id: enlace.id, url: enlace.url, titulo: enlace.titulo || "", creadoPorId: enlace.creadoPorId, createdAt: enlace.createdAt.toISOString() })),
       criterioAceptacion: pieza.tarea.criterioAceptacion || "",
       adjuntos: pieza.tarea._count.adjuntos,
+      linkVideo: pieza.linkVideo || "",
     }]
   })
 }
@@ -765,6 +769,7 @@ export async function obtenerTareaDetalle(actor: Actor, id: string) {
       enlaces: { orderBy: { createdAt: "asc" } },
       adjuntos: { include: { subidoPor: { select: { id: true, name: true } } }, orderBy: { createdAt: "asc" } },
       historial: { include: { usuario: { select: { name: true } } }, orderBy: { createdAt: "asc" } },
+      contenido: { select: { linkVideo: true } },
     },
   })
   if (!tarea?.projectId || !tarea.project) return null
@@ -809,9 +814,27 @@ export async function obtenerTareaDetalle(actor: Actor, id: string) {
     observaciones: tarea.observaciones.map((nota) => ({ id: nota.id, autorId: nota.autorId, autor: nota.autor.name, cuerpo: nota.cuerpo, createdAt: nota.createdAt.toISOString() })),
     enlaces: tarea.enlaces.map((enlace) => ({ id: enlace.id, url: enlace.url, titulo: enlace.titulo || "", creadoPorId: enlace.creadoPorId, createdAt: enlace.createdAt.toISOString() })),
     evidencias,
+    linkVideo: tarea.contenido?.linkVideo || tarea.linkVideo || "",
     historial: tarea.historial.map((evento) => ({ id: evento.id, campo: evento.campo, valorAnterior: evento.valorAnterior, valorNuevo: evento.valorNuevo, usuario: evento.usuario.name, createdAt: evento.createdAt.toISOString() })),
     responsables: responsables.map((persona) => ({ id: persona.id, name: persona.name })),
   }
+}
+
+export async function guardarLinkVideo(actor: Actor, input: { tareaId: string; url: string }) {
+  const pieza = await prisma.contenidoPieza.findUnique({ where: { tareaId: input.tareaId }, include: { tarea: { include: { project: true } } } })
+  if (!pieza?.tarea.projectId || !pieza.tarea.project) throw new DomainError("La pieza no existe.")
+  await proyectoVisible(actor, pieza.tarea.projectId)
+  if (!puedeEditarPlan(actor, pieza.tarea.project.team)) throw new PermisoDenegado("Solo el líder del área o un administrador guarda el link del video.")
+  const url = linkVideoValido(input.url)
+  if (!url) throw new DomainError(MENSAJE_LINK_VIDEO)
+  const anterior = pieza.linkVideo || ""
+  if (anterior === url) return url
+  await prisma.$transaction([
+    prisma.contenidoPieza.update({ where: { id: pieza.id }, data: { linkVideo: url } }),
+    prisma.tarea.update({ where: { id: pieza.tareaId }, data: { linkVideo: url } }),
+  ])
+  await anotarHistorial(pieza.tareaId, actor.id, [{ campo: "linkVideo", valorAnterior: anterior, valorNuevo: url }])
+  return url
 }
 
 export async function guardarEvidencia(actor: Actor, input: { tareaId: string; nombre: string; mime: string; bytes: Buffer }) {

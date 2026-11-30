@@ -25,6 +25,7 @@ export type FilaContenido = {
   enlaces: EnlaceVista[]
   criterioAceptacion: string
   adjuntos?: number
+  linkVideo?: string
 }
 
 export const FRENTES = ["ESCUELA_CIFES", "LUVANIA", "YOUTUBE_CIFES", "CIFES_CLINICA", "LUVANIA_CLINICA"] as const
@@ -259,6 +260,14 @@ export function llenarVacios(actual: Record<string, string | null | undefined>, 
     if (previo == null || String(previo).trim() === "") patch[clave] = valor
   }
   return patch
+}
+
+export const MENSAJE_LINK_VIDEO = "Pega el link del video como evidencia"
+
+export function linkVideoValido(texto: string) {
+  const url = urlPublica(texto)
+  if (!url?.startsWith("https://")) return null
+  return url
 }
 
 export function urlPublica(texto: string) {

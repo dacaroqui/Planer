@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { PermisoDenegado } from "@/lib/domain"
 import { toActor } from "@/lib/actor"
 import { guardarTarea } from "@/server/proyectos"
-import { crearActividadPlan, crearEnlaceEntregable, crearEnlacePlan, crearKpiPlan, crearObservacionPlan, editarFilaPlan, editarMasivo, eliminarActividadPlan, eliminarEvidencia, eliminarObservacionPlan, guardarEvidencia, guardarMetaContenido, listarContenidos, listarEntregables, listarPlan, moverActividad, obtenerTareaDetalle, reordenarActividades, restaurarActividadPlan } from "@/server/plan-trabajo"
+import { crearActividadPlan, crearEnlaceEntregable, crearEnlacePlan, crearKpiPlan, crearObservacionPlan, editarFilaPlan, editarMasivo, eliminarActividadPlan, eliminarEvidencia, eliminarObservacionPlan, guardarEvidencia, guardarLinkVideo, guardarMetaContenido, listarContenidos, listarEntregables, listarPlan, moverActividad, obtenerTareaDetalle, reordenarActividades, restaurarActividadPlan } from "@/server/plan-trabajo"
 
 const SUFIJO = ".plan@cifes.edu.co"
 
@@ -309,5 +309,30 @@ describe("permisos del plan de trabajo", () => {
     await expect(eliminarEvidencia(agente.actor, evidencia.id)).rejects.toBeInstanceOf(PermisoDenegado)
     await eliminarEvidencia(lider.actor, evidencia.id)
     expect(await prisma.tareaAdjunto.count({ where: { tareaId: creada.id } })).toBe(0)
+  })
+
+  it("no marca hecha una pieza sin el link del video y lo anota al guardarlo", async () => {
+    const lider = await persona("Líder Link", "LIDER")
+    const empresa = await prisma.empresa.create({ data: { name: `Empresa plan link ${Date.now()}` } })
+    const proyecto = await prisma.proyecto.create({
+      data: { name: "Piezas de prueba", description: "Área: Marketing", team: "MARKETING", empresaId: empresa.id, leaderId: lider.id, startsAt: new Date("2026-12-01"), targetAt: new Date("2026-12-31") },
+    })
+    const tarea = await prisma.tarea.create({
+      data: {
+        title: "Video sin enlace",
+        projectId: proyecto.id,
+        createdById: lider.id,
+        status: "PENDIENTE",
+        contenido: { create: { codigo: `R33-${Date.now()}`, frente: "ESCUELA_CIFES", tipo: "Video", fechaEntrega: new Date("2026-12-02T12:00:00.000Z") } },
+      },
+    })
+    await expect(editarFilaPlan(lider.actor, { id: tarea.id, status: "HECHA" })).rejects.toThrow(/link del video/)
+    const url = await guardarLinkVideo(lider.actor, { tareaId: tarea.id, url: "https://drive.google.com/file/d/ejemplo" })
+    expect(url).toMatch(/^https:\/\/drive/)
+    await editarFilaPlan(lider.actor, { id: tarea.id, status: "HECHA" })
+    const detalle = await obtenerTareaDetalle(lider.actor, tarea.id)
+    expect(detalle?.linkVideo).toMatch(/drive\.google/)
+    expect(detalle?.estado).toBe("HECHA")
+    expect(detalle?.historial.some((evento) => evento.campo === "linkVideo" && evento.usuario === "Líder Link")).toBe(true)
   })
 })
