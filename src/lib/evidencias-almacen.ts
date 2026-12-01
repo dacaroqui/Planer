@@ -1,8 +1,11 @@
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { uploadDir } from "@/lib/files"
+import { DomainError } from "@/lib/domain"
+import { resolverDirectorioAdjuntos } from "@/lib/files"
 
-export type DriverEvidencias = "local" | "supabase"
+export type DriverEvidencias = "local" | "supabase" | "no configurado"
+
+export const MENSAJE_SIN_ALMACEN = "La subida de archivos se activa pronto. Mientras tanto, pega el link en Enlaces o en Link del video."
 
 export type AlmacenEvidencias = {
   driver: DriverEvidencias
@@ -14,6 +17,7 @@ export type AlmacenEvidencias = {
 
 export function driverEvidencias(env: Record<string, string | undefined> = process.env): DriverEvidencias {
   if (env.SUPABASE_URL?.trim() && env.SUPABASE_SERVICE_ROLE_KEY?.trim()) return "supabase"
+  if (env.VERCEL) return "no configurado"
   return "local"
 }
 
@@ -101,13 +105,30 @@ export function almacenEvidenciasSupabase(opciones: {
   }
 }
 
+export function almacenSinConfigurar(): AlmacenEvidencias {
+  return {
+    driver: "no configurado",
+    async guardar() {
+      throw new DomainError(MENSAJE_SIN_ALMACEN)
+    },
+    async leer() {
+      return null
+    },
+    async borrar() {
+      return undefined
+    },
+  }
+}
+
 export function obtenerAlmacenEvidencias(env: Record<string, string | undefined> = process.env): AlmacenEvidencias {
-  if (driverEvidencias(env) === "supabase") {
+  const driver = driverEvidencias(env)
+  if (driver === "supabase") {
     return almacenEvidenciasSupabase({
       url: env.SUPABASE_URL || "",
       key: env.SUPABASE_SERVICE_ROLE_KEY || "",
       bucket: env.SUPABASE_STORAGE_BUCKET?.trim() || "evidencias",
     })
   }
-  return almacenEvidenciasLocal(path.join(uploadDir(), "evidencias"))
+  if (driver === "no configurado") return almacenSinConfigurar()
+  return almacenEvidenciasLocal(path.join(resolverDirectorioAdjuntos(process.cwd(), env.UPLOAD_DIR), "evidencias"))
 }

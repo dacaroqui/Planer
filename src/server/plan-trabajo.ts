@@ -14,7 +14,7 @@ import {
   type FilaPlan,
 } from "@/lib/plan-trabajo"
 import { cabecerasEml, motivoEvidencia, nombreEvidencia, puedeBorrarEvidencia } from "@/lib/evidencias"
-import { obtenerAlmacenEvidencias } from "@/lib/evidencias-almacen"
+import { MENSAJE_SIN_ALMACEN, driverEvidencias, obtenerAlmacenEvidencias } from "@/lib/evidencias-almacen"
 import { diferenciasTarea, fotoTarea as fotoCampos } from "@/lib/tarea-historial"
 import { crearKpiEnObjetivo, guardarKpi } from "@/server/objetivos"
 import { guardarProyecto, guardarTarea, listarProyectos } from "@/server/proyectos"
@@ -775,25 +775,16 @@ export async function obtenerTareaDetalle(actor: Actor, id: string) {
   if (!tarea?.projectId || !tarea.project) return null
   await proyectoVisible(actor, tarea.projectId)
   const puedeEditar = puedeEditarPlan(actor, tarea.project.team)
-  const almacen = obtenerAlmacenEvidencias()
-  const evidencias = []
-  for (const adjunto of tarea.adjuntos) {
-    let eml: { de: string; asunto: string; fecha: string } | null = null
-    if (adjunto.nombre.toLowerCase().endsWith(".eml") || adjunto.mime === "message/rfc822") {
-      const bytes = await almacen.leer(adjunto.path).catch(() => null)
-      if (bytes) eml = cabecerasEml(bytes.subarray(0, 8192).toString("utf8"))
-    }
-    evidencias.push({
-      id: adjunto.id,
-      nombre: adjunto.nombre,
-      mime: adjunto.mime,
-      size: adjunto.size,
-      subidoPorId: adjunto.subidoPorId,
-      subidoPor: adjunto.subidoPor.name,
-      createdAt: adjunto.createdAt.toISOString(),
-      eml,
-    })
-  }
+  const evidencias = tarea.adjuntos.map((adjunto) => ({
+    id: adjunto.id,
+    nombre: adjunto.nombre,
+    mime: adjunto.mime,
+    size: adjunto.size,
+    subidoPorId: adjunto.subidoPorId,
+    subidoPor: adjunto.subidoPor.name,
+    createdAt: adjunto.createdAt.toISOString(),
+    eml: null,
+  }))
   const responsables = await responsablesDeArea(tarea.project.team)
   return {
     id: tarea.id,
@@ -814,6 +805,7 @@ export async function obtenerTareaDetalle(actor: Actor, id: string) {
     observaciones: tarea.observaciones.map((nota) => ({ id: nota.id, autorId: nota.autorId, autor: nota.autor.name, cuerpo: nota.cuerpo, createdAt: nota.createdAt.toISOString() })),
     enlaces: tarea.enlaces.map((enlace) => ({ id: enlace.id, url: enlace.url, titulo: enlace.titulo || "", creadoPorId: enlace.creadoPorId, createdAt: enlace.createdAt.toISOString() })),
     evidencias,
+    almacen: driverEvidencias(),
     linkVideo: tarea.contenido?.linkVideo || tarea.linkVideo || "",
     historial: tarea.historial.map((evento) => ({ id: evento.id, campo: evento.campo, valorAnterior: evento.valorAnterior, valorNuevo: evento.valorNuevo, usuario: evento.usuario.name, createdAt: evento.createdAt.toISOString() })),
     responsables: responsables.map((persona) => ({ id: persona.id, name: persona.name })),
@@ -846,7 +838,9 @@ export async function guardarEvidencia(actor: Actor, input: { tareaId: string; n
   if (!puedeEditarPlan(actor, tarea.project.team)) throw new PermisoDenegado("Solo el líder del área o un administrador adjunta evidencia.")
   const nombre = nombreEvidencia(input.nombre)
   const ruta = `${tarea.id}/${randomUUID()}-${nombre}`
-  await obtenerAlmacenEvidencias().guardar(ruta, input.bytes, input.mime || "application/octet-stream")
+  const almacen = obtenerAlmacenEvidencias()
+  if (almacen.driver === "no configurado") throw new DomainError(MENSAJE_SIN_ALMACEN)
+  await almacen.guardar(ruta, input.bytes, input.mime || "application/octet-stream")
   const adjunto = await prisma.tareaAdjunto.create({
     data: { tareaId: tarea.id, nombre, mime: input.mime || "application/octet-stream", size: input.bytes.length, path: ruta, subidoPorId: actor.id },
     include: { subidoPor: { select: { name: true } } },

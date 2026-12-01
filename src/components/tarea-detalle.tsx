@@ -16,6 +16,7 @@ import { formatBytes, formatDateTime } from "@/lib/format"
 import { ESTADO_TAREA_LABEL, ESTADO_TAREA_PUNTO, ESTADOS_TAREA, type EstadoTareaPlan } from "@/lib/plan-trabajo"
 import { textoHistorial } from "@/lib/tarea-historial"
 import { tiempoRelativo } from "@/lib/planer-ui"
+import { SeccionSegura } from "@/components/seccion-segura"
 import { crearEnlaceAction, crearObservacionAction, eliminarEnlaceAction, eliminarEvidenciaAction, eliminarObservacionAction, guardarCeldaAction } from "@/server/plan-actions"
 
 export type EvidenciaVista = {
@@ -49,6 +50,7 @@ export type TareaVista = {
   enlaces: EnlaceVista[]
   evidencias: EvidenciaVista[]
   linkVideo?: string
+  almacen?: "local" | "supabase" | "no configurado"
   historial: { id: string; campo: string; valorAnterior: string; valorNuevo: string; usuario: string; createdAt: string }[]
   responsables: { id: string; name: string }[]
 }
@@ -164,6 +166,7 @@ export function TareaDetalle({ tarea, actorId }: { tarea: TareaVista; actorId: s
         </div>
       </header>
 
+      <SeccionSegura nombre="el criterio">
       <section id="criterio" className="scroll-mt-24 rounded-xl border border-[#E4E7EC] bg-white p-4">
         <h2 className="mb-2 text-sm font-semibold text-[#15122A]">Criterio de aceptación</h2>
         {editandoCriterio ? (
@@ -178,7 +181,9 @@ export function TareaDetalle({ tarea, actorId }: { tarea: TareaVista; actorId: s
           <button type="button" className="text-left text-sm" onClick={() => { if (!tarea.puedeEditar) return; setBorradorCriterio(criterio); setEditandoCriterio(true) }}>{criterio.trim() || "Sin criterio. Pulse para escribir."}</button>
         )}
       </section>
+      </SeccionSegura>
 
+      <SeccionSegura nombre="las observaciones">
       <section id="observaciones" className="scroll-mt-24 rounded-xl border border-[#E4E7EC] bg-white p-4">
         <h2 className="mb-2 text-sm font-semibold text-[#15122A]">Observaciones</h2>
         <ol className="grid gap-2">
@@ -202,7 +207,9 @@ export function TareaDetalle({ tarea, actorId }: { tarea: TareaVista; actorId: s
         ) : null}
         {revisado ? <label className="mt-1 flex items-center gap-1 text-[11px] text-amber-700"><input type="checkbox" checked={revisado} onChange={(event) => setRevisado(event.target.checked)} />Sin datos personales</label> : null}
       </section>
+      </SeccionSegura>
 
+      <SeccionSegura nombre="los enlaces">
       <section id="enlaces" className="scroll-mt-24 rounded-xl border border-[#E4E7EC] bg-white p-4">
         <h2 className="mb-2 text-sm font-semibold text-[#15122A]">Enlaces</h2>
         <ListaEnlaces enlaces={enlaces} puedeEditar={tarea.puedeEditar} onQuitar={(idEnlace) => setEnlaces((lista) => lista.filter((item) => item.id !== idEnlace))} />
@@ -214,10 +221,14 @@ export function TareaDetalle({ tarea, actorId }: { tarea: TareaVista; actorId: s
           </span>
         ) : null}
       </section>
+      </SeccionSegura>
 
+      <SeccionSegura nombre="las evidencias">
       <section id="evidencias" className="scroll-mt-24 rounded-xl border border-[#E4E7EC] bg-white p-4">
         <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-[#15122A]"><PaperclipIcon className="size-4" /> Evidencias</h2>
-        {tarea.puedeEditar ? (
+        {tarea.almacen === "no configurado" ? (
+          <p data-testid="aviso-almacen" className="mb-3 rounded-lg border border-dashed border-[#E4E7EC] bg-[#F8FAFD] px-3 py-4 text-center text-sm text-[#3d4a63]">La subida de archivos se activa pronto. Mientras tanto, pega el link en Enlaces o en Link del video.</p>
+        ) : tarea.puedeEditar ? (
           <label
             data-testid="zona-evidencias"
             className={`mb-3 grid cursor-pointer gap-1 rounded-lg border border-dashed px-3 py-6 text-center text-sm ${soltando ? "border-[#1658B0] bg-[#F4F8FE]" : "border-[#E4E7EC]"}`}
@@ -249,10 +260,10 @@ export function TareaDetalle({ tarea, actorId }: { tarea: TareaVista; actorId: s
                 </span>
                 {/* Evidencia de la sesión: se muestra tal cual, sin el optimizador de imágenes. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                {clase === "imagen" ? <img src={href} alt={item.nombre} className="max-h-48 rounded" /> : null}
-                {clase === "pdf" ? <VistaPdf nombre={item.nombre} href={href} /> : null}
-                {clase === "video" ? <video controls src={href} className="max-h-48 w-full rounded" /> : null}
-                {clase === "eml" && item.eml ? (
+                {tarea.almacen !== "no configurado" && clase === "imagen" ? <img src={href} alt={item.nombre} className="max-h-48 rounded" /> : null}
+                {tarea.almacen !== "no configurado" && clase === "pdf" ? <VistaPdf nombre={item.nombre} href={href} /> : null}
+                {tarea.almacen !== "no configurado" && clase === "video" ? <video controls src={href} className="max-h-48 w-full rounded" /> : null}
+                {tarea.almacen !== "no configurado" && clase === "eml" && item.eml ? (
                   <dl className="grid grid-cols-[auto_1fr] gap-x-2 text-sm">
                     <dt className="text-[#98A2B3]">De</dt><dd>{item.eml.de || "—"}</dd>
                     <dt className="text-[#98A2B3]">Asunto</dt><dd>{item.eml.asunto || "—"}</dd>
@@ -270,7 +281,9 @@ export function TareaDetalle({ tarea, actorId }: { tarea: TareaVista; actorId: s
           </div>
         ) : null}
       </section>
+      </SeccionSegura>
 
+      <SeccionSegura nombre="el historial">
       <section id="historial" className="scroll-mt-24 rounded-xl border border-[#E4E7EC] bg-white p-4">
         <h2 className="mb-2 text-sm font-semibold text-[#15122A]">Historial</h2>
         <ol className="grid gap-2 border-l border-[#E7F0FB] pl-3">
@@ -284,6 +297,7 @@ export function TareaDetalle({ tarea, actorId }: { tarea: TareaVista; actorId: s
           {tarea.historial.length === 0 ? <li className="text-sm text-[#98A2B3]">Todavía no hay cambios registrados.</li> : null}
         </ol>
       </section>
+      </SeccionSegura>
     </article>
   )
 

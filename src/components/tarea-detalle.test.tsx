@@ -42,6 +42,7 @@ const tarea: TareaVista = {
     { id: "a3", nombre: "correo.eml", mime: "message/rfc822", size: 80, subidoPorId: "u1", subidoPor: "Ana Ejemplo", createdAt: "2026-11-30T20:00:00.000Z", eml: { de: "Ana Ejemplo <ana.ejemplo@cifes.edu.co>", asunto: "Pieza lista", fecha: "Mon, 30 Nov 2026 15:00:00 -0500" } },
   ],
   linkVideo: "https://drive.google.com/file/d/ejemplo",
+  almacen: "local",
   historial: [
     { id: "h1", campo: "estado", valorAnterior: "Pendiente", valorNuevo: "En curso", usuario: "Ana Ejemplo", createdAt: "2026-11-30T21:00:00.000Z" },
     { id: "h2", campo: "linkVideo", valorAnterior: "", valorNuevo: "https://drive.google.com/file/d/ejemplo", usuario: "Ana Ejemplo", createdAt: "2026-11-30T21:10:00.000Z" },
@@ -68,5 +69,15 @@ describe("página de la tarea", () => {
     expect(screen.getByTestId("link-video").getAttribute("href")).toMatch(/drive\.google/)
     expect(screen.getByText(/Agregó el link del video/)).toBeTruthy()
     expect(screen.getAllByText("Brief").length).toBeGreaterThan(0)
+  })
+
+  it("desactiva la subida cuando el almacén no está configurado", () => {
+    render(<TareaDetalle tarea={{ ...tarea, almacen: "no configurado" }} actorId="u1" />)
+    expect(screen.getByTestId("aviso-almacen").textContent).toBe("La subida de archivos se activa pronto. Mientras tanto, pega el link en Enlaces o en Link del video.")
+    expect(screen.queryByLabelText("Subir evidencia")).toBeNull()
+    expect(screen.queryByRole("img", { name: "portada.png" })).toBeNull()
+    expect(screen.getByText("portada.png")).toBeTruthy()
+    expect(screen.getByText("Se ve el dato y la marca.")).toBeTruthy()
+    expect(screen.getByText(/Cambió estado/)).toBeTruthy()
   })
 })

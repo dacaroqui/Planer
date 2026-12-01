@@ -300,11 +300,20 @@ describe("permisos del plan de trabajo", () => {
     await editarFilaPlan(lider.actor, { id: creada.id, status: "EN_CURSO" })
     const correo = Buffer.from("From: Ana Ejemplo <ana.ejemplo@cifes.edu.co>\nSubject: Pieza ficticia lista\nDate: Mon, 30 Nov 2026 15:00:00 -0500\n\nHola.\n")
     const evidencia = await guardarEvidencia(lider.actor, { tareaId: creada.id, nombre: "pieza.eml", mime: "message/rfc822", bytes: correo })
-    const detalle = await obtenerTareaDetalle(lider.actor, creada.id)
-    expect(detalle?.creadaPor).toBe("Líder Evidencia")
-    expect(detalle?.historial.some((evento) => evento.campo === "creacion")).toBe(true)
-    expect(detalle?.historial.some((evento) => evento.campo === "estado" && evento.valorNuevo === "En curso")).toBe(true)
-    expect(detalle?.evidencias[0]).toMatchObject({ id: evidencia.id, eml: { de: "Ana Ejemplo <ana.ejemplo@cifes.edu.co>", asunto: "Pieza ficticia lista" } })
+    expect(evidencia.eml).toMatchObject({ de: "Ana Ejemplo <ana.ejemplo@cifes.edu.co>", asunto: "Pieza ficticia lista" })
+    const vercel = process.env.VERCEL
+    process.env.VERCEL = "1"
+    try {
+      const detalle = await obtenerTareaDetalle(lider.actor, creada.id)
+      expect(detalle?.creadaPor).toBe("Líder Evidencia")
+      expect(detalle?.almacen).toBe("no configurado")
+      expect(detalle?.historial.some((evento) => evento.campo === "creacion")).toBe(true)
+      expect(detalle?.historial.some((evento) => evento.campo === "estado" && evento.valorNuevo === "En curso")).toBe(true)
+      expect(detalle?.evidencias[0]).toMatchObject({ id: evidencia.id, nombre: "pieza.eml", eml: null })
+    } finally {
+      if (vercel === undefined) delete process.env.VERCEL
+      else process.env.VERCEL = vercel
+    }
     expect((await listarPlan(lider.actor)).find((fila) => fila.id === creada.id)?.adjuntos).toBe(1)
     await expect(eliminarEvidencia(agente.actor, evidencia.id)).rejects.toBeInstanceOf(PermisoDenegado)
     await eliminarEvidencia(lider.actor, evidencia.id)

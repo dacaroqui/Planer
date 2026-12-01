@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { cabecerasEml, motivoEvidencia, puedeBorrarEvidencia } from "@/lib/evidencias"
-import { almacenEvidenciasLocal, almacenEvidenciasSupabase, claveEvidencia, driverEvidencias } from "@/lib/evidencias-almacen"
+import { almacenEvidenciasLocal, almacenEvidenciasSupabase, claveEvidencia, driverEvidencias, MENSAJE_SIN_ALMACEN, obtenerAlmacenEvidencias } from "@/lib/evidencias-almacen"
 import { mkdtemp, rm } from "node:fs/promises"
+import { existsSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { diferenciasTarea, fotoTarea, textoHistorial } from "@/lib/tarea-historial"
@@ -35,6 +36,8 @@ describe("evidencias", () => {
 
   it("usa disco si no hay Supabase y firma una URL privada", async () => {
     expect(driverEvidencias({})).toBe("local")
+    expect(driverEvidencias({ VERCEL: "1" })).toBe("no configurado")
+    expect(driverEvidencias({ VERCEL: "1", SUPABASE_URL: "https://demo.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "secreto" })).toBe("supabase")
     expect(driverEvidencias({ SUPABASE_URL: "https://demo.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "secreto" })).toBe("supabase")
     expect(() => claveEvidencia("../secreto")).toThrow(/inválida/)
     const directorio = await mkdtemp(path.join(os.tmpdir(), "evidencias-"))
@@ -63,6 +66,15 @@ describe("evidencias", () => {
     expect(await remoto.urlFirmada?.("t1/nota.txt")).toBe("https://demo.supabase.co/storage/v1/object/sign/evidencias/t1/nota.txt?token=abc")
     expect(llamadas[0]?.url).toContain("/storage/v1/object/evidencias/t1/nota.txt")
     expect(llamadas[0]?.method).toBe("POST")
+  })
+
+  it("en Vercel sin Supabase no toca el disco y rechaza la subida", async () => {
+    const directorio = path.join(os.tmpdir(), `evidencias-vercel-${Date.now()}`)
+    const almacen = obtenerAlmacenEvidencias({ VERCEL: "1", UPLOAD_DIR: directorio })
+    expect(almacen.driver).toBe("no configurado")
+    await expect(almacen.guardar("t1/nota.txt", Buffer.from("hola"), "text/plain")).rejects.toThrow(MENSAJE_SIN_ALMACEN)
+    expect(await almacen.leer("t1/nota.txt")).toBeNull()
+    expect(existsSync(directorio)).toBe(false)
   })
 
   it("registra solo los campos que cambiaron", () => {
