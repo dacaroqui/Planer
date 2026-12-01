@@ -159,6 +159,10 @@ export async function guardarCeldaAction(input: {
   kpiMeta?: string | null
   kpiUnidad?: string | null
   kpiActual?: string | null
+  kpiOperacion?: string | null
+  kpiOperacionMeta?: string | null
+  kpiOperacionUnidad?: string | null
+  kpiOperacionActual?: string | null
   projectId?: string
   parentId?: string | null
   criterioAceptacion?: string | null
@@ -180,6 +184,10 @@ export async function guardarCeldaAction(input: {
       kpiMeta: input.kpiMeta,
       kpiUnidad: input.kpiUnidad,
       kpiActual: input.kpiActual,
+      kpiOperacion: input.kpiOperacion,
+      kpiOperacionMeta: input.kpiOperacionMeta,
+      kpiOperacionUnidad: input.kpiOperacionUnidad,
+      kpiOperacionActual: input.kpiOperacionActual,
       projectId: input.projectId,
       parentId: input.parentId,
       criterioAceptacion: input.criterioAceptacion,

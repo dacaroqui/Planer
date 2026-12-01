@@ -42,6 +42,14 @@ const tarea: TareaVista = {
     { id: "a3", nombre: "correo.eml", mime: "message/rfc822", size: 80, subidoPorId: "u1", subidoPor: "Ana Ejemplo", createdAt: "2026-11-30T20:00:00.000Z", eml: { de: "Ana Ejemplo <ana.ejemplo@cifes.edu.co>", asunto: "Pieza lista", fecha: "Mon, 30 Nov 2026 15:00:00 -0500" } },
   ],
   linkVideo: "https://drive.google.com/file/d/ejemplo",
+  kpiNombre: "Reproducciones",
+  kpiMeta: 1000,
+  kpiUnidad: "vistas",
+  kpiActual: 40,
+  kpiOperacion: "Publicar a tiempo",
+  kpiOperacionMeta: 3,
+  kpiOperacionUnidad: "piezas",
+  kpiOperacionActual: 1,
   almacen: "local",
   historial: [
     { id: "h1", campo: "estado", valorAnterior: "Pendiente", valorNuevo: "En curso", usuario: "Ana Ejemplo", createdAt: "2026-11-30T21:00:00.000Z" },
@@ -66,6 +74,8 @@ describe("página de la tarea", () => {
     expect(screen.getByText("Ana Ejemplo <ana.ejemplo@cifes.edu.co>")).toBeTruthy()
     expect(screen.getByText("Pieza lista")).toBeTruthy()
     expect(screen.getByText(/Cambió estado/)).toBeTruthy()
+    expect(screen.getByText(/Reproducciones/)).toBeTruthy()
+    expect(screen.getByText(/Publicar a tiempo/)).toBeTruthy()
     expect(screen.getByTestId("link-video").getAttribute("href")).toMatch(/drive\.google/)
     expect(screen.getByText(/Agregó el link del video/)).toBeTruthy()
     expect(screen.getAllByText("Brief").length).toBeGreaterThan(0)

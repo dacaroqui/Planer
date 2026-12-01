@@ -149,6 +149,10 @@ export async function guardarTarea(
     kpiMeta?: string | null
     kpiUnidad?: string | null
     kpiActual?: string | null
+    kpiOperacion?: string | null
+    kpiOperacionMeta?: string | null
+    kpiOperacionUnidad?: string | null
+    kpiOperacionActual?: string | null
     participantes?: string | null
     bloqueo?: string | null
     desdePlan?: boolean
@@ -239,6 +243,10 @@ export async function guardarTarea(
     ...(input.kpiUnidad !== undefined ? { kpiUnidad: input.kpiUnidad?.trim() || null } : {}),
     ...(input.kpiMeta !== undefined ? { kpiMeta: input.kpiMeta && Number.isFinite(Number(input.kpiMeta)) ? Number(input.kpiMeta) : null } : {}),
     ...(input.kpiActual !== undefined ? { kpiActual: input.kpiActual && Number.isFinite(Number(input.kpiActual)) ? Number(input.kpiActual) : null } : {}),
+    ...(input.kpiOperacion !== undefined ? { kpiOperacion: input.kpiOperacion?.trim() || null } : {}),
+    ...(input.kpiOperacionUnidad !== undefined ? { kpiOperacionUnidad: input.kpiOperacionUnidad?.trim() || null } : {}),
+    ...(input.kpiOperacionMeta !== undefined ? { kpiOperacionMeta: input.kpiOperacionMeta && Number.isFinite(Number(input.kpiOperacionMeta)) ? Number(input.kpiOperacionMeta) : null } : {}),
+    ...(input.kpiOperacionActual !== undefined ? { kpiOperacionActual: input.kpiOperacionActual && Number.isFinite(Number(input.kpiOperacionActual)) ? Number(input.kpiOperacionActual) : null } : {}),
     ...(input.participantes !== undefined ? { participantes: input.participantes?.trim() || null } : {}),
     ...(input.bloqueo !== undefined ? { bloqueo: input.bloqueo?.trim() || null } : {}),
   }

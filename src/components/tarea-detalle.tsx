@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowLeftIcon, CheckIcon, ExternalLinkIcon, FileIcon, PaperclipIcon, Trash2Icon, XIcon } from "lucide-react"
+import { ArrowLeftIcon, CheckIcon, ExternalLinkIcon, FileIcon, PaperclipIcon, SettingsIcon, TargetIcon, Trash2Icon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Avatar } from "@/components/iconos-planer"
 import { IconoEnlace } from "@/components/icono-enlace"
@@ -50,6 +50,14 @@ export type TareaVista = {
   enlaces: EnlaceVista[]
   evidencias: EvidenciaVista[]
   linkVideo?: string
+  kpiNombre?: string
+  kpiMeta?: number | null
+  kpiUnidad?: string
+  kpiActual?: number | null
+  kpiOperacion?: string
+  kpiOperacionMeta?: number | null
+  kpiOperacionUnidad?: string
+  kpiOperacionActual?: number | null
   almacen?: "local" | "supabase" | "no configurado"
   historial: { id: string; campo: string; valorAnterior: string; valorNuevo: string; usuario: string; createdAt: string }[]
   responsables: { id: string; name: string }[]
@@ -165,6 +173,16 @@ export function TareaDetalle({ tarea, actorId }: { tarea: TareaVista; actorId: s
           <EditorFecha campo="fin" etiqueta="Fin" abierta={fecha === "fin"} valor={fin} color={CLASE_FECHA[colorFechaActividad(fin, true)]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(fin ?? ""); setFecha("fin") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ id: tarea.id, fechaFin: valor }).then((ok) => { if (ok) setFin(valor) }) }} />
         </div>
       </header>
+
+      <SeccionSegura nombre="los KPIs">
+      <section id="kpis" className="scroll-mt-24 rounded-xl border border-[#E4E7EC] bg-white p-4">
+        <h2 className="mb-2 text-sm font-semibold text-[#15122A]">KPIs</h2>
+        <div className="grid gap-2">
+          <KpiTarea etiqueta="KPI de éxito" nombre={tarea.kpiNombre || ""} actual={tarea.kpiActual ?? null} meta={tarea.kpiMeta ?? null} unidad={tarea.kpiUnidad || ""} discreto={false} onGuardar={(valor) => guardar({ id: tarea.id, kpiNombre: valor.nombre, kpiMeta: valor.meta, kpiUnidad: valor.unidad, kpiActual: valor.actual })} />
+          <KpiTarea etiqueta="KPI de operación" nombre={tarea.kpiOperacion || ""} actual={tarea.kpiOperacionActual ?? null} meta={tarea.kpiOperacionMeta ?? null} unidad={tarea.kpiOperacionUnidad || ""} discreto onGuardar={(valor) => guardar({ id: tarea.id, kpiOperacion: valor.nombre, kpiOperacionMeta: valor.meta, kpiOperacionUnidad: valor.unidad, kpiOperacionActual: valor.actual })} />
+        </div>
+      </section>
+      </SeccionSegura>
 
       <SeccionSegura nombre="el criterio">
       <section id="criterio" className="scroll-mt-24 rounded-xl border border-[#E4E7EC] bg-white p-4">
@@ -324,6 +342,35 @@ export function TareaDetalle({ tarea, actorId }: { tarea: TareaVista; actorId: s
     setUrl("")
     setTituloEnlace("")
   }
+}
+
+function KpiTarea({ etiqueta, nombre, actual, meta, unidad, discreto, onGuardar }: { etiqueta: string; nombre: string; actual: number | null; meta: number | null; unidad: string; discreto?: boolean; onGuardar: (valor: { nombre: string; actual: string; meta: string; unidad: string }) => Promise<boolean | void> }) {
+  const [editando, setEditando] = useState(false)
+  const [texto, setTexto] = useState(nombre)
+  const [avance, setAvance] = useState(actual == null ? "" : String(actual))
+  const [objetivo, setObjetivo] = useState(meta == null ? "" : String(meta))
+  const [medida, setMedida] = useState(unidad)
+  const resumen = nombre ? `${nombre}${actual != null || meta != null ? ` · ${actual ?? "—"} / ${meta ?? "—"}${unidad ? ` ${unidad}` : ""}` : ""}` : ""
+  function guardar() {
+    void onGuardar({ nombre: texto.trim(), actual: avance.trim(), meta: objetivo.trim(), unidad: medida.trim() }).then((ok) => { if (ok !== false) setEditando(false) })
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      {discreto ? <SettingsIcon className="size-3.5 text-[#98A2B3]" /> : <TargetIcon className="size-3.5 text-[#1658B0]" />}
+      <span className={`text-xs font-medium ${discreto ? "text-[#98A2B3]" : "text-[#1658B0]"}`}>{etiqueta}</span>
+      {editando ? (
+        <span className="flex flex-wrap items-center gap-1">
+          <input autoFocus aria-label={etiqueta} value={texto} onChange={(event) => setTexto(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); guardar() } if (event.key === "Escape") setEditando(false) }} className="h-8 min-w-36 rounded border border-[#1658B0] px-2 text-sm" />
+          <input aria-label={`Avance de ${etiqueta}`} value={avance} placeholder="Avance" onChange={(event) => setAvance(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); guardar() } if (event.key === "Escape") setEditando(false) }} className="h-8 w-20 rounded border border-[#E4E7EC] px-2 text-sm" />
+          <input aria-label={`Meta de ${etiqueta}`} value={objetivo} placeholder="Meta" onChange={(event) => setObjetivo(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); guardar() } if (event.key === "Escape") setEditando(false) }} className="h-8 w-20 rounded border border-[#E4E7EC] px-2 text-sm" />
+          <input aria-label={`Unidad de ${etiqueta}`} value={medida} placeholder="Unidad" onChange={(event) => setMedida(event.target.value)} className="h-8 w-24 rounded border border-[#E4E7EC] px-2 text-sm" />
+          <button type="button" aria-label={`Guardar ${etiqueta}`} className="inline-flex size-8 items-center justify-center rounded bg-[#1658B0] text-white" onClick={guardar}><CheckIcon className="size-3.5" /></button>
+        </span>
+      ) : (
+        <button type="button" className={`text-left ${discreto ? "text-[#667085]" : "text-[#15122A]"}`} title={resumen || etiqueta} onClick={() => { setTexto(nombre); setAvance(actual == null ? "" : String(actual)); setObjetivo(meta == null ? "" : String(meta)); setMedida(unidad); setEditando(true) }}>{resumen || "Sin definir"}</button>
+      )}
+    </div>
+  )
 }
 
 function VistaPdf({ nombre, href }: { nombre: string; href: string }) {

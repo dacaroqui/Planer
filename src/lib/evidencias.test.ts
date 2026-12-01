@@ -82,6 +82,8 @@ describe("evidencias", () => {
     const despues = fotoTarea({ title: "Pieza nueva", status: "EN_CURSO", responsable: "Ana", fechaInicio: null, dueDate: new Date("2026-12-16T17:00:00.000Z"), entregable: "Semana 1", criterioAceptacion: "Se publica" })
     const cambios = diferenciasTarea(antes, despues)
     expect(cambios.map((item) => item.campo)).toEqual(["titulo", "estado", "dueDate", "entregable", "criterio"])
+    const conOperacion = fotoTarea({ title: "Pieza nueva", status: "EN_CURSO", responsable: "Ana", fechaInicio: null, dueDate: new Date("2026-12-16T17:00:00.000Z"), entregable: "Semana 1", criterioAceptacion: "Se publica", kpiOperacion: "Publicar 3 piezas" })
+    expect(diferenciasTarea(despues, conOperacion).map((item) => item.campo)).toEqual(["kpiOperacion"])
     expect(textoHistorial("estado", "Pendiente", "En curso")).toMatch(/Pendiente/)
     expect(textoHistorial("creacion", "", "Pieza")).toMatch(/Creó la tarea/)
   })

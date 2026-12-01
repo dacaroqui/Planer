@@ -60,6 +60,10 @@ function fila(estado: FilaPlan["estado"], id = "t1"): FilaPlan {
     kpiMeta: null,
     kpiUnidad: "",
     kpiActual: null,
+    kpiOperacion: "",
+    kpiOperacionMeta: null,
+    kpiOperacionUnidad: "",
+    kpiOperacionActual: null,
     entregableId: null,
     parentId: null,
     orden: 0,
@@ -133,7 +137,7 @@ describe("estado de la actividad", () => {
         onDetalles={() => undefined}
       />,
     )
-    fireEvent.click(screen.getAllByRole("button", { name: "Elegir KPI" })[0])
+    fireEvent.click(screen.getAllByRole("button", { name: "KPI de éxito" })[0])
     fireEvent.click(screen.getByRole("button", { name: "+ Nuevo KPI" }))
     fireEvent.change(screen.getByLabelText("Nombre del KPI nuevo"), { target: { value: "Tasa de ejemplo" } })
     fireEvent.click(screen.getByRole("button", { name: "Guardar KPI nuevo" }))
@@ -171,16 +175,16 @@ describe("estado de la actividad", () => {
     )
     const filaArrastre = document.querySelector("[data-arrastre='t1']")
     expect(filaArrastre?.getAttribute("aria-roledescription")).toBe("draggable")
-    fireEvent.click(screen.getAllByRole("button", { name: "Elegir KPI" })[0])
+    fireEvent.click(screen.getAllByRole("button", { name: "KPI de éxito" })[0])
     expect(screen.getByRole("listbox", { name: "Elegir KPI" })).toBeTruthy()
     fireEvent.keyDown(document, { key: "Escape" })
     expect(screen.queryByRole("listbox", { name: "Elegir KPI" })).toBeNull()
-    expect(document.activeElement).toBe(screen.getAllByRole("button", { name: "Elegir KPI" })[0])
-    fireEvent.click(screen.getAllByRole("button", { name: "Elegir KPI" })[0])
+    expect(document.activeElement).toBe(screen.getAllByRole("button", { name: "KPI de éxito" })[0])
+    fireEvent.click(screen.getAllByRole("button", { name: "KPI de éxito" })[0])
     fireEvent.click(screen.getByRole("button", { name: "+ Nuevo KPI" }))
     fireEvent.keyDown(screen.getByLabelText("Nombre del KPI nuevo"), { key: "Escape" })
     expect(screen.queryByLabelText("Nombre del KPI nuevo")).toBeNull()
-    fireEvent.click(screen.getAllByRole("button", { name: "Elegir KPI" })[0])
+    fireEvent.click(screen.getAllByRole("button", { name: "KPI de éxito" })[0])
     fireEvent.mouseDown(document.body)
     expect(screen.queryByRole("listbox", { name: "Elegir KPI" })).toBeNull()
     const responsable = screen.getAllByRole("button", { name: "Responsable Sin asignar" })[0]
@@ -411,5 +415,15 @@ describe("estado de la actividad", () => {
     fireEvent.keyDown(screen.getByLabelText("Elegir fin"), { key: "Enter" })
     expect(guardarCeldaAction).not.toHaveBeenCalled()
     expect(screen.getByText("El año tiene que estar entre 2000 y 2100.")).toBeTruthy()
+  })
+
+  it("edita el KPI de operación en la fila", async () => {
+    guardarCeldaAction.mockResolvedValue({ ok: true })
+    renderPlan("PENDIENTE")
+    expect(screen.getByRole("button", { name: "+ KPI operación" }).className).toContain("group-hover:flex")
+    fireEvent.click(screen.getByRole("button", { name: "+ KPI operación" }))
+    fireEvent.change(screen.getByLabelText("KPI de operación"), { target: { value: "Publicar a tiempo" } })
+    fireEvent.click(screen.getByRole("button", { name: "Guardar KPI de operación" }))
+    await waitFor(() => expect(guardarCeldaAction).toHaveBeenCalledWith(expect.objectContaining({ kpiOperacion: "Publicar a tiempo" })))
   })
 })

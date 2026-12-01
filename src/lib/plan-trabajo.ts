@@ -111,6 +111,10 @@ export type FilaPlan = {
   kpiMeta: number | null
   kpiUnidad: string
   kpiActual: number | null
+  kpiOperacion: string
+  kpiOperacionMeta: number | null
+  kpiOperacionUnidad: string
+  kpiOperacionActual: number | null
   kpiId?: string | null
   kpisDisponibles?: { id: string; nombre: string; actual: number | null; meta: number | null; unidad: string; origen?: "objetivo" | "area" }[]
   entregableId?: string | null
@@ -157,6 +161,10 @@ export function presentarTarea(input: {
   kpiMeta?: { toString(): string } | number | null
   kpiUnidad?: string | null
   kpiActual?: { toString(): string } | number | null
+  kpiOperacion?: string | null
+  kpiOperacionMeta?: { toString(): string } | number | null
+  kpiOperacionUnidad?: string | null
+  kpiOperacionActual?: { toString(): string } | number | null
   kpiId?: string | null
   kpisDisponibles?: { id: string; nombre: string; actual: number | null; meta: number | null; unidad: string; origen?: "objetivo" | "area" }[]
   entregableId?: string | null
@@ -200,6 +208,10 @@ export function presentarTarea(input: {
     kpiMeta: cantidad(input.kpiMeta),
     kpiUnidad: input.kpiUnidad?.trim() || "",
     kpiActual: cantidad(input.kpiActual),
+    kpiOperacion: input.kpiOperacion?.trim() || "",
+    kpiOperacionMeta: cantidad(input.kpiOperacionMeta),
+    kpiOperacionUnidad: input.kpiOperacionUnidad?.trim() || "",
+    kpiOperacionActual: cantidad(input.kpiOperacionActual),
     kpiId: input.kpiId ?? null,
     kpisDisponibles: input.kpisDisponibles ?? [],
     entregableId: input.entregableId ?? null,

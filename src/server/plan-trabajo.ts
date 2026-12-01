@@ -9,6 +9,7 @@ import {
   presentarTarea,
   puedeEditarPlan,
   puedeRegistrarAvance,
+  textoKpi,
   transicionTareaValida,
   type EstadoTareaPlan,
   type FilaPlan,
@@ -77,6 +78,10 @@ export async function listarPlan(actor: Actor): Promise<FilaPlan[]> {
       kpiMeta: tarea.kpiMeta,
       kpiUnidad: tarea.kpiUnidad,
       kpiActual: tarea.kpiActual,
+      kpiOperacion: tarea.kpiOperacion,
+      kpiOperacionMeta: tarea.kpiOperacionMeta,
+      kpiOperacionUnidad: tarea.kpiOperacionUnidad,
+      kpiOperacionActual: tarea.kpiOperacionActual,
       kpiId: tarea.kpiId,
       kpisDisponibles: [
         ...(tarea.kpiEnlace ? [{ id: tarea.kpiEnlace.id, nombre: tarea.kpiEnlace.nombre, actual: tarea.kpiEnlace.actual, meta: tarea.kpiEnlace.meta, unidad: tarea.kpiEnlace.unidad, origen: "objetivo" as const }] : []),
@@ -230,6 +235,10 @@ export async function editarFilaPlan(
     kpiMeta?: string | null
     kpiUnidad?: string | null
     kpiActual?: string | null
+    kpiOperacion?: string | null
+    kpiOperacionMeta?: string | null
+    kpiOperacionUnidad?: string | null
+    kpiOperacionActual?: string | null
     soloAvance?: boolean
     title?: string
     projectId?: string
@@ -253,15 +262,25 @@ export async function editarFilaPlan(
   const registra = puedeRegistrarAvance(actor.id, tarea.assigneeId, edita)
   if (!edita) {
     if (!registra) throw new PermisoDenegado("Solo el líder del área o un administrador edita el plan.")
-    const pideMas = input.status || input.assigneeId !== undefined || input.bloqueo !== undefined || input.participantes !== undefined || input.fechaInicio !== undefined || input.fechaFin !== undefined || input.horasEstimadas !== undefined || input.kpiNombre !== undefined || input.kpiMeta !== undefined || input.kpiUnidad !== undefined || input.title !== undefined || input.projectId !== undefined || input.parentId !== undefined || input.criterioAceptacion !== undefined
+    const pideMas = input.status || input.assigneeId !== undefined || input.bloqueo !== undefined || input.participantes !== undefined || input.fechaInicio !== undefined || input.fechaFin !== undefined || input.horasEstimadas !== undefined || input.kpiNombre !== undefined || input.kpiMeta !== undefined || input.kpiUnidad !== undefined || input.kpiOperacion !== undefined || input.kpiOperacionMeta !== undefined || input.kpiOperacionUnidad !== undefined || input.title !== undefined || input.projectId !== undefined || input.parentId !== undefined || input.criterioAceptacion !== undefined
     if (pideMas) throw new PermisoDenegado("Solo el responsable registra horas reales y el valor actual del KPI.")
+    const antesAvance = textoKpi({ kpiNombre: tarea.kpiOperacion || "", kpiActual: tarea.kpiOperacionActual == null ? null : Number(tarea.kpiOperacionActual), kpiMeta: tarea.kpiOperacionMeta == null ? null : Number(tarea.kpiOperacionMeta), kpiUnidad: tarea.kpiOperacionUnidad || "" })
+    const antesExito = textoKpi({ kpiNombre: tarea.kpiNombre || "", kpiActual: tarea.kpiActual == null ? null : Number(tarea.kpiActual), kpiMeta: tarea.kpiMeta == null ? null : Number(tarea.kpiMeta), kpiUnidad: tarea.kpiUnidad || "" })
     await prisma.tarea.update({
       where: { id: tarea.id },
       data: {
         ...(input.horasReales !== undefined ? { horasReales: input.horasReales?.trim() ? Number(input.horasReales) : null } : {}),
         ...(input.kpiActual !== undefined ? { kpiActual: input.kpiActual?.trim() ? Number(input.kpiActual) : null } : {}),
+        ...(input.kpiOperacionActual !== undefined ? { kpiOperacionActual: input.kpiOperacionActual?.trim() ? Number(input.kpiOperacionActual) : null } : {}),
       },
     })
+    const luegoAvance = await prisma.tarea.findUniqueOrThrow({ where: { id: tarea.id } })
+    const exito = textoKpi({ kpiNombre: luegoAvance.kpiNombre || "", kpiActual: luegoAvance.kpiActual == null ? null : Number(luegoAvance.kpiActual), kpiMeta: luegoAvance.kpiMeta == null ? null : Number(luegoAvance.kpiMeta), kpiUnidad: luegoAvance.kpiUnidad || "" })
+    const operacion = textoKpi({ kpiNombre: luegoAvance.kpiOperacion || "", kpiActual: luegoAvance.kpiOperacionActual == null ? null : Number(luegoAvance.kpiOperacionActual), kpiMeta: luegoAvance.kpiOperacionMeta == null ? null : Number(luegoAvance.kpiOperacionMeta), kpiUnidad: luegoAvance.kpiOperacionUnidad || "" })
+    await anotarHistorial(tarea.id, actor.id, [
+      ...(antesExito !== exito ? [{ campo: "kpiExito", valorAnterior: antesExito, valorNuevo: exito }] : []),
+      ...(antesAvance !== operacion ? [{ campo: "kpiOperacion", valorAnterior: antesAvance, valorNuevo: operacion }] : []),
+    ])
     return
   }
   if (input.status && !transicionTareaValida(tarea.status, input.status)) {
@@ -278,6 +297,8 @@ export async function editarFilaPlan(
     dueDate: tarea.dueDate,
     entregable: tarea.entregable?.nombre,
     criterioAceptacion: tarea.criterioAceptacion,
+    kpiExito: textoKpi({ kpiNombre: tarea.kpiNombre || "", kpiActual: tarea.kpiActual == null ? null : Number(tarea.kpiActual), kpiMeta: tarea.kpiMeta == null ? null : Number(tarea.kpiMeta), kpiUnidad: tarea.kpiUnidad || "" }),
+    kpiOperacion: textoKpi({ kpiNombre: tarea.kpiOperacion || "", kpiActual: tarea.kpiOperacionActual == null ? null : Number(tarea.kpiOperacionActual), kpiMeta: tarea.kpiOperacionMeta == null ? null : Number(tarea.kpiOperacionMeta), kpiUnidad: tarea.kpiOperacionUnidad || "" }),
   })
   if (input.parentId) {
     if (input.parentId === tarea.id) throw new DomainError("Una actividad no puede ser subtarea de sí misma.")
@@ -306,6 +327,10 @@ export async function editarFilaPlan(
     ...(input.kpiMeta !== undefined ? { kpiMeta: input.kpiMeta } : {}),
     ...(input.kpiUnidad !== undefined ? { kpiUnidad: input.kpiUnidad } : {}),
     ...(input.kpiActual !== undefined ? { kpiActual: input.kpiActual } : {}),
+    ...(input.kpiOperacion !== undefined ? { kpiOperacion: input.kpiOperacion } : {}),
+    ...(input.kpiOperacionMeta !== undefined ? { kpiOperacionMeta: input.kpiOperacionMeta } : {}),
+    ...(input.kpiOperacionUnidad !== undefined ? { kpiOperacionUnidad: input.kpiOperacionUnidad } : {}),
+    ...(input.kpiOperacionActual !== undefined ? { kpiOperacionActual: input.kpiOperacionActual } : {}),
   })
   if (input.criterioAceptacion !== undefined) {
     await prisma.tarea.update({ where: { id: tarea.id }, data: { criterioAceptacion: input.criterioAceptacion?.trim() || null } })
@@ -329,6 +354,8 @@ export async function editarFilaPlan(
     dueDate: luego.dueDate,
     entregable: luego.entregable?.nombre,
     criterioAceptacion: luego.criterioAceptacion,
+    kpiExito: textoKpi({ kpiNombre: luego.kpiNombre || "", kpiActual: luego.kpiActual == null ? null : Number(luego.kpiActual), kpiMeta: luego.kpiMeta == null ? null : Number(luego.kpiMeta), kpiUnidad: luego.kpiUnidad || "" }),
+    kpiOperacion: textoKpi({ kpiNombre: luego.kpiOperacion || "", kpiActual: luego.kpiOperacionActual == null ? null : Number(luego.kpiOperacionActual), kpiMeta: luego.kpiOperacionMeta == null ? null : Number(luego.kpiOperacionMeta), kpiUnidad: luego.kpiOperacionUnidad || "" }),
   })
   await anotarHistorial(tarea.id, actor.id, diferenciasTarea(antes, fotoLuego))
 }
@@ -464,10 +491,18 @@ export async function vincularKpiActividad(actor: Actor, input: { id: string; kp
     const delArea = Boolean(kpi.area && kpi.area === tarea.project.team)
     if (!delObjetivo && !delArea) throw new DomainError("Ese KPI no pertenece al objetivo ni al área del proyecto.")
   }
-  return prisma.tarea.update({
+  const anterior = tarea.kpiId || ""
+  await prisma.tarea.update({
     where: { id: tarea.id },
     data: { kpiId: input.kpiId },
   })
+  const nuevo = input.kpiId || ""
+  if (anterior !== nuevo) {
+    const nombreAntes = anterior ? (await prisma.kpi.findUnique({ where: { id: anterior } }))?.nombre || "" : (tarea.kpiNombre || "")
+    const nombreNuevo = input.kpiId ? (await prisma.kpi.findUnique({ where: { id: input.kpiId } }))?.nombre || "" : (tarea.kpiNombre || "")
+    if (nombreAntes !== nombreNuevo) await anotarHistorial(tarea.id, actor.id, [{ campo: "kpiExito", valorAnterior: nombreAntes, valorNuevo: nombreNuevo }])
+  }
+  return prisma.tarea.findUniqueOrThrow({ where: { id: tarea.id } })
 }
 
 export async function crearKpiPlan(actor: Actor, input: { tareaId: string; nombre: string; meta?: string; unidad?: string }) {
@@ -502,6 +537,7 @@ export async function crearKpiPlan(actor: Actor, input: { tareaId: string; nombr
     await prisma.kpi.update({ where: { id: kpi.id }, data: { unidad, ...(meta ? { meta: Number(meta.replace(",", ".")) } : {}) } })
   }
   await prisma.tarea.update({ where: { id: tarea.id }, data: { kpiId: kpi.id } })
+  if ((tarea.kpiNombre || "") !== nombre) await anotarHistorial(tarea.id, actor.id, [{ campo: "kpiExito", valorAnterior: tarea.kpiNombre || "", valorNuevo: nombre }])
   const guardado = await prisma.kpi.findUniqueOrThrow({ where: { id: kpi.id } })
   return {
     id: guardado.id,
@@ -807,6 +843,14 @@ export async function obtenerTareaDetalle(actor: Actor, id: string) {
     evidencias,
     almacen: driverEvidencias(),
     linkVideo: tarea.contenido?.linkVideo || tarea.linkVideo || "",
+    kpiNombre: tarea.kpiNombre || "",
+    kpiMeta: tarea.kpiMeta == null ? null : Number(tarea.kpiMeta),
+    kpiUnidad: tarea.kpiUnidad || "",
+    kpiActual: tarea.kpiActual == null ? null : Number(tarea.kpiActual),
+    kpiOperacion: tarea.kpiOperacion || "",
+    kpiOperacionMeta: tarea.kpiOperacionMeta == null ? null : Number(tarea.kpiOperacionMeta),
+    kpiOperacionUnidad: tarea.kpiOperacionUnidad || "",
+    kpiOperacionActual: tarea.kpiOperacionActual == null ? null : Number(tarea.kpiOperacionActual),
     historial: tarea.historial.map((evento) => ({ id: evento.id, campo: evento.campo, valorAnterior: evento.valorAnterior, valorNuevo: evento.valorNuevo, usuario: evento.usuario.name, createdAt: evento.createdAt.toISOString() })),
     responsables: responsables.map((persona) => ({ id: persona.id, name: persona.name })),
   }

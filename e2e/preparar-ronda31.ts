@@ -119,6 +119,24 @@ async function main() {
       fechaInicio: new Date("2026-12-01T12:00:00.000Z"),
       dueDate: new Date("2026-12-16T12:00:00.000Z"),
       criterioAceptacion: "Se ve el dato y la marca de CIFES.",
+      kpiNombre: "Reproducciones",
+      kpiMeta: 1000,
+      kpiUnidad: "vistas",
+      kpiActual: 40,
+      kpiOperacion: "Publicar a tiempo",
+      kpiOperacionMeta: 3,
+      kpiOperacionUnidad: "piezas",
+      kpiOperacionActual: 1,
+    },
+  })
+  await prisma.tarea.create({
+    data: {
+      title: "Seguimiento de la pieza",
+      projectId: proyecto.id,
+      createdById: usuario.id,
+      assigneeId: usuario.id,
+      entregableId: entregable.id,
+      status: "PENDIENTE",
     },
   })
   await prisma.tareaHistorial.create({

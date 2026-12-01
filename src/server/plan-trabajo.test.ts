@@ -301,6 +301,7 @@ describe("permisos del plan de trabajo", () => {
     const correo = Buffer.from("From: Ana Ejemplo <ana.ejemplo@cifes.edu.co>\nSubject: Pieza ficticia lista\nDate: Mon, 30 Nov 2026 15:00:00 -0500\n\nHola.\n")
     const evidencia = await guardarEvidencia(lider.actor, { tareaId: creada.id, nombre: "pieza.eml", mime: "message/rfc822", bytes: correo })
     expect(evidencia.eml).toMatchObject({ de: "Ana Ejemplo <ana.ejemplo@cifes.edu.co>", asunto: "Pieza ficticia lista" })
+    await editarFilaPlan(lider.actor, { id: creada.id, kpiNombre: "Reproducciones", kpiMeta: "1000", kpiActual: "40", kpiUnidad: "vistas", kpiOperacion: "Publicar a tiempo", kpiOperacionMeta: "3", kpiOperacionActual: "1", kpiOperacionUnidad: "piezas" })
     const vercel = process.env.VERCEL
     process.env.VERCEL = "1"
     try {
@@ -310,6 +311,10 @@ describe("permisos del plan de trabajo", () => {
       expect(detalle?.historial.some((evento) => evento.campo === "creacion")).toBe(true)
       expect(detalle?.historial.some((evento) => evento.campo === "estado" && evento.valorNuevo === "En curso")).toBe(true)
       expect(detalle?.evidencias[0]).toMatchObject({ id: evidencia.id, nombre: "pieza.eml", eml: null })
+      expect(detalle?.kpiNombre).toBe("Reproducciones")
+      expect(detalle?.kpiOperacion).toBe("Publicar a tiempo")
+      expect(detalle?.historial.some((evento) => evento.campo === "kpiExito" && evento.valorNuevo.includes("Reproducciones"))).toBe(true)
+      expect(detalle?.historial.some((evento) => evento.campo === "kpiOperacion" && evento.valorNuevo.includes("Publicar a tiempo"))).toBe(true)
     } finally {
       if (vercel === undefined) delete process.env.VERCEL
       else process.env.VERCEL = vercel

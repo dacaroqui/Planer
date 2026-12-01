@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react"
 import Link from "next/link"
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
-import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, GripVerticalIcon, Link2Icon, MoveHorizontalIcon, TargetIcon, Trash2Icon, XIcon } from "lucide-react"
+import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, GripVerticalIcon, Link2Icon, MoveHorizontalIcon, SettingsIcon, TargetIcon, Trash2Icon, XIcon } from "lucide-react"
 import { PanelActividad } from "@/components/panel-actividad"
 import { toast } from "sonner"
 import { Avatar } from "@/components/iconos-planer"
@@ -167,6 +167,7 @@ export function PlanCompacto({
       estado: "PENDIENTE", bloqueo: "", notaRol: "", inicio: null, fin: null,
       inicioProyecto: proyecto.inicio, finProyecto: proyecto.fin,
       horasEstimadas: null, horasReales: null, kpiNombre: "", kpiMeta: null, kpiUnidad: "", kpiActual: null,
+      kpiOperacion: "", kpiOperacionMeta: null, kpiOperacionUnidad: "", kpiOperacionActual: null,
       kpisDisponibles: padre?.kpisDisponibles ?? [],
       entregableId, parentId, orden: 9999, puedeEditar: true, puedeRegistrar: false,
     }
@@ -501,6 +502,8 @@ function Fila({
   const [fecha, setFecha] = useState<"inicio" | "fin" | null>(null)
   const [borradorFecha, setBorradorFecha] = useState("")
   const [kpi, setKpi] = useState(false)
+  const [editandoExito, setEditandoExito] = useState(false)
+  const [editandoOperacion, setEditandoOperacion] = useState(false)
   const [nuevoKpi, setNuevoKpi] = useState(false)
   const [nombreKpi, setNombreKpi] = useState("")
   const [metaKpi, setMetaKpi] = useState("")
@@ -514,6 +517,7 @@ function Fila({
   const gentePop = useCerrarPopover(gente, () => setGente(false))
   const [abierta, setAbierta] = useState(hijas.length > 0)
   const texto = etiquetaKpi(fila)
+  const textoOperacion = medidaKpi({ kpiNombre: fila.kpiOperacion, kpiActual: fila.kpiOperacionActual, kpiMeta: fila.kpiOperacionMeta, kpiUnidad: fila.kpiOperacionUnidad })
   const grupos = ordenarKpisDisponibles(fila.kpisDisponibles ?? [], proyecto.name)
   async function guardar(patch: Partial<FilaPlan>, envio: Parameters<typeof guardarCeldaAction>[0]) {
     onCambio((lista) => lista.map((item) => (item.id === fila.id ? { ...item, ...patch } : item)))
@@ -618,9 +622,24 @@ function Fila({
         <EditorFecha campo="inicio" abierta={fecha === "inicio"} valor={fila.inicio} color={CLASE_FECHA[colorFechaActividad(fila.inicio, false, fila.estado === "HECHA", hoyIso())]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(fila.inicio ?? ""); setFecha("inicio") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ inicio: valor }, { id: fila.id, fechaInicio: valor }) }} />
         <EditorFecha campo="fin" abierta={fecha === "fin"} valor={fila.fin} color={CLASE_FECHA[colorFechaActividad(fila.fin, true, fila.estado === "HECHA", hoyIso())]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(fila.fin ?? ""); setFecha("fin") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ fin: valor }, { id: fila.id, fechaFin: valor }) }} />
         <span ref={(nodo) => { kpiPop.caja.current = nodo }} className="relative min-w-0">
-          <button ref={kpiPop.disparador} type="button" className={`flex w-full items-center gap-1 text-left text-[11px] leading-tight ${texto ? "text-[#1658B0]" : "text-[#98A2B3]"}`} title={texto || "Elegir KPI"} aria-label={texto ? `KPI ${texto}` : "Elegir KPI"} onClick={() => setKpi((valor) => !valor)}>
-            {texto ? <span className="min-w-0 whitespace-normal">{texto}</span> : <><TargetIcon className="size-3 shrink-0" /> Elegir KPI</>}
-          </button>
+          <span className="flex min-w-0 flex-col">
+            <button ref={kpiPop.disparador} type="button" className={`flex w-full min-w-0 items-center gap-1 text-left text-[11px] leading-tight ${texto ? "text-[#1658B0]" : "text-[#98A2B3]"}`} title={texto || "KPI de éxito"} aria-label={texto ? `KPI de éxito ${texto}` : "KPI de éxito"} onClick={() => { if (texto) { setEditandoExito(true); setKpi(false) } else setKpi((valor) => !valor) }}>
+              <TargetIcon className="size-3 shrink-0" />
+              <span className="truncate">{texto || "KPI de éxito"}</span>
+            </button>
+            {textoOperacion ? (
+              <button type="button" className="flex w-full min-w-0 items-center gap-1 text-left text-[11px] leading-tight text-[#98A2B3]" title={textoOperacion} aria-label={`KPI de operación ${textoOperacion}`} onClick={() => setEditandoOperacion(true)}>
+                <SettingsIcon className="size-3 shrink-0" />
+                <span className="truncate">{textoOperacion}</span>
+              </button>
+            ) : (
+              <button type="button" aria-label="+ KPI operación" className="absolute top-full left-0 z-10 hidden items-center gap-1 pt-0.5 text-[11px] text-[#C5CDD8] group-hover:flex" onClick={() => setEditandoOperacion(true)}>
+                <SettingsIcon className="size-3 shrink-0" /> + KPI operación
+              </button>
+            )}
+          </span>
+          {editandoExito ? <EditorMedida etiqueta="KPI de éxito" nombre={fila.kpiNombre} actual={fila.kpiActual} meta={fila.kpiMeta} unidad={fila.kpiUnidad} onCerrar={() => setEditandoExito(false)} onGuardar={(valor) => { setEditandoExito(false); void guardar({ kpiNombre: valor.nombre, kpiMeta: numeroCelda(valor.meta), kpiUnidad: valor.unidad, kpiActual: numeroCelda(valor.actual) }, { id: fila.id, kpiNombre: valor.nombre, kpiMeta: valor.meta, kpiUnidad: valor.unidad, kpiActual: valor.actual }) }} /> : null}
+          {editandoOperacion ? <EditorMedida etiqueta="KPI de operación" nombre={fila.kpiOperacion} actual={fila.kpiOperacionActual} meta={fila.kpiOperacionMeta} unidad={fila.kpiOperacionUnidad} onCerrar={() => setEditandoOperacion(false)} onGuardar={(valor) => { setEditandoOperacion(false); void guardar({ kpiOperacion: valor.nombre, kpiOperacionMeta: numeroCelda(valor.meta), kpiOperacionUnidad: valor.unidad, kpiOperacionActual: numeroCelda(valor.actual) }, { id: fila.id, kpiOperacion: valor.nombre, kpiOperacionMeta: valor.meta, kpiOperacionUnidad: valor.unidad, kpiOperacionActual: valor.actual }) }} /> : null}
           {kpi ? (
             <span role="listbox" aria-label="Elegir KPI" className="absolute right-0 z-30 mt-1 grid max-h-64 w-64 overflow-auto rounded border border-[#1658B0] bg-white p-1 text-xs shadow">
               {nuevoKpi ? (
@@ -695,6 +714,29 @@ function Fila({
         </div>
       ) : null}
     </div>
+  )
+}
+
+function numeroCelda(valor: string) {
+  if (!valor.trim()) return null
+  const numero = Number(valor.replace(",", "."))
+  return Number.isFinite(numero) ? numero : null
+}
+
+function EditorMedida({ etiqueta, nombre, actual, meta, unidad, onCerrar, onGuardar }: { etiqueta: string; nombre: string; actual: number | null; meta: number | null; unidad: string; onCerrar: () => void; onGuardar: (valor: { nombre: string; actual: string; meta: string; unidad: string }) => void }) {
+  const [texto, setTexto] = useState(nombre)
+  const [avance, setAvance] = useState(actual == null ? "" : String(actual))
+  const [objetivo, setObjetivo] = useState(meta == null ? "" : String(meta))
+  const [medida, setMedida] = useState(unidad)
+  function guardar() { onGuardar({ nombre: texto.trim(), actual: avance.trim(), meta: objetivo.trim(), unidad: medida.trim() }) }
+  return (
+    <span className="absolute left-0 z-30 mt-1 flex w-72 flex-wrap items-center gap-1 rounded border border-[#1658B0] bg-white p-1 text-xs shadow">
+      <input autoFocus aria-label={etiqueta} value={texto} placeholder={etiqueta} onChange={(event) => setTexto(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); guardar() } if (event.key === "Escape") onCerrar() }} className="h-7 min-w-24 flex-1 rounded border border-[#1658B0] px-1" />
+      <input aria-label={`Avance de ${etiqueta}`} value={avance} placeholder="Avance" onChange={(event) => setAvance(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); guardar() } if (event.key === "Escape") onCerrar() }} className="h-7 w-14 rounded border border-[#E4E7EC] px-1" />
+      <input aria-label={`Meta de ${etiqueta}`} value={objetivo} placeholder="Meta" onChange={(event) => setObjetivo(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); guardar() } if (event.key === "Escape") onCerrar() }} className="h-7 w-14 rounded border border-[#E4E7EC] px-1" />
+      <input aria-label={`Unidad de ${etiqueta}`} value={medida} placeholder="Unidad" onChange={(event) => setMedida(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") onCerrar() }} className="h-7 w-16 rounded border border-[#E4E7EC] px-1" />
+      <button type="button" aria-label={`Guardar ${etiqueta}`} className="inline-flex size-7 items-center justify-center rounded bg-[#1658B0] text-white" onClick={guardar}><CheckIcon className="size-3.5" /></button>
+    </span>
   )
 }
 

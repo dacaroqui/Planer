@@ -134,6 +134,10 @@ function fila(
     kpiMeta: null,
     kpiUnidad: "",
     kpiActual: null,
+    kpiOperacion: "",
+    kpiOperacionMeta: null,
+    kpiOperacionUnidad: "",
+    kpiOperacionActual: null,
     puedeEditar: false,
     puedeRegistrar: false,
   }
