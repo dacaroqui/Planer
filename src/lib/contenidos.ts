@@ -285,12 +285,12 @@ export function miniaturaVideo(url: string) {
   const href = linkVideoValido(url)
   if (!href) return null
   const youtube = href.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{6,})/)
-  if (youtube) return { href, src: `https://img.youtube.com/vi/${youtube[1]}/mqdefault.jpg` }
+  if (youtube) return { href, src: `https://img.youtube.com/vi/${youtube[1]}/mqdefault.jpg`, origen: "youtube" as const }
   if (href.includes("drive.google")) {
     const archivo = href.match(/\/file\/d\/([\w-]+)/) || href.match(/[?&]id=([\w-]+)/)
-    if (archivo) return { href, src: `https://drive.google.com/thumbnail?id=${archivo[1]}` }
+    return { href, src: archivo ? `https://drive.google.com/thumbnail?id=${archivo[1]}` : null, origen: "drive" as const }
   }
-  return { href, src: null as string | null }
+  return { href, src: null as string | null, origen: "otro" as const }
 }
 
 export function urlPublica(texto: string) {

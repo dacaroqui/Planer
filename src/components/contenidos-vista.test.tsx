@@ -1,7 +1,7 @@
 /**
  * @vitest-environment happy-dom
  */
-import { fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { ContenidosVista } from "@/components/contenidos-vista"
 import type { FilaContenido } from "@/lib/contenidos"
@@ -30,7 +30,7 @@ function pieza(parcial: Partial<FilaContenido> & Pick<FilaContenido, "tareaId" |
 }
 
 describe("vista de contenidos", () => {
-  afterEach(() => localStorage.clear())
+  afterEach(() => { cleanup(); localStorage.clear() })
 
   it("abre la semana con piezas y muestra tarjetas y el día", () => {
     localStorage.clear()
@@ -53,12 +53,27 @@ describe("vista de contenidos", () => {
     expect(screen.getByRole("button", { name: "Marcar hecha ZZ-1" })).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Marcar hecha ZZ-1" }))
     expect(screen.getByText("Pega el link del video como evidencia")).toBeTruthy()
-    expect(screen.getByLabelText("Link del video de ZZ-1")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Pieza de la escuela" }).getAttribute("title")).toBe("Pieza de la escuela")
+    expect(screen.getByRole("button", { name: "Expandir domingo" })).toBeTruthy()
+    expect(screen.getByTestId("popover-link-ZZ-1").className).toContain("min-w-[320px]")
     expect(screen.getByTestId("filtro-evidencia")).toBeTruthy()
     expect(screen.getByTestId("resumen-semana").textContent).toMatch(/Hechas/)
     fireEvent.click(screen.getByRole("button", { name: "Lista" }))
     expect(screen.queryByTestId("calendario-contenidos")).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Marcar hecha ZZ-2" }))
     expect(screen.getAllByText("Pega el link del video como evidencia").length).toBeGreaterThan(0)
+  })
+
+  it("en otra semana el anillo cuenta esa semana y no el día", () => {
+    localStorage.clear()
+    render(
+      <ContenidosVista
+        actorId="u1"
+        responsables={[{ id: "u1", name: "Ana Ejemplo", teams: ["MARKETING"] }]}
+        filas={[pieza({ tareaId: "t9", codigo: "ZZ-9", titulo: "Pieza vieja", fechaEntrega: "2020-01-08", responsable: "Ana Ejemplo", responsableId: "u1" })]}
+      />,
+    )
+    expect(screen.getByTestId("tarjeta-u1").textContent).toMatch(/semana 0\/18/)
+    expect(screen.getByTestId("tarjeta-u1").textContent).not.toMatch(/hoy/)
   })
 })

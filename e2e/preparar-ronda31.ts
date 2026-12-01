@@ -169,6 +169,7 @@ async function main() {
     { codigo: "R34-DR", titulo: "Carrusel en Drive", responsableId: usuario.id, email: null, nombre: null, dia: dia(0), frente: "ESCUELA_CIFES", tipo: "Carrusel", estado: "PENDIENTE", link: "https://drive.google.com/file/d/1ejemploDriveFicticio/view" },
     { codigo: "R34-AT", titulo: "Foto atrasada de Luvania", responsableId: oscar.id, email: null, nombre: null, dia: dia(-1), frente: "LUVANIA", tipo: "Foto", estado: "PENDIENTE", link: null },
     { codigo: "R32-3", titulo: "Guion de Valeria", responsableId: null, email: "valeria.ronda31@cifes.edu.co", nombre: "Valeria", dia: dia(1), frente: "LUVANIA", tipo: "Video", estado: "PENDIENTE", link: null },
+    { codigo: "R35-MA", titulo: "Pieza de Marco con un título largo que se corta en dos líneas", responsableId: marco.id, email: null, nombre: null, dia: dia(2), frente: "LUVANIA", tipo: "Video", estado: "PENDIENTE", link: null },
   ]
   for (const pieza of piezas) {
     await prisma.tarea.create({

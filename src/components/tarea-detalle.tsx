@@ -247,6 +247,8 @@ export function TareaDetalle({ tarea, actorId }: { tarea: TareaVista; actorId: s
                   <span className="text-[11px] text-[#98A2B3]">{formatBytes(item.size)}</span>
                   {(tarea.puedeEditar || item.subidoPorId === actorId) ? <button type="button" aria-label={`Eliminar ${item.nombre}`} className="text-[#98A2B3]" onClick={() => { void eliminarEvidenciaAction(item.id).then((resultado) => { if (!resultado.ok) toast.error(resultado.error); else setEvidencias((lista) => lista.filter((actual) => actual.id !== item.id)) }) }}><Trash2Icon className="size-3.5" /></button> : null}
                 </span>
+                {/* Evidencia de la sesión: se muestra tal cual, sin el optimizador de imágenes. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 {clase === "imagen" ? <img src={href} alt={item.nombre} className="max-h-48 rounded" /> : null}
                 {clase === "pdf" ? <VistaPdf nombre={item.nombre} href={href} /> : null}
                 {clase === "video" ? <video controls src={href} className="max-h-48 w-full rounded" /> : null}
@@ -314,6 +316,8 @@ function VistaPdf({ nombre, href }: { nombre: string; href: string }) {
   const [lista, setLista] = useState(true)
   return (
     <span className="grid gap-1">
+      {/* La miniatura del PDF la genera el servidor; si falla, se cambia por el visor. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
       {lista ? <img src={`${href}?vista=miniatura`} alt={`Vista previa de ${nombre}`} className="max-h-64 rounded border border-[#E4E7EC] bg-white" onError={() => setLista(false)} /> : (
         <object data={href} type="application/pdf" className="h-64 w-full rounded border border-[#E4E7EC]" aria-label={nombre}>
           <a href={href}>Abrir PDF</a>

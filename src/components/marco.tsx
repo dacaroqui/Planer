@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
@@ -74,20 +74,34 @@ export function Marco({
   const path = usePathname()
   const inicio = actor.role === "SOLICITANTE" ? "/mis-solicitudes" : "/panel"
   const [abierta, setAbierta] = useState(true)
+  const [enCalendario, setEnCalendario] = useState(false)
   const [recientes, setRecientes] = useState<EspacioNav[]>([])
   const [espaciosAbiertos, setEspaciosAbiertos] = useState(true)
   useEffect(() => {
-    setAbierta(localStorage.getItem("planer-sidebar") !== "cerrada")
     try {
       setRecientes(JSON.parse(localStorage.getItem("planer-recientes") || "[]"))
     } catch {
       setRecientes([])
     }
   }, [])
+  useLayoutEffect(() => {
+    function aplicar() {
+      const calendario = document.body.dataset.calendario === "1"
+      setEnCalendario(calendario)
+      if (calendario) setAbierta(localStorage.getItem("contenidos-sidebar") === "abierta")
+      else setAbierta(localStorage.getItem("planer-sidebar") !== "cerrada")
+    }
+    aplicar()
+    const obs = new MutationObserver(aplicar)
+    obs.observe(document.body, { attributes: true, attributeFilter: ["data-calendario"] })
+    return () => obs.disconnect()
+  }, [])
   function alternar() {
     setAbierta((valor) => {
-      localStorage.setItem("planer-sidebar", valor ? "cerrada" : "abierta")
-      return !valor
+      const siguiente = !valor
+      const clave = document.body.dataset.calendario === "1" ? "contenidos-sidebar" : "planer-sidebar"
+      localStorage.setItem(clave, siguiente ? "abierta" : "cerrada")
+      return siguiente
     })
   }
   return (
@@ -189,7 +203,7 @@ export function Marco({
           <Usuario actor={actor} />
         </header>
         <Atajos />
-        <main className="mx-auto min-h-0 w-full max-w-[1400px] flex-1 overflow-y-auto px-4 pt-1 pb-5 md:px-6">
+        <main className={cn("mx-auto min-h-0 w-full max-w-[1400px] flex-1 overflow-y-auto pt-1 pb-5", enCalendario ? "px-2" : "px-4 md:px-6")}>
           <PageHeader inicio={inicio} />
           {children}
         </main>
