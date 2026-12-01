@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type KeyboardEvent, type MutableRefObject, type SetStateAction } from "react"
 import Link from "next/link"
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
 import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, GripVerticalIcon, Link2Icon, MoveHorizontalIcon, SettingsIcon, TargetIcon, Trash2Icon, XIcon } from "lucide-react"
@@ -92,7 +92,7 @@ function fechaVisible(iso: string | null) {
   return anio === new Date().getFullYear() ? base : `${base} ${anio}`
 }
 
-const COLUMNAS_FILA = "22px minmax(240px,1.8fr) 28px 72px 80px 80px minmax(88px,1fr) max-content 22px 28px"
+const COLUMNAS_FILA = "20px minmax(140px,1fr) 28px 64px 68px 68px minmax(240px,1.6fr) 24px 32px 28px"
 const CLAVE_PLIEGUES = "planer-pliegues-v1"
 type Pliegues = { proyectos: string[]; entregables: string[] }
 
@@ -504,6 +504,7 @@ function Fila({
   const [kpi, setKpi] = useState(false)
   const [editandoExito, setEditandoExito] = useState(false)
   const [editandoOperacion, setEditandoOperacion] = useState(false)
+  const anclaKpi = useRef<HTMLElement | null>(null)
   const [nuevoKpi, setNuevoKpi] = useState(false)
   const [nombreKpi, setNombreKpi] = useState("")
   const [metaKpi, setMetaKpi] = useState("")
@@ -623,23 +624,23 @@ function Fila({
         <EditorFecha campo="fin" abierta={fecha === "fin"} valor={fila.fin} color={CLASE_FECHA[colorFechaActividad(fila.fin, true, fila.estado === "HECHA", hoyIso())]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(fila.fin ?? ""); setFecha("fin") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ fin: valor }, { id: fila.id, fechaFin: valor }) }} />
         <span ref={(nodo) => { kpiPop.caja.current = nodo }} className="relative min-w-0">
           <span className="flex min-w-0 flex-col">
-            <button ref={kpiPop.disparador} type="button" className={`flex w-full min-w-0 items-center gap-1 text-left text-[11px] leading-tight ${texto ? "text-[#1658B0]" : "text-[#98A2B3]"}`} title={texto || "KPI de éxito"} aria-label={texto ? `KPI de éxito ${texto}` : "KPI de éxito"} onClick={() => { if (texto) { setEditandoExito(true); setKpi(false) } else setKpi((valor) => !valor) }}>
+            <button ref={kpiPop.disparador} type="button" className={`flex w-full min-w-0 items-center gap-1 text-left text-[11px] leading-tight ${texto ? "text-[#1658B0]" : "text-[#98A2B3]"}`} title={texto || "KPI de éxito"} aria-label={texto ? `KPI de éxito ${texto}` : "KPI de éxito"} onClick={(event) => { anclaKpi.current = event.currentTarget; if (texto) { setEditandoExito(true); setKpi(false) } else setKpi((valor) => !valor) }}>
               <TargetIcon className="size-3 shrink-0" />
               <span className="truncate">{texto || "KPI de éxito"}</span>
             </button>
             {textoOperacion ? (
-              <button type="button" className="flex w-full min-w-0 items-center gap-1 text-left text-[11px] leading-tight text-[#98A2B3]" title={textoOperacion} aria-label={`KPI de operación ${textoOperacion}`} onClick={() => setEditandoOperacion(true)}>
+            <button type="button" className="flex w-full min-w-0 items-center gap-1 text-left text-[11px] leading-tight text-[#98A2B3]" title={textoOperacion} aria-label={`KPI de operación ${textoOperacion}`} onClick={(event) => { anclaKpi.current = event.currentTarget; setEditandoOperacion(true) }}>
                 <SettingsIcon className="size-3 shrink-0" />
                 <span className="truncate">{textoOperacion}</span>
               </button>
             ) : (
-              <button type="button" aria-label="+ KPI operación" className="absolute top-full left-0 z-10 hidden items-center gap-1 pt-0.5 text-[11px] text-[#C5CDD8] group-hover:flex" onClick={() => setEditandoOperacion(true)}>
+              <button type="button" aria-label="+ KPI operación" className="hidden items-center gap-1 text-[11px] text-[#667085] group-hover:flex" onClick={(event) => { anclaKpi.current = event.currentTarget; setEditandoOperacion(true) }}>
                 <SettingsIcon className="size-3 shrink-0" /> + KPI operación
               </button>
             )}
           </span>
-          {editandoExito ? <EditorMedida etiqueta="KPI de éxito" nombre={fila.kpiNombre} actual={fila.kpiActual} meta={fila.kpiMeta} unidad={fila.kpiUnidad} onCerrar={() => setEditandoExito(false)} onGuardar={(valor) => { setEditandoExito(false); void guardar({ kpiNombre: valor.nombre, kpiMeta: numeroCelda(valor.meta), kpiUnidad: valor.unidad, kpiActual: numeroCelda(valor.actual) }, { id: fila.id, kpiNombre: valor.nombre, kpiMeta: valor.meta, kpiUnidad: valor.unidad, kpiActual: valor.actual }) }} /> : null}
-          {editandoOperacion ? <EditorMedida etiqueta="KPI de operación" nombre={fila.kpiOperacion} actual={fila.kpiOperacionActual} meta={fila.kpiOperacionMeta} unidad={fila.kpiOperacionUnidad} onCerrar={() => setEditandoOperacion(false)} onGuardar={(valor) => { setEditandoOperacion(false); void guardar({ kpiOperacion: valor.nombre, kpiOperacionMeta: numeroCelda(valor.meta), kpiOperacionUnidad: valor.unidad, kpiOperacionActual: numeroCelda(valor.actual) }, { id: fila.id, kpiOperacion: valor.nombre, kpiOperacionMeta: valor.meta, kpiOperacionUnidad: valor.unidad, kpiOperacionActual: valor.actual }) }} /> : null}
+          {editandoExito ? <EditorMedida ancla={anclaKpi.current} etiqueta="KPI de éxito" nombre={fila.kpiNombre} actual={fila.kpiActual} meta={fila.kpiMeta} unidad={fila.kpiUnidad} onCerrar={() => setEditandoExito(false)} onGuardar={(valor) => { setEditandoExito(false); void guardar({ kpiNombre: valor.nombre, kpiMeta: numeroCelda(valor.meta), kpiUnidad: valor.unidad, kpiActual: numeroCelda(valor.actual) }, { id: fila.id, kpiNombre: valor.nombre, kpiMeta: valor.meta, kpiUnidad: valor.unidad, kpiActual: valor.actual }) }} /> : null}
+          {editandoOperacion ? <EditorMedida ancla={anclaKpi.current} etiqueta="KPI de operación" nombre={fila.kpiOperacion} actual={fila.kpiOperacionActual} meta={fila.kpiOperacionMeta} unidad={fila.kpiOperacionUnidad} onCerrar={() => setEditandoOperacion(false)} onGuardar={(valor) => { setEditandoOperacion(false); void guardar({ kpiOperacion: valor.nombre, kpiOperacionMeta: numeroCelda(valor.meta), kpiOperacionUnidad: valor.unidad, kpiOperacionActual: numeroCelda(valor.actual) }, { id: fila.id, kpiOperacion: valor.nombre, kpiOperacionMeta: valor.meta, kpiOperacionUnidad: valor.unidad, kpiOperacionActual: valor.actual }) }} /> : null}
           {kpi ? (
             <span role="listbox" aria-label="Elegir KPI" className="absolute right-0 z-30 mt-1 grid max-h-64 w-64 overflow-auto rounded border border-[#1658B0] bg-white p-1 text-xs shadow">
               {nuevoKpi ? (
@@ -664,8 +665,8 @@ function Fila({
           <ChevronRightIcon className="size-4" />
         </Link>
         <span className="relative">
-          <button type="button" aria-expanded={menu !== "cerrado"} aria-haspopup="menu" className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[#E4E7EC] bg-white px-1.5 text-[11px] font-medium text-[#1658B0]" onClick={() => setMenu((valor) => valor === "cerrado" ? "entregables" : "cerrado")}>
-            <MoveHorizontalIcon className="size-3.5" /> Mover
+          <button type="button" aria-label="Mover" title="Mover" aria-expanded={menu !== "cerrado"} aria-haspopup="menu" className="inline-flex size-7 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-[#E4E7EC] bg-white text-[#1658B0]" onClick={() => setMenu((valor) => valor === "cerrado" ? "entregables" : "cerrado")}>
+            <MoveHorizontalIcon className="size-3.5" />
           </button>
           {menu === "entregables" ? (
             <span role="menu" className="absolute right-0 z-30 mt-1 grid w-48 rounded-md border border-[#E4E7EC] bg-white p-1 text-xs shadow">
@@ -723,19 +724,34 @@ function numeroCelda(valor: string) {
   return Number.isFinite(numero) ? numero : null
 }
 
-function EditorMedida({ etiqueta, nombre, actual, meta, unidad, onCerrar, onGuardar }: { etiqueta: string; nombre: string; actual: number | null; meta: number | null; unidad: string; onCerrar: () => void; onGuardar: (valor: { nombre: string; actual: string; meta: string; unidad: string }) => void }) {
+function EditorMedida({ ancla, etiqueta, nombre, actual, meta, unidad, onCerrar, onGuardar }: { ancla: HTMLElement | null; etiqueta: string; nombre: string; actual: number | null; meta: number | null; unidad: string; onCerrar: () => void; onGuardar: (valor: { nombre: string; actual: string; meta: string; unidad: string }) => void }) {
+  const caja = useRef<HTMLSpanElement>(null)
   const [texto, setTexto] = useState(nombre)
   const [avance, setAvance] = useState(actual == null ? "" : String(actual))
   const [objetivo, setObjetivo] = useState(meta == null ? "" : String(meta))
   const [medida, setMedida] = useState(unidad)
+  const [lugar, setLugar] = useState({ top: 8, left: 8 })
   function guardar() { onGuardar({ nombre: texto.trim(), actual: avance.trim(), meta: objetivo.trim(), unidad: medida.trim() }) }
+  function tecla(event: KeyboardEvent) {
+    if (event.key === "Enter") { event.preventDefault(); guardar() }
+    if (event.key === "Escape") onCerrar()
+  }
+  useLayoutEffect(() => {
+    const rect = ancla?.getBoundingClientRect()
+    const ancho = 460
+    const alto = caja.current?.offsetHeight || 48
+    const left = Math.min(Math.max(8, rect?.left ?? 8), Math.max(8, window.innerWidth - ancho - 8))
+    let top = (rect?.bottom ?? 8) + 6
+    if (top + alto > window.innerHeight - 8) top = Math.max(8, (rect?.top ?? alto) - alto - 6)
+    setLugar({ top, left })
+  }, [ancla])
   return (
-    <span className="absolute left-0 z-30 mt-1 flex w-72 flex-wrap items-center gap-1 rounded border border-[#1658B0] bg-white p-1 text-xs shadow">
-      <input autoFocus aria-label={etiqueta} value={texto} placeholder={etiqueta} onChange={(event) => setTexto(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); guardar() } if (event.key === "Escape") onCerrar() }} className="h-7 min-w-24 flex-1 rounded border border-[#1658B0] px-1" />
-      <input aria-label={`Avance de ${etiqueta}`} value={avance} placeholder="Avance" onChange={(event) => setAvance(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); guardar() } if (event.key === "Escape") onCerrar() }} className="h-7 w-14 rounded border border-[#E4E7EC] px-1" />
-      <input aria-label={`Meta de ${etiqueta}`} value={objetivo} placeholder="Meta" onChange={(event) => setObjetivo(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); guardar() } if (event.key === "Escape") onCerrar() }} className="h-7 w-14 rounded border border-[#E4E7EC] px-1" />
-      <input aria-label={`Unidad de ${etiqueta}`} value={medida} placeholder="Unidad" onChange={(event) => setMedida(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") onCerrar() }} className="h-7 w-16 rounded border border-[#E4E7EC] px-1" />
-      <button type="button" aria-label={`Guardar ${etiqueta}`} className="inline-flex size-7 items-center justify-center rounded bg-[#1658B0] text-white" onClick={guardar}><CheckIcon className="size-3.5" /></button>
+    <span ref={caja} data-testid="popover-kpi" style={{ top: lugar.top, left: lugar.left, width: 460 }} className="fixed z-50 flex flex-nowrap items-center gap-1 rounded-lg border border-[#1658B0] bg-white p-1.5 text-xs shadow-lg">
+      <input autoFocus aria-label={etiqueta} value={texto} placeholder={etiqueta} onChange={(event) => setTexto(event.target.value)} onKeyDown={tecla} className="h-7 min-w-0 flex-1 rounded border border-[#1658B0] px-1" />
+      <input aria-label={`Avance de ${etiqueta}`} value={avance} placeholder="Avance" onChange={(event) => setAvance(event.target.value)} onKeyDown={tecla} className="h-7 w-16 shrink-0 rounded border border-[#E4E7EC] px-1" />
+      <input aria-label={`Meta de ${etiqueta}`} value={objetivo} placeholder="Meta" onChange={(event) => setObjetivo(event.target.value)} onKeyDown={tecla} className="h-7 w-16 shrink-0 rounded border border-[#E4E7EC] px-1" />
+      <input aria-label={`Unidad de ${etiqueta}`} value={medida} placeholder="Unidad" onChange={(event) => setMedida(event.target.value)} onKeyDown={tecla} className="h-7 w-16 shrink-0 rounded border border-[#E4E7EC] px-1" />
+      <button type="button" aria-label={`Guardar ${etiqueta}`} className="inline-flex size-7 shrink-0 items-center justify-center rounded bg-[#1658B0] text-white" onClick={guardar}><CheckIcon className="size-3.5" /></button>
     </span>
   )
 }

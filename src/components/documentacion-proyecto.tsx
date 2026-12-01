@@ -58,6 +58,7 @@ export function DocumentacionProyecto({
   const [archivosLista, setArchivosLista] = useState(archivos)
   const [url, setUrl] = useState("")
   const [titulo, setTitulo] = useState("")
+  const [agregando, setAgregando] = useState(false)
   const [editandoEnlace, setEditandoEnlace] = useState<string | null>(null)
   const [filtro, setFiltro] = useState("")
   const [errorArchivo, setErrorArchivo] = useState("")
@@ -77,6 +78,7 @@ export function DocumentacionProyecto({
     setLista((actual) => [...actual, resultado.enlace as DocEnlace])
     setUrl("")
     setTitulo("")
+    setAgregando(false)
   }
   async function subir(files: FileList | File[]) {
     setErrorArchivo("")
@@ -103,7 +105,7 @@ export function DocumentacionProyecto({
             <h3 className="mb-2 text-sm font-semibold text-[#15122A]">Notas</h3>
             {editando ? (
               <div className="grid gap-1">
-                <textarea autoFocus data-testid="editor-notas" aria-label="Notas del proyecto" value={borrador} rows={6} className="rounded border border-[#1658B0] px-2 py-1 text-sm" onChange={(event) => setBorrador(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void guardarNotas() } if (event.key === "Escape") { setBorrador(texto); setEditando(false) } }} />
+                <textarea ref={(nodo) => { if (!nodo) return; nodo.style.height = "auto"; nodo.style.height = `${nodo.scrollHeight}px` }} autoFocus data-testid="editor-notas" aria-label="Notas del proyecto" value={borrador} rows={2} className="min-h-16 resize-none overflow-hidden rounded border border-[#1658B0] px-2 py-1 text-sm" onChange={(event) => { setBorrador(event.target.value); event.target.style.height = "auto"; event.target.style.height = `${event.target.scrollHeight}px` }} onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void guardarNotas() } if (event.key === "Escape") { setBorrador(texto); setEditando(false) } }} />
                 <span className="flex gap-1">
                   <button type="button" aria-label="Guardar notas" className="inline-flex size-7 items-center justify-center rounded bg-[#1658B0] text-white" onClick={() => { void guardarNotas() }}><CheckIcon className="size-3.5" /></button>
                   <button type="button" aria-label="Cancelar notas" className="inline-flex size-7 items-center justify-center rounded border border-[#E4E7EC]" onClick={() => { setBorrador(texto); setEditando(false) }}><XIcon className="size-3.5" /></button>
@@ -136,13 +138,13 @@ export function DocumentacionProyecto({
                 </li>
               ))}
             </ul>
-            {puedeEditar ? (
+            {puedeEditar && agregando ? (
               <span className="mt-2 flex flex-wrap items-center gap-1">
-                <input aria-label="URL del enlace del proyecto" value={url} placeholder="https://" className="h-8 min-w-36 flex-1 rounded border border-[#E4E7EC] px-2 text-sm" onChange={(event) => setUrl(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void agregarEnlace() } }} />
-                <input aria-label="Nombre del enlace del proyecto" value={titulo} placeholder="Nombre" className="h-8 w-32 rounded border border-[#E4E7EC] px-2 text-sm" onChange={(event) => setTitulo(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void agregarEnlace() } }} />
+                <input autoFocus aria-label="URL del enlace del proyecto" value={url} placeholder="https://" className="h-8 min-w-36 flex-1 rounded border border-[#E4E7EC] px-2 text-sm" onChange={(event) => setUrl(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void agregarEnlace() } if (event.key === "Escape") setAgregando(false) }} />
+                <input aria-label="Nombre del enlace del proyecto" value={titulo} placeholder="Nombre" className="h-8 w-32 rounded border border-[#E4E7EC] px-2 text-sm" onChange={(event) => setTitulo(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void agregarEnlace() } if (event.key === "Escape") setAgregando(false) }} />
                 <button type="button" aria-label="Guardar enlace del proyecto" className="inline-flex size-7 items-center justify-center rounded bg-[#1658B0] text-white" onClick={() => { void agregarEnlace() }}><CheckIcon className="size-3.5" /></button>
               </span>
-            ) : null}
+            ) : puedeEditar ? <button type="button" className="mt-2 text-sm text-[#1658B0]" onClick={() => setAgregando(true)}>+ Agregar enlace</button> : null}
           </div>
           <div>
             <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-[#15122A]"><PaperclipIcon className="size-4" /> Archivos del proyecto</h3>
