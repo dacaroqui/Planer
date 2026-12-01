@@ -107,6 +107,12 @@ async function main() {
       targetAt: new Date("2026-12-31T12:00:00.000Z"),
     },
   })
+  await prisma.proyecto.update({
+    where: { id: proyecto.id },
+    data: { notas: "# Guion de la escuela\n\nLa **marca** se ve en la pieza.\n\n- Dato\n- Color\n\n[Referencia](https://cifes.edu.co)" },
+  })
+  await prisma.proyectoEnlace.create({ data: { proyectoId: proyecto.id, url: "https://www.figma.com/file/ejemplo-tablero", titulo: "Tablero de Figma", creadoPorId: usuario.id } })
+  await prisma.proyectoEnlace.create({ data: { proyectoId: proyecto.id, url: "https://teams.microsoft.com/l/channel/ejemplo", titulo: "Canal de Teams", creadoPorId: usuario.id } })
   const entregable = await prisma.entregable.create({ data: { proyectoId: proyecto.id, nombre: "Semana de ejemplo" } })
   const tarea = await prisma.tarea.create({
     data: {
@@ -127,6 +133,7 @@ async function main() {
       kpiOperacionMeta: 3,
       kpiOperacionUnidad: "piezas",
       kpiOperacionActual: 1,
+      linkVideo: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
     },
   })
   await prisma.tarea.create({
@@ -215,7 +222,7 @@ async function main() {
       },
     })
   }
-  const salida = { email: correo, password: clave, tareaId: tarea.id, proyecto: proyecto.name }
+  const salida = { email: correo, password: clave, tareaId: tarea.id, proyectoId: proyecto.id, proyecto: proyecto.name }
   await writeFile("/tmp/ronda31.json", JSON.stringify(salida))
   console.log(JSON.stringify(salida))
   await prisma.$disconnect()

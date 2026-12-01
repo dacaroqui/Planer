@@ -1,11 +1,12 @@
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { DomainError } from "@/lib/domain"
+import { MENSAJE_SIN_ALMACEN } from "@/lib/mensajes-almacen"
 import { resolverDirectorioAdjuntos } from "@/lib/files"
 
 export type DriverEvidencias = "local" | "supabase" | "no configurado"
 
-export const MENSAJE_SIN_ALMACEN = "La subida de archivos se activa pronto. Mientras tanto, pega el link en Enlaces o en Link del video."
+export { MENSAJE_SIN_ALMACEN }
 
 export type AlmacenEvidencias = {
   driver: DriverEvidencias

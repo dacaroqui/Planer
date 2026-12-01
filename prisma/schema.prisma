@@ -121,6 +121,9 @@ model User {
   historialTarea     TareaHistorial[]    @relation("HistorialAutor")
   observacionesEntregable EntregableObservacion[] @relation("ObservacionEntregableAutor")
   enlacesEntregable  EntregableEnlace[]  @relation("EnlaceEntregableCreador")
+  enlacesProyecto    ProyectoEnlace[]    @relation("EnlaceProyectoCreador")
+  adjuntosProyecto   ProyectoAdjunto[]   @relation("AdjuntoProyectoAutor")
+  historialProyecto  ProyectoHistorial[] @relation("HistorialProyectoAutor")
   metasContenido     MetaContenido[]
 }
 
@@ -218,11 +221,57 @@ model Proyecto {
   tasks       Tarea[]
   entregables Entregable[]
   metasContenido MetaContenido[]
+  notas          String?
+  enlaces        ProyectoEnlace[]
+  archivos       ProyectoAdjunto[]
+  historial      ProyectoHistorial[]
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
   @@index([empresaId])
   @@index([objetivoId])
+}
+
+model ProyectoEnlace {
+  id          String   @id @default(cuid())
+  proyectoId  String
+  proyecto    Proyecto @relation(fields: [proyectoId], references: [id], onDelete: Cascade)
+  url         String
+  titulo      String?
+  creadoPorId String
+  creadoPor   User     @relation("EnlaceProyectoCreador", fields: [creadoPorId], references: [id])
+  createdAt   DateTime @default(now())
+
+  @@index([proyectoId, createdAt])
+}
+
+model ProyectoAdjunto {
+  id          String   @id @default(cuid())
+  proyectoId  String
+  proyecto    Proyecto @relation(fields: [proyectoId], references: [id], onDelete: Cascade)
+  nombre      String
+  mime        String
+  size        Int
+  path        String
+  subidoPorId String
+  subidoPor   User     @relation("AdjuntoProyectoAutor", fields: [subidoPorId], references: [id])
+  createdAt   DateTime @default(now())
+
+  @@index([proyectoId, createdAt])
+}
+
+model ProyectoHistorial {
+  id            String   @id @default(cuid())
+  proyectoId    String
+  proyecto      Proyecto @relation(fields: [proyectoId], references: [id], onDelete: Cascade)
+  campo         String
+  valorAnterior String   @default("")
+  valorNuevo    String   @default("")
+  usuarioId     String
+  usuario       User     @relation("HistorialProyectoAutor", fields: [usuarioId], references: [id])
+  createdAt     DateTime @default(now())
+
+  @@index([proyectoId, createdAt])
 }
 
 model Entregable {

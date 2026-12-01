@@ -4,6 +4,7 @@ import { marcaEnlace } from "@/lib/contenidos"
 const ESTILO: Record<string, string> = {
   drive: "bg-[#0F9D58] text-white",
   figma: "bg-[#A259FF] text-white",
+  teams: "bg-[#5B5FC7] text-white",
   tiktok: "bg-[#15122A] text-white",
   instagram: "bg-[#E1306C] text-white",
   youtube: "bg-[#FF0000] text-white",
@@ -12,6 +13,7 @@ const ESTILO: Record<string, string> = {
 const LETRA: Record<string, string> = {
   drive: "D",
   figma: "F",
+  teams: "M",
   tiktok: "T",
   instagram: "I",
   youtube: "Y",

@@ -53,7 +53,7 @@ export type TipoContenido = (typeof TIPOS_CONTENIDO)[number]
 export const VIDEOS_POR_DIA = 3
 export const DIAS_HABILES = [1, 2, 3, 4, 5, 6]
 
-export type MarcaEnlace = "drive" | "figma" | "tiktok" | "instagram" | "youtube" | "generico"
+export type MarcaEnlace = "drive" | "figma" | "teams" | "tiktok" | "instagram" | "youtube" | "generico"
 
 export type PiezaImportada = {
   codigo: string
@@ -308,6 +308,7 @@ export function marcaEnlace(url: string): MarcaEnlace {
     const host = new URL(url).hostname.replace(/^www\./, "")
     if (host.includes("drive.google") || host.includes("docs.google")) return "drive"
     if (host.includes("figma.com") || host.includes("figjam")) return "figma"
+    if (host.includes("teams.microsoft") || host.includes("sharepoint.com") || host.includes("teams.live")) return "teams"
     if (host.includes("tiktok.com")) return "tiktok"
     if (host.includes("instagram.com")) return "instagram"
     if (host.includes("youtube.com") || host === "youtu.be") return "youtube"

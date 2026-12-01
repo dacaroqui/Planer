@@ -4,7 +4,10 @@ import { Barra } from "@/components/barra"
 import { EstadoBadge } from "@/components/insignias"
 import { TareasPanel } from "@/components/tareas-panel"
 import { formatDate } from "@/lib/format"
+import { DocumentacionProyecto } from "@/components/documentacion-proyecto"
 import { puedeCrearProyecto, puedeGestionarTareas, detalleProyecto } from "@/server/proyectos"
+import { driverEvidencias } from "@/lib/evidencias-almacen"
+import { puedeEditarPlan } from "@/lib/plan-trabajo"
 import { requireActor } from "@/server/session"
 import { prisma } from "@/lib/prisma"
 import { TEXTO_AVANCE, tareaVencida } from "@/lib/avance"
@@ -53,6 +56,21 @@ export default async function ProyectoDetallePage({ params }: { params: Promise<
           ))}
         </div>
       </section>
+      <DocumentacionProyecto
+        proyectoId={proyecto.id}
+        puedeEditar={puedeEditarPlan(actor, proyecto.team)}
+        almacen={driverEvidencias()}
+        notas={proyecto.notas || ""}
+        enlaces={proyecto.enlaces.map((enlace) => ({ id: enlace.id, url: enlace.url, titulo: enlace.titulo || "" }))}
+        archivos={proyecto.archivos.map((archivo) => ({ id: archivo.id, nombre: archivo.nombre, size: archivo.size }))}
+        tareas={proyecto.tasks.map((tarea) => ({
+          id: tarea.id,
+          titulo: tarea.title,
+          enlaces: tarea.enlaces.map((enlace) => ({ id: enlace.id, url: enlace.url, titulo: enlace.titulo || "" })),
+          linkVideo: tarea.contenido?.linkVideo || tarea.linkVideo || "",
+          archivos: tarea.adjuntos.map((archivo) => ({ id: archivo.id, nombre: archivo.nombre })),
+        }))}
+      />
       <section className="rounded-xl border border-border bg-card p-4">
         <h2 className="font-heading text-2xl">Tareas del proyecto</h2>
         <div className="mt-3">

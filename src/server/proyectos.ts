@@ -376,7 +376,18 @@ export async function detalleProyecto(actor: Actor, id: string) {
       empresa: true,
       leader: true,
       requests: { include: { requester: true, assignee: true, type: true, tasks: true }, orderBy: { updatedAt: "desc" } },
-      tasks: { include: { assignee: true, request: true }, orderBy: [{ orden: "asc" }, { createdAt: "asc" }] },
+      tasks: {
+        include: {
+          assignee: true,
+          request: true,
+          enlaces: { orderBy: { createdAt: "asc" } },
+          adjuntos: { select: { id: true, nombre: true }, orderBy: { createdAt: "asc" } },
+          contenido: { select: { linkVideo: true } },
+        },
+        orderBy: [{ orden: "asc" }, { createdAt: "asc" }],
+      },
+      enlaces: { orderBy: { createdAt: "asc" } },
+      archivos: { orderBy: { createdAt: "asc" } },
     },
   })
   if (!proyecto) return null

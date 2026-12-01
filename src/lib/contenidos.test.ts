@@ -134,6 +134,7 @@ describe("importación de contenidos", () => {
     expect(urlPublica("https://drive.google.com/file/d/1")).toMatch(/^https:\/\/drive/)
     expect(urlPublica("javascript:alert(1)")).toBeNull()
     expect(marcaEnlace("https://www.figma.com/board/abc")).toBe("figma")
+    expect(marcaEnlace("https://teams.microsoft.com/l/channel/ejemplo")).toBe("teams")
     expect(marcaEnlace("https://youtu.be/abc")).toBe("youtube")
     expect(marcaEnlace("https://ejemplo.com/pieza")).toBe("generico")
   })
