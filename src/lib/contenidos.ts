@@ -270,6 +270,29 @@ export function linkVideoValido(texto: string) {
   return url
 }
 
+export type ColorAnillo = "verde" | "ambar" | "rojo" | "vacio"
+
+/** Verde al cumplir la meta, rojo si no hay nada después del mediodía, ámbar si va atrás. */
+export function colorAnillo(hechos: number, meta: number, hora: number): ColorAnillo {
+  if (meta <= 0) return "vacio"
+  if (hechos >= meta) return "verde"
+  if (hechos <= 0 && hora >= 12) return "rojo"
+  if (hechos < meta) return "ambar"
+  return "vacio"
+}
+
+export function miniaturaVideo(url: string) {
+  const href = linkVideoValido(url)
+  if (!href) return null
+  const youtube = href.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{6,})/)
+  if (youtube) return { href, src: `https://img.youtube.com/vi/${youtube[1]}/mqdefault.jpg` }
+  if (href.includes("drive.google")) {
+    const archivo = href.match(/\/file\/d\/([\w-]+)/) || href.match(/[?&]id=([\w-]+)/)
+    if (archivo) return { href, src: `https://drive.google.com/thumbnail?id=${archivo[1]}` }
+  }
+  return { href, src: null as string | null }
+}
+
 export function urlPublica(texto: string) {
   try {
     const url = new URL(texto.trim())

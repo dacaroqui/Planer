@@ -1,9 +1,11 @@
 import { deflateSync } from "node:zlib"
 import { mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
+import { DateTime } from "luxon"
 import { prisma } from "../src/lib/prisma"
 import { hashClave } from "../src/lib/clave"
 import { uploadDir } from "../src/lib/files"
+import { ZONE } from "../src/lib/time"
 
 function crc(buf: Buffer) {
   let c = 0xffffffff
@@ -80,7 +82,8 @@ async function main() {
   await prisma.tareaEnlace.deleteMany({ where: { tarea: { createdBy: { email: correo } } } })
   await prisma.tarea.deleteMany({ where: { OR: [{ createdBy: { email: correo } }, { assignee: { email: { in: ["oscar.ronda31@cifes.edu.co", "marco.ronda31@cifes.edu.co"] } } }] } })
   await prisma.user.deleteMany({ where: { email: { in: ["oscar.ronda31@cifes.edu.co", "marco.ronda31@cifes.edu.co"] } } })
-  await prisma.proyecto.deleteMany({ where: { leader: { email: correo } } })
+  await prisma.proyecto.deleteMany({ where: { OR: [{ leader: { email: correo } }, { empresa: { name: { startsWith: "Empresa ronda 31" } } }] } })
+  await prisma.empresa.deleteMany({ where: { name: { startsWith: "Empresa ronda 31" } } })
   await prisma.user.deleteMany({ where: { email: correo } })
   const area = await prisma.area.create({ data: { name: `Ronda 31 ${Date.now()}` } })
   const usuario = await prisma.user.create({
@@ -158,11 +161,14 @@ async function main() {
   const semana = await prisma.entregable.create({
     data: { proyectoId: contenidos.id, nombre: "Semana 1 · diciembre", orden: 0, fechaInicio: new Date("2026-12-01T12:00:00.000Z"), fechaCompromiso: new Date("2026-12-06T12:00:00.000Z") },
   })
-  const piezas = [
-    { codigo: "R32-1", titulo: "Apertura de la escuela", responsableId: usuario.id, email: null, nombre: null, dia: "2026-12-01" },
-    { codigo: "R32-2", titulo: "Toma de Oscar", responsableId: oscar.id, email: null, nombre: null, dia: "2026-12-02" },
-    { codigo: "R32-3", titulo: "Guion de Valeria", responsableId: null, email: "valeria.ronda31@cifes.edu.co", nombre: "Valeria", dia: "2026-12-03" },
-    { codigo: "R32-4", titulo: "Cierre de Marco", responsableId: marco.id, email: null, nombre: null, dia: "2026-12-03" },
+  const hoy = DateTime.now().setZone(ZONE)
+  const dia = (delta: number) => hoy.plus({ days: delta }).toISODate() || "2026-12-01"
+  const piezas: { codigo: string; titulo: string; responsableId: string | null; email: string | null; nombre: string | null; dia: string; frente: string; tipo: string; estado: "PENDIENTE" | "HECHA"; link: string | null }[] = [
+    { codigo: "R32-1", titulo: "Apertura de la escuela", responsableId: usuario.id, email: null, nombre: null, dia: dia(0), frente: "ESCUELA_CIFES", tipo: "Video", estado: "PENDIENTE", link: null },
+    { codigo: "R34-YT", titulo: "Clase publicada en YouTube", responsableId: oscar.id, email: null, nombre: null, dia: dia(0), frente: "YOUTUBE_CIFES", tipo: "Video", estado: "HECHA", link: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    { codigo: "R34-DR", titulo: "Carrusel en Drive", responsableId: usuario.id, email: null, nombre: null, dia: dia(0), frente: "ESCUELA_CIFES", tipo: "Carrusel", estado: "PENDIENTE", link: "https://drive.google.com/file/d/1ejemploDriveFicticio/view" },
+    { codigo: "R34-AT", titulo: "Foto atrasada de Luvania", responsableId: oscar.id, email: null, nombre: null, dia: dia(-1), frente: "LUVANIA", tipo: "Foto", estado: "PENDIENTE", link: null },
+    { codigo: "R32-3", titulo: "Guion de Valeria", responsableId: null, email: "valeria.ronda31@cifes.edu.co", nombre: "Valeria", dia: dia(1), frente: "LUVANIA", tipo: "Video", estado: "PENDIENTE", link: null },
   ]
   for (const pieza of piezas) {
     await prisma.tarea.create({
@@ -174,14 +180,17 @@ async function main() {
         responsablePendienteEmail: pieza.email,
         responsablePendienteNombre: pieza.nombre,
         entregableId: semana.id,
+        status: pieza.estado,
+        linkVideo: pieza.link,
         dueDate: new Date(`${pieza.dia}T12:00:00.000Z`),
         contenido: {
           create: {
             codigo: pieza.codigo,
-            frente: "ESCUELA_CIFES",
-            tipo: "Video",
+            frente: pieza.frente,
+            tipo: pieza.tipo,
             canal: "Instagram",
             fechaEntrega: new Date(`${pieza.dia}T12:00:00.000Z`),
+            linkVideo: pieza.link,
           },
         },
       },

@@ -14,6 +14,8 @@ import {
   progresoPersona,
   progresoSemana,
   linkVideoValido,
+  miniaturaVideo,
+  colorAnillo,
   urlPublica,
 } from "@/lib/contenidos"
 
@@ -117,6 +119,14 @@ describe("importación de contenidos", () => {
     expect(linkVideoValido("https://www.tiktok.com/@cifes/video/1")).toMatch(/tiktok/)
     expect(linkVideoValido("http://drive.google.com/file/d/pieza")).toBeNull()
     expect(linkVideoValido("javascript:alert(1)")).toBeNull()
+    expect(miniaturaVideo("https://www.youtube.com/watch?v=pieza01")?.src).toBe("https://img.youtube.com/vi/pieza01/mqdefault.jpg")
+    expect(miniaturaVideo("https://youtu.be/pieza02")?.src).toContain("pieza02")
+    expect(miniaturaVideo("https://drive.google.com/file/d/abc123/view")?.src).toBe("https://drive.google.com/thumbnail?id=abc123")
+    expect(miniaturaVideo("https://www.tiktok.com/@cifes/video/1")?.src).toBeNull()
+    expect(colorAnillo(3, 3, 9)).toBe("verde")
+    expect(colorAnillo(1, 3, 10)).toBe("ambar")
+    expect(colorAnillo(0, 3, 15)).toBe("rojo")
+    expect(colorAnillo(0, 3, 9)).toBe("ambar")
   })
 
   it("acepta http(s) y reconoce el dominio del enlace", () => {

@@ -1,8 +1,8 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
 import Link from "next/link"
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, ExternalLinkIcon } from "lucide-react"
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, ClapperboardIcon, ExternalLinkIcon, GalleryHorizontalIcon, ImageIcon, PlayIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Avatar } from "@/components/iconos-planer"
 import { useCerrarPopover } from "@/components/use-cerrar-popover"
@@ -12,6 +12,7 @@ import {
   FRENTES,
   TIPOS_CONTENIDO,
   atrasada,
+  colorAnillo,
   diasHabiles,
   etiquetaDia,
   etiquetaRango,
@@ -19,6 +20,7 @@ import {
   MENSAJE_LINK_VIDEO,
   linkVideoValido,
   lunesDe,
+  miniaturaVideo,
   sumarDias,
   type FilaContenido,
   type FrenteContenido,
@@ -38,6 +40,7 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId }: { f
   const [tipo, setTipo] = useState("")
   const [evidencia, setEvidencia] = useState("")
   const [pidiendo, setPidiendo] = useState<string | null>(null)
+  const [modo, setModo] = useState<"calendario" | "lista">(() => (typeof window !== "undefined" && localStorage.getItem("contenidos-modo") === "lista" ? "lista" : "calendario"))
   const puedeFiltrarEvidencia = filas.some((fila) => fila.puedeEditar)
   const hoy = hoyBogota()
   const domingo = sumarDias(lunes, 6)
@@ -61,6 +64,16 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId }: { f
   function actualizar(tareaId: string, patch: Partial<FilaContenido>) {
     setFilas((lista) => lista.map((fila) => fila.tareaId === tareaId ? { ...fila, ...patch } : fila))
   }
+  function elegirModo(siguiente: "calendario" | "lista") {
+    setModo(siguiente)
+    localStorage.setItem("contenidos-modo", siguiente)
+  }
+  function marcar(fila: FilaContenido) {
+    if (fila.estado !== "HECHA" && !linkVideoValido(fila.linkVideo || "")) { setPidiendo(fila.tareaId); return }
+    const siguiente = alternarHecha(fila.estado)
+    actualizar(fila.tareaId, { estado: siguiente })
+    void guardarCeldaAction({ id: fila.tareaId, status: siguiente }).then((resultado) => { if (!resultado.ok) { toast.error(resultado.error); actualizar(fila.tareaId, { estado: fila.estado }) } })
+  }
   const enSemana = deLaSemana(filas, lunes, domingo)
   const referencia = enSemana.map((fila) => fila.fechaEntrega).sort().at(-1) || lunes
   const mes = new Intl.DateTimeFormat("es-CO", { month: "long", timeZone: "America/Bogota" }).format(new Date(`${referencia}T12:00:00Z`))
@@ -75,6 +88,10 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId }: { f
         <span className="text-sm font-medium">{etiquetaRango(lunes, domingo)}</span>
         <button type="button" data-testid="semana-siguiente" aria-label="Semana siguiente" className="inline-flex size-8 items-center justify-center rounded-md border border-[#E4E7EC]" onClick={() => setLunes(sumarDias(lunes, 7))}><ChevronRightIcon className="size-4" /></button>
         <button type="button" data-testid="hoy" className="h-8 rounded-md border border-[#E4E7EC] px-2 text-sm text-[#1658B0]" onClick={() => setLunes(lunesDe(hoy))}>Hoy</button>
+        <span data-testid="modo-vista" className="ml-auto inline-flex rounded-lg border border-[#E4E7EC] bg-white p-0.5">
+          <button type="button" aria-pressed={modo === "calendario"} className={`h-8 rounded-md px-3 text-sm ${modo === "calendario" ? "bg-[#1658B0] text-white" : "text-[#3d4a63]"}`} onClick={() => elegirModo("calendario")}>Calendario</button>
+          <button type="button" aria-pressed={modo === "lista"} className={`h-8 rounded-md px-3 text-sm ${modo === "lista" ? "bg-[#1658B0] text-white" : "text-[#3d4a63]"}`} onClick={() => elegirModo("lista")}>Lista</button>
+        </span>
       </div>
       <div className="flex flex-wrap gap-1">
         <Chip prueba="filtro-frente" etiqueta="Frente" valor={frente ? FRENTE_LABEL[frente as FrenteContenido] : ""} onLimpiar={() => setFrente("")} opciones={FRENTES.map((item) => ({ id: item, label: FRENTE_LABEL[item] }))} onElegir={setFrente} />
@@ -85,30 +102,49 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId }: { f
         {puedeFiltrarEvidencia ? <Chip prueba="filtro-evidencia" etiqueta="Evidencia" valor={evidencia === "sin" ? "Sin evidencia" : evidencia === "con" ? "Con evidencia" : ""} onLimpiar={() => setEvidencia("")} opciones={[{ id: "sin", label: "Sin evidencia" }, { id: "con", label: "Con evidencia" }]} onElegir={setEvidencia} /> : null}
       </div>
       <div data-testid="tarjetas-persona" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {tarjetas.length === 0 ? <p className="text-sm text-[#98A2B3]">Nadie tiene piezas en esta semana.</p> : tarjetas.map((item) => (
-          <article key={item.clave} data-testid={`tarjeta-${item.clave}`} className="flex items-center gap-3 rounded-xl border border-[#E4E7EC] bg-white px-3 py-2">
-            <Avatar nombre={item.nombre} />
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-medium text-[#15122A]">{item.nombre}</span>
-              <span className="block text-xs text-[#3d4a63]">Hoy {item.hoyHechos}/{item.hoyMeta} videos · Semana {item.semanaHechos}/{item.semanaMeta}</span>
-              {item.pendiente ? <span className="mt-0.5 inline-block rounded bg-amber-50 px-1 text-[10px] font-medium text-amber-800">invitación pendiente</span> : null}
-            </span>
-          </article>
-        ))}
+        {tarjetas.length === 0 ? <p className="text-sm text-[#98A2B3]">Nadie tiene piezas en esta semana.</p> : tarjetas.map((item) => {
+          const hora = Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: "America/Bogota" }).format(new Date()))
+          const color = colorAnillo(item.hoyHechos, item.hoyMeta, hora)
+          return (
+            <article key={item.clave} data-testid={`tarjeta-${item.clave}`} className="flex items-center gap-3 rounded-xl border border-[#E4E7EC] bg-white px-3 py-3">
+              <Anillo hechos={item.hoyHechos} meta={item.hoyMeta} color={color}><Avatar nombre={item.nombre} /></Anillo>
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium text-[#15122A]">{item.nombre}</span>
+                <span className="block text-2xl font-semibold tabular-nums text-[#15122A]">{item.hoyHechos}/{item.hoyMeta} <span className="text-sm font-normal text-[#3d4a63]">hoy</span></span>
+                <span className="block text-xs text-[#3d4a63]">semana {item.semanaHechos}/{item.semanaMeta}</span>
+                {item.pendiente ? <span className="mt-0.5 inline-block rounded bg-amber-50 px-1 text-[10px] font-medium text-amber-800">invitación pendiente</span> : null}
+              </span>
+            </article>
+          )
+        })}
       </div>
-      {dias.length === 0 ? <p className="rounded-lg border border-dashed border-[#E4E7EC] px-3 py-6 text-sm text-[#98A2B3]">No hay piezas en esta semana.</p> : dias.map((dia) => {
+      <ResumenSemana filas={visibles} hoy={hoy} />
+      {modo === "calendario" ? (
+        <div data-testid="calendario-contenidos" className="flex gap-2 overflow-x-auto pb-2 min-[900px]:grid min-[900px]:grid-cols-7 min-[900px]:overflow-visible">
+          {Array.from({ length: 7 }, (_, indice) => sumarDias(lunes, indice)).map((dia) => {
+            const delDia = visibles.filter((fila) => fila.fechaEntrega === dia)
+            const atrasadas = delDia.filter((fila) => atrasada(fila.fechaEntrega, fila.estado, hoy)).length
+            return (
+              <section key={dia} data-testid={`columna-${dia}`} className={`min-w-[220px] shrink-0 rounded-xl border p-2 min-[900px]:min-w-0 ${dia === hoy ? "border-[#1658B0] bg-[#F4F8FE]" : "border-[#E4E7EC] bg-white"}`}>
+                <header className="mb-2 flex items-center justify-between gap-1 text-xs font-medium capitalize">
+                  <span>{etiquetaDia(dia).split(" ").slice(0, 2).join(" ")}</span>
+                  {dia < hoy && atrasadas > 0 ? <span className="rounded bg-red-50 px-1 text-[10px] font-medium text-red-700">{atrasadas} {atrasadas === 1 ? "atrasado" : "atrasados"}</span> : null}
+                </header>
+                <div className="grid gap-2">
+                  {delDia.map((fila) => <TarjetaPieza key={fila.tareaId} fila={fila} pedir={pidiendo === fila.tareaId} onMarcar={() => marcar(fila)} onGuardado={(url) => { actualizar(fila.tareaId, { linkVideo: url }); setPidiendo(null) }} />)}
+                </div>
+              </section>
+            )
+          })}
+        </div>
+      ) : dias.length === 0 ? <p className="rounded-lg border border-dashed border-[#E4E7EC] px-3 py-6 text-sm text-[#98A2B3]">No hay piezas en esta semana.</p> : dias.map((dia) => {
         const delDia = visibles.filter((fila) => fila.fechaEntrega === dia)
         return (
           <section key={dia}>
             <header className="border-b border-[#E4E7EC] py-1 text-sm font-medium capitalize">{etiquetaDia(dia)}</header>
             {delDia.map((fila) => (
               <article key={fila.tareaId} data-testid={`pieza-${fila.codigo}`} className="flex items-center gap-3 border-b border-[#F0F2F5] px-1 py-2 text-sm">
-                <button type="button" aria-label={fila.estado === "HECHA" ? `Volver a pendiente ${fila.codigo}` : `Marcar hecha ${fila.codigo}`} aria-pressed={fila.estado === "HECHA"} className={`inline-flex size-6 shrink-0 items-center justify-center rounded border ${fila.estado === "HECHA" ? "border-[#16A34A] bg-[#16A34A] text-white" : "border-[#E4E7EC] text-transparent"}`} onClick={() => {
-                  if (fila.estado !== "HECHA" && !linkVideoValido(fila.linkVideo || "")) { setPidiendo(fila.tareaId); return }
-                  const siguiente = alternarHecha(fila.estado)
-                  actualizar(fila.tareaId, { estado: siguiente })
-                  void guardarCeldaAction({ id: fila.tareaId, status: siguiente }).then((resultado) => { if (!resultado.ok) { toast.error(resultado.error); actualizar(fila.tareaId, { estado: fila.estado }) } })
-                }}><CheckIcon className="size-4" /></button>
+                <button type="button" aria-label={fila.estado === "HECHA" ? `Volver a pendiente ${fila.codigo}` : `Marcar hecha ${fila.codigo}`} aria-pressed={fila.estado === "HECHA"} className={`inline-flex size-6 shrink-0 items-center justify-center rounded border ${fila.estado === "HECHA" ? "border-[#16A34A] bg-[#16A34A] text-white" : "border-[#E4E7EC] text-transparent"}`} onClick={() => marcar(fila)}><CheckIcon className="size-4" /></button>
                 <Link href={`/plan/tarea/${fila.tareaId}`} className={`min-w-0 flex-1 truncate ${fila.estado === "HECHA" ? "text-[#98A2B3] line-through" : "text-[#15122A]"}`}>{fila.titulo}</Link>
                 <LinkDelVideo fila={fila} pedir={pidiendo === fila.tareaId} onGuardado={(url) => { actualizar(fila.tareaId, { linkVideo: url }); setPidiendo(null) }} />
                 <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${FRENTE_COLOR[fila.frente as FrenteContenido] || "bg-[#F3F4F6]"}`}>{FRENTE_LABEL[fila.frente as FrenteContenido] || fila.frente}</span>
@@ -156,6 +192,79 @@ function tarjetasPersona(filas: FilaContenido[], hoy: string, habiles: number) {
   return [...mapa.values()]
 }
 
+
+const FRENTE_TARJETA: Record<string, { borde: string; fondo: string }> = {
+  ESCUELA_CIFES: { borde: "#1658B0", fondo: "#E7F0FB" },
+  LUVANIA: { borde: "#6D28D9", fondo: "#F3E8FF" },
+  YOUTUBE_CIFES: { borde: "#B91C1C", fondo: "#FEF2F2" },
+}
+
+function Anillo({ hechos, meta, color, children }: { hechos: number; meta: number; color: string; children: ReactNode }) {
+  const radio = 16
+  const vuelta = 2 * Math.PI * radio
+  const avance = meta > 0 ? Math.min(1, hechos / meta) : 0
+  const trazo = color === "verde" ? "#16A34A" : color === "rojo" ? "#DC2626" : color === "ambar" ? "#D97706" : "#E4E7EC"
+  const pista = avance <= 0 && (color === "rojo" || color === "ambar") ? trazo : "#E4E7EC"
+  return (
+    <span className="relative inline-flex size-12 shrink-0 items-center justify-center" data-anillo={color}>
+      <svg viewBox="0 0 40 40" className="absolute inset-0 size-12 -rotate-90" aria-hidden>
+        <circle cx="20" cy="20" r={radio} fill="none" stroke={pista} strokeWidth="3" />
+        <circle cx="20" cy="20" r={radio} fill="none" stroke={trazo} strokeWidth="3" strokeDasharray={`${vuelta * avance} ${vuelta}`} strokeLinecap="round" />
+      </svg>
+      {children}
+    </span>
+  )
+}
+
+function ResumenSemana({ filas, hoy }: { filas: FilaContenido[]; hoy: string }) {
+  const hechas = filas.filter((fila) => fila.estado === "HECHA").length
+  const atrasadas = filas.filter((fila) => atrasada(fila.fechaEntrega, fila.estado, hoy)).length
+  const pendientes = Math.max(0, filas.length - hechas - atrasadas)
+  const total = Math.max(1, filas.length)
+  return (
+    <div data-testid="resumen-semana" className="rounded-xl border border-[#E4E7EC] bg-white px-3 py-2">
+      <div className="flex h-3 overflow-hidden rounded-full bg-[#F2F4F7]">
+        <span className="bg-[#16A34A]" style={{ width: `${(hechas / total) * 100}%` }} />
+        <span className="bg-[#D0D5DD]" style={{ width: `${(pendientes / total) * 100}%` }} />
+        <span className="bg-[#DC2626]" style={{ width: `${(atrasadas / total) * 100}%` }} />
+      </div>
+      <p className="mt-1 text-xs text-[#3d4a63]">Hechas {hechas} · Pendientes {pendientes} · Atrasadas {atrasadas}</p>
+    </div>
+  )
+}
+
+function IconoTipoPieza({ tipo }: { tipo: string }) {
+  const texto = tipo.toLowerCase()
+  if (texto.includes("foto") || texto.includes("imagen")) return <ImageIcon className="size-3.5 text-[#3d4a63]" aria-label="Foto" />
+  if (texto.includes("carrusel")) return <GalleryHorizontalIcon className="size-3.5 text-[#3d4a63]" aria-label="Carrusel" />
+  return <ClapperboardIcon className="size-3.5 text-[#3d4a63]" aria-label="Video" />
+}
+
+function Miniatura({ href, src, codigo }: { href: string; src: string | null; codigo: string }) {
+  const [rota, setRota] = useState(!src)
+  if (rota) {
+    return <a href={href} target="_blank" rel="noreferrer" aria-label={`Abrir link del video de ${codigo}`} className="grid h-16 place-items-center bg-[#F3F4F6] text-[#98A2B3]"><PlayIcon className="size-5" /></a>
+  }
+  return <a href={href} target="_blank" rel="noreferrer" aria-label={`Abrir link del video de ${codigo}`}><img src={src || ""} alt="" className="h-16 w-full object-cover" onError={() => setRota(true)} /></a>
+}
+
+function TarjetaPieza({ fila, pedir, onMarcar, onGuardado }: { fila: FilaContenido; pedir: boolean; onMarcar: () => void; onGuardado: (url: string) => void }) {
+  const pintura = FRENTE_TARJETA[fila.frente] || { borde: "#98A2B3", fondo: "#F8FAFD" }
+  const mini = miniaturaVideo(fila.linkVideo || "")
+  return (
+    <article data-testid={`pieza-${fila.codigo}`} className="overflow-hidden rounded-lg border border-[#E4E7EC] text-xs" style={{ borderLeftWidth: 4, borderLeftColor: pintura.borde, background: pintura.fondo }}>
+      {mini ? <Miniatura href={mini.href} src={mini.src} codigo={fila.codigo} /> : <span className="mx-2 mt-2 inline-block rounded bg-[#E4E7EC] px-1.5 py-0.5 text-[10px] text-[#667085]">sin evidencia</span>}
+      <div className="grid gap-1 p-2">
+        <Link href={`/plan/tarea/${fila.tareaId}`} className="line-clamp-2 font-medium leading-snug text-[#15122A]">{fila.titulo}</Link>
+        <span className="flex items-center justify-between gap-1">
+          <span className="inline-flex items-center gap-1"><IconoTipoPieza tipo={fila.tipo} /><Avatar nombre={fila.responsableId || fila.invitacionPendiente ? fila.responsable : "?"} /></span>
+          <button type="button" aria-label={fila.estado === "HECHA" ? `Volver a pendiente ${fila.codigo}` : `Marcar hecha ${fila.codigo}`} aria-pressed={fila.estado === "HECHA"} className={`inline-flex size-5 items-center justify-center rounded border ${fila.estado === "HECHA" ? "border-[#16A34A] bg-[#16A34A] text-white" : "border-[#E4E7EC] bg-white text-transparent"}`} onClick={onMarcar}><CheckIcon className="size-3.5" /></button>
+        </span>
+        {pedir || !fila.linkVideo ? <LinkDelVideo fila={fila} pedir={pedir} onGuardado={onGuardado} /> : null}
+      </div>
+    </article>
+  )
+}
 
 function LinkDelVideo({ fila, pedir, onGuardado }: { fila: FilaContenido; pedir: boolean; onGuardado: (url: string) => void }) {
   const [editando, setEditando] = useState(pedir)

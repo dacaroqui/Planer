@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 import { fireEvent, render, screen } from "@testing-library/react"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { ContenidosVista } from "@/components/contenidos-vista"
 import type { FilaContenido } from "@/lib/contenidos"
 
@@ -30,7 +30,10 @@ function pieza(parcial: Partial<FilaContenido> & Pick<FilaContenido, "tareaId" |
 }
 
 describe("vista de contenidos", () => {
+  afterEach(() => localStorage.clear())
+
   it("abre la semana con piezas y muestra tarjetas y el día", () => {
+    localStorage.clear()
     render(
       <ContenidosVista
         actorId="u1"
@@ -42,13 +45,20 @@ describe("vista de contenidos", () => {
       />,
     )
     expect(screen.getByRole("heading", { name: /Plan de contenidos/ }).textContent).toMatch(/diciembre/i)
-    expect(screen.getByTestId("tarjeta-u1").textContent).toMatch(/Hoy 0\/3 videos/)
+    expect(screen.getByTestId("tarjeta-u1").textContent).toMatch(/0\/3/)
+    expect(screen.getByTestId("tarjeta-u1").textContent).toMatch(/hoy/)
     expect(screen.getByTestId("tarjeta-valeria@cifes.edu.co").textContent).toMatch(/invitación pendiente/)
-    expect(screen.getByTestId("pieza-ZZ-1")).toBeTruthy()
+    expect(screen.getByTestId("calendario-contenidos")).toBeTruthy()
+    expect(screen.getByTestId("pieza-ZZ-1").textContent).toMatch(/sin evidencia/)
     expect(screen.getByRole("button", { name: "Marcar hecha ZZ-1" })).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Marcar hecha ZZ-1" }))
     expect(screen.getByText("Pega el link del video como evidencia")).toBeTruthy()
     expect(screen.getByLabelText("Link del video de ZZ-1")).toBeTruthy()
     expect(screen.getByTestId("filtro-evidencia")).toBeTruthy()
+    expect(screen.getByTestId("resumen-semana").textContent).toMatch(/Hechas/)
+    fireEvent.click(screen.getByRole("button", { name: "Lista" }))
+    expect(screen.queryByTestId("calendario-contenidos")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Marcar hecha ZZ-2" }))
+    expect(screen.getAllByText("Pega el link del video como evidencia").length).toBeGreaterThan(0)
   })
 })
