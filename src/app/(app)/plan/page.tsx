@@ -6,11 +6,12 @@ import { prisma } from "@/lib/prisma"
 import { listarProyectos } from "@/server/proyectos"
 import { listarContenidos, listarEntregables, listarPlan, responsablesDeArea } from "@/server/plan-trabajo"
 import { horariosDe } from "@/server/horario"
+import { marcasEntre } from "@/server/fechas-especiales"
 import { requireActor } from "@/server/session"
 
 export default async function PlanPage() {
   const actor = await requireActor()
-  const [proyectos, filas, gente, empresas, entregables, contenidos, agendas] = await Promise.all([
+  const [proyectos, filas, gente, empresas, entregables, contenidos, agendas, marcas] = await Promise.all([
     listarProyectos(actor),
     listarPlan(actor),
     responsablesDeArea(null),
@@ -18,8 +19,12 @@ export default async function PlanPage() {
     listarEntregables(actor),
     listarContenidos(actor),
     horariosDe(),
+    marcasEntre("2026-01-01", "2028-12-31"),
   ])
   const empresa = empresas.find((item) => esEspacio(item.name)) ?? empresas[0]
+  const proyectoContenido = proyectos.find((item) => /contenido/i.test(item.name))
+    || proyectos.find((item) => contenidos.some((fila) => fila.proyectoId === item.id))
+    || proyectos[0]
   return (
     <div className="space-y-4">
       <PlanTrabajo
@@ -44,6 +49,9 @@ export default async function PlanPage() {
         equipos={TEAMS.map((team) => ({ value: team, label: TEAM_LABEL[team] }))}
         actorId={actor.id}
         contenidos={contenidos}
+        marcas={marcas}
+        proyectoContenidoId={proyectoContenido?.id || ""}
+        puedeAgregar={Boolean(proyectoContenido)}
         entregables={entregables.map((item) => ({
           id: item.id,
           proyectoId: item.proyectoId,

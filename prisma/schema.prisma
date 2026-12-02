@@ -466,11 +466,39 @@ model ContenidoPieza {
   kpiExito         String?
   notas            String?
   linkVideo        String?
+  archivada        Boolean   @default(false)
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
   @@index([frente, fechaEntrega])
   @@index([fechaEntrega])
+}
+
+enum TipoFechaEspecial {
+  FESTIVO
+  COMERCIAL
+  PROPIA
+}
+
+enum EspacioFecha {
+  CIFES
+  LUVANIA
+  AMBOS
+}
+
+model FechaEspecial {
+  id         String             @id @default(cuid())
+  fecha      DateTime
+  nombre     String
+  tipo       TipoFechaEspecial
+  espacio    EspacioFecha       @default(AMBOS)
+  recurrente Boolean            @default(false)
+  nota       String             @default("")
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+
+  @@unique([fecha, nombre, espacio])
+  @@index([fecha])
 }
 
 model MetaContenido {

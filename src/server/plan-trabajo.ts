@@ -33,9 +33,14 @@ export async function listarPlan(actor: Actor): Promise<FilaPlan[]> {
   if (proyectos.length === 0) return []
   const tareas = await prisma.tarea.findMany({
     where: {
-      OR: [
-        { projectId: { in: proyectos.map((proyecto) => proyecto.id) } },
-        { assigneeId: actor.id, projectId: { not: null } },
+      AND: [
+        {
+          OR: [
+            { projectId: { in: proyectos.map((proyecto) => proyecto.id) } },
+            { assigneeId: actor.id, projectId: { not: null } },
+          ],
+        },
+        { OR: [{ contenido: { is: null } }, { contenido: { is: { archivada: false } } }] },
       ],
     },
     include: {
@@ -680,7 +685,7 @@ export async function listarContenidos(actor: Actor) {
   if (ids.length === 0) return []
   const [piezas, metas] = await Promise.all([
     prisma.contenidoPieza.findMany({
-      where: { tarea: { projectId: { in: ids } } },
+      where: { archivada: false, tarea: { projectId: { in: ids } } },
       include: {
         tarea: {
           include: {
@@ -703,6 +708,8 @@ export async function listarContenidos(actor: Actor) {
       (pieza.tarea.assigneeId && item.userId === pieza.tarea.assigneeId && item.proyectoId === pieza.tarea.projectId)
       || (pendiente && item.pendienteEmail === pieza.tarea.responsablePendienteEmail && item.proyectoId === pieza.tarea.projectId)
     ))
+    const dueno = esAdmin(actor) || pieza.tarea.assigneeId === actor.id || pieza.tarea.createdById === actor.id
+    const lider = puedeEditarPlan(actor, pieza.tarea.project.team)
     return [{
       tareaId: pieza.tareaId,
       proyectoId: pieza.tarea.project.id,
@@ -720,7 +727,9 @@ export async function listarContenidos(actor: Actor) {
       responsable: pieza.tarea.assignee?.name || pieza.tarea.responsablePendienteNombre || (pendiente ? "Invitación pendiente" : "Sin asignar"),
       invitacionPendiente: pendiente,
       responsablePendienteEmail: pendiente ? pieza.tarea.responsablePendienteEmail : null,
-      puedeEditar: puedeEditarPlan(actor, pieza.tarea.project.team),
+      puedeEditar: dueno || lider,
+      puedeGestionar: dueno,
+      creadoPorId: pieza.tarea.createdById,
       videosPorDia: meta?.videosPorDia ?? VIDEOS_POR_DIA,
       observaciones: pieza.tarea.observaciones.map((nota) => ({ id: nota.id, autorId: nota.autorId, autor: nota.autor.name, cuerpo: nota.cuerpo, createdAt: nota.createdAt.toISOString() })),
       enlaces: pieza.tarea.enlaces.map((enlace) => ({ id: enlace.id, url: enlace.url, titulo: enlace.titulo || "", creadoPorId: enlace.creadoPorId, createdAt: enlace.createdAt.toISOString() })),

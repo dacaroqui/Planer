@@ -13,6 +13,7 @@ import { ESTADO_TAREA_LABEL, ESTADO_TAREA_PUNTO, ESTADOS_TAREA, alternarHecha, o
 import { esCalendarioNativo, useCerrarPopover } from "@/components/use-cerrar-popover"
 import { CrearTareasTexto } from "@/components/crear-tareas-texto"
 import { resumenHorario, trabajaEseDia, type DiaHorario } from "@/lib/horario"
+import type { MarcaFecha } from "@/lib/fechas-especiales"
 import { asignarEntregableAction, crearActividadAction, crearEntregableAction, crearKpiPlanAction, eliminarActividadPlanAction, guardarCeldaAction, moverActividadAction, renombrarEntregableAction, reordenarPlanAction, restaurarActividadPlanAction, vincularKpiAction } from "@/server/plan-actions"
 
 type ProyectoPlan = { id: string; name: string; team: string | null; area: string; inicio: string; fin: string; puedeEditar?: boolean }
@@ -131,6 +132,7 @@ export function PlanCompacto({
   onDetalles,
   responsables = [],
   actorId = "",
+  marcas = [],
 }: {
   filas: FilaPlan[]
   proyectos: ProyectoPlan[]
@@ -139,6 +141,7 @@ export function PlanCompacto({
   onDetalles: (proyectoId: string) => void
   responsables?: ResponsablePlan[]
   actorId?: string
+  marcas?: MarcaFecha[]
 }) {
   const [local, setLocal] = useState(filas)
   const [listaEntregables, setListaEntregables] = useState(entregables)
@@ -151,6 +154,10 @@ export function PlanCompacto({
     localStorage.setItem(CLAVE_PLIEGUES, JSON.stringify(siguiente))
   }
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
+  const textoMarcas = marcas.reduce<Record<string, string>>((mapa, marca) => {
+    mapa[marca.fecha] = mapa[marca.fecha] ? `${mapa[marca.fecha]} · ${marca.nombre}` : marca.nombre
+    return mapa
+  }, {})
   useEffect(() => { setLocal(filas) }, [filas])
   useEffect(() => { setListaEntregables(entregables) }, [entregables])
   useEffect(() => {
@@ -269,9 +276,9 @@ export function PlanCompacto({
             </header>
             {pliegues.proyectos.includes(proyecto.id) ? null : <>
             {grupos.map((entregable) => (
-              <BloqueEntregable key={entregable.id} entregable={entregable} plegado={pliegues.entregables.includes(entregable.id)} onPlegar={() => cambiarPliegues({ ...pliegues, entregables: pliegues.entregables.includes(entregable.id) ? pliegues.entregables.filter((id) => id !== entregable.id) : [...pliegues.entregables, entregable.id] })} filas={raices.filter((fila) => fila.entregableId === entregable.id)} todas={todas} proyecto={proyecto} proyectos={proyectos} entregables={grupos} responsables={responsables} sobre={sobre} altas={altas} onCrear={crear} onCambio={setLocal} onRenombrar={setListaEntregables} onMover={moverTeclado} actorId={actorId} />
+              <BloqueEntregable key={entregable.id} entregable={entregable} plegado={pliegues.entregables.includes(entregable.id)} onPlegar={() => cambiarPliegues({ ...pliegues, entregables: pliegues.entregables.includes(entregable.id) ? pliegues.entregables.filter((id) => id !== entregable.id) : [...pliegues.entregables, entregable.id] })} filas={raices.filter((fila) => fila.entregableId === entregable.id)} todas={todas} proyecto={proyecto} proyectos={proyectos} entregables={grupos} responsables={responsables} marcas={textoMarcas} sobre={sobre} altas={altas} onCrear={crear} onCambio={setLocal} onRenombrar={setListaEntregables} onMover={moverTeclado} actorId={actorId} />
             ))}
-            {raices.some((fila) => !fila.entregableId) ? <BloqueEntregable entregable={null} plegado={false} onPlegar={() => undefined} filas={raices.filter((fila) => !fila.entregableId)} todas={todas} proyecto={proyecto} proyectos={proyectos} entregables={grupos} responsables={responsables} sobre={sobre} altas={altas} onCrear={crear} onCambio={setLocal} onRenombrar={setListaEntregables} onMover={moverTeclado} actorId={actorId} /> : (
+            {raices.some((fila) => !fila.entregableId) ? <BloqueEntregable entregable={null} plegado={false} onPlegar={() => undefined} filas={raices.filter((fila) => !fila.entregableId)} todas={todas} proyecto={proyecto} proyectos={proyectos} entregables={grupos} responsables={responsables} marcas={textoMarcas} sobre={sobre} altas={altas} onCrear={crear} onCambio={setLocal} onRenombrar={setListaEntregables} onMover={moverTeclado} actorId={actorId} /> : (
               <div className="px-3 py-1.5">
                 <input ref={(nodo) => { altas.current[`${proyecto.id}:sin`] = nodo }} aria-label={`Agregar actividad en ${proyecto.name}`} placeholder="Escriba y pulse Enter" className="h-8 w-full rounded-md border border-dashed border-[#1658B0] px-2 text-sm" onKeyDown={(event) => { if (event.key !== "Enter") return; const campo = event.currentTarget; const texto = campo.value.trim(); if (texto.length < 3) { toast.error("Escriba al menos 3 caracteres."); return } void crear(proyecto.id, null, texto, campo, null) }} />
               </div>
@@ -309,7 +316,7 @@ function moverFila(lista: FilaPlan[], id: string, delta: number) {
 }
 
 export function EditorFecha({
-  campo, abierta, valor, color, borrador, onBorrador, onAbrir, onCerrar, onGuardar, etiqueta: etiquetaProp, fueraDeHorario = "",
+  campo, abierta, valor, color, borrador, onBorrador, onAbrir, onCerrar, onGuardar, etiqueta: etiquetaProp, fueraDeHorario = "", marca = "",
 }: {
   campo: "inicio" | "fin"
   etiqueta?: string
@@ -317,6 +324,7 @@ export function EditorFecha({
   valor: string | null
   color?: string
   fueraDeHorario?: string
+  marca?: string
   borrador: string
   onBorrador: (valor: string) => void
   onAbrir: () => void
@@ -359,12 +367,13 @@ export function EditorFecha({
   const isoCalendario = interpretarFecha(borrador) || (fechaCompleta(borrador) ? borrador : "")
   return (
     <span ref={(nodo) => { pop.caja.current = nodo }} className={`group/fecha relative ${abierta ? "z-40" : ""}`}>
-      <button ref={pop.disparador} type="button" title={fueraDeHorario ? `${valor ? fechaCorta(valor) : "Sin fecha"} · ${fueraDeHorario}` : (valor ? fechaCorta(valor) : "Sin fecha")} className={`inline-flex w-full items-center gap-1 whitespace-nowrap text-[11px] ${color || "text-[#98A2B3]"} ${pulso ? "animate-pulse" : ""}`} aria-label={etiqueta} onClick={() => abierta ? onCerrar() : onAbrir()}>
+      <button ref={pop.disparador} type="button" title={[valor ? fechaCorta(valor) : "Sin fecha", fueraDeHorario, marca].filter(Boolean).join(" · ")} className={`inline-flex w-full items-center gap-1 whitespace-nowrap text-[11px] ${color || "text-[#98A2B3]"} ${pulso ? "animate-pulse" : ""}`} aria-label={etiqueta} onClick={() => abierta ? onCerrar() : onAbrir()}>
         <CalendarIcon className="size-3.5 shrink-0" />
         {valor ? <span data-testid={`fecha-${campo}`}>{fechaVisible(valor)}</span> : null}
+        {marca ? <span data-testid={`marca-fecha-${campo}`} title={marca} className="size-1.5 shrink-0 rounded-full bg-[#C4B49A]" /> : null}
         {pulso ? <CheckIcon className="size-3 text-[#16A34A]" /> : null}
       </button>
-      <span className={abierta ? "hidden" : "pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded bg-[#15122A] px-2 py-1 text-[10px] text-white group-hover/fecha:block"}>{etiqueta} {fechaCorta(valor)}{fueraDeHorario ? ` · ${fueraDeHorario}` : ""}</span>
+      <span className={abierta ? "hidden" : "pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded bg-[#15122A] px-2 py-1 text-[10px] text-white group-hover/fecha:block"}>{etiqueta} {fechaCorta(valor)}{fueraDeHorario ? ` · ${fueraDeHorario}` : ""}{marca ? ` · ${marca}` : ""}</span>
       {abierta ? (
         <span className="absolute left-0 z-40 mt-1 flex w-max flex-wrap items-center gap-1 rounded border border-[#1658B0] bg-white p-1 shadow">
           <input autoFocus data-fecha-texto aria-label={`Elegir ${etiqueta.toLowerCase()}`} inputMode="numeric" placeholder="dd/mm/aaaa" value={textoVisible(borrador)} onChange={(event) => { onBorrador(conBarras(event.target.value)); setAviso(null) }} onKeyDown={(event) => { if (event.key === "Enter") { const iso = interpretarFecha(event.currentTarget.value); if (iso) { event.preventDefault(); confirmar(event.currentTarget.value) } else if (event.currentTarget.value.trim()) setAviso(mensajeFecha(event.currentTarget.value)) } if (event.key === "Escape") onCerrar() }} className="h-8 w-28 rounded border border-[#E4E7EC] px-1 text-sm" />
@@ -389,7 +398,7 @@ function Barra({ valor }: { valor: number }) {
 }
 
 function BloqueEntregable({
-  entregable, plegado, onPlegar, filas, todas, proyecto, proyectos, entregables, responsables, sobre, altas, onCrear, onCambio, onRenombrar, onMover, actorId,
+  entregable, plegado, onPlegar, filas, todas, proyecto, proyectos, entregables, responsables, marcas = {}, sobre, altas, onCrear, onCambio, onRenombrar, onMover, actorId,
 }: {
   entregable: EntregableVista | null
   plegado: boolean
@@ -400,6 +409,7 @@ function BloqueEntregable({
   proyectos: ProyectoPlan[]
   entregables: EntregableVista[]
   responsables: ResponsablePlan[]
+  marcas?: Record<string, string>
   sobre: string | null
   altas: MutableRefObject<Record<string, HTMLInputElement | null>>
   onCrear: (proyectoId: string, entregableId: string | null, titulo: string, campo: HTMLInputElement, parentId?: string | null) => Promise<void>
@@ -463,7 +473,7 @@ function BloqueEntregable({
         />
       ) : null}
       {plegado ? null : filas.map((fila) => (
-        <Fila key={fila.id} fila={fila} hijas={todas.filter((item) => item.parentId === fila.id)} nivel={0} proyecto={proyecto} proyectos={proyectos} entregables={entregables} responsables={responsables} sobre={sobre} onCambio={onCambio} onCrear={onCrear} onMover={onMover} actorId={actorId} />
+        <Fila key={fila.id} fila={fila} hijas={todas.filter((item) => item.parentId === fila.id)} nivel={0} proyecto={proyecto} proyectos={proyectos} entregables={entregables} responsables={responsables} marcas={marcas} sobre={sobre} onCambio={onCambio} onCrear={onCrear} onMover={onMover} actorId={actorId} />
       ))}
       {plegado ? null : <div className="px-3 py-1.5">
         <input
@@ -485,7 +495,7 @@ function BloqueEntregable({
 }
 
 function Fila({
-  fila, hijas, nivel, proyecto, proyectos, entregables, responsables, sobre, onCambio, onCrear, onMover, actorId,
+  fila, hijas, nivel, proyecto, proyectos, entregables, responsables, marcas = {}, sobre, onCambio, onCrear, onMover, actorId,
 }: {
   fila: FilaPlan
   hijas: FilaPlan[]
@@ -494,6 +504,7 @@ function Fila({
   proyectos: ProyectoPlan[]
   entregables: EntregableVista[]
   responsables: ResponsablePlan[]
+  marcas?: Record<string, string>
   sobre: string | null
   onCambio: Dispatch<SetStateAction<FilaPlan[]>>
   onCrear: (proyectoId: string, entregableId: string | null, titulo: string, campo: HTMLInputElement, parentId?: string | null) => Promise<void>
@@ -635,8 +646,8 @@ function Fila({
             </span>
           ) : null}
         </span>
-        <EditorFecha campo="inicio" abierta={fecha === "inicio"} valor={fila.inicio} color={CLASE_FECHA[colorFechaActividad(fila.inicio, false, fila.estado === "HECHA", hoyIso())]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(fila.inicio ?? ""); setFecha("inicio") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ inicio: valor }, { id: fila.id, fechaInicio: valor }) }} />
-        <EditorFecha campo="fin" abierta={fecha === "fin"} valor={fila.fin} fueraDeHorario={avisoFin} color={CLASE_FECHA[colorFechaActividad(fila.fin, true, fila.estado === "HECHA", hoyIso())]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(fila.fin ?? ""); setFecha("fin") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ fin: valor }, { id: fila.id, fechaFin: valor }) }} />
+        <EditorFecha campo="inicio" abierta={fecha === "inicio"} valor={fila.inicio} marca={fila.inicio ? marcas[fila.inicio] || "" : ""} color={CLASE_FECHA[colorFechaActividad(fila.inicio, false, fila.estado === "HECHA", hoyIso())]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(fila.inicio ?? ""); setFecha("inicio") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ inicio: valor }, { id: fila.id, fechaInicio: valor }) }} />
+        <EditorFecha campo="fin" abierta={fecha === "fin"} valor={fila.fin} marca={fila.fin ? marcas[fila.fin] || "" : ""} fueraDeHorario={avisoFin} color={CLASE_FECHA[colorFechaActividad(fila.fin, true, fila.estado === "HECHA", hoyIso())]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(fila.fin ?? ""); setFecha("fin") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ fin: valor }, { id: fila.id, fechaFin: valor }) }} />
         <span ref={(nodo) => { kpiPop.caja.current = nodo }} className="relative min-w-0">
           <span className="flex min-w-0 flex-col">
             <button ref={kpiPop.disparador} type="button" className={`flex w-full min-w-0 items-center gap-1 text-left text-[11px] leading-tight ${texto ? "text-[#1658B0]" : "text-[#98A2B3]"}`} title={texto || "KPI de éxito"} aria-label={texto ? `KPI de éxito ${texto}` : "KPI de éxito"} onClick={(event) => { anclaKpi.current = event.currentTarget; if (texto) { setEditandoExito(true); setKpi(false) } else setKpi((valor) => !valor) }}>
@@ -712,7 +723,7 @@ function Fila({
       </div>
       {nivel === 0 && abierta ? (
         <div>
-          {hijas.map((hija) => <Fila key={hija.id} fila={hija} hijas={[]} nivel={1} proyecto={proyecto} proyectos={proyectos} entregables={entregables} responsables={responsables} sobre={sobre} onCambio={onCambio} onCrear={onCrear} onMover={onMover} actorId={actorId} />)}
+          {hijas.map((hija) => <Fila key={hija.id} fila={hija} hijas={[]} nivel={1} proyecto={proyecto} proyectos={proyectos} entregables={entregables} responsables={responsables} marcas={marcas} sobre={sobre} onCambio={onCambio} onCrear={onCrear} onMover={onMover} actorId={actorId} />)}
           <div className="px-3 py-1" style={{ paddingLeft: 36 }}>
             <input
               aria-label={`Subtarea de ${fila.actividad}`}

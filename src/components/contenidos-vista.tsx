@@ -1,9 +1,10 @@
 "use client"
 
 import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react"
+import { useRouter } from "next/navigation"
 import Link from "next/link"
 import Image from "next/image"
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, ClapperboardIcon, ClockIcon, ExternalLinkIcon, GalleryHorizontalIcon, ImageIcon, PlayIcon } from "lucide-react"
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, ClapperboardIcon, ClockIcon, ExternalLinkIcon, FlagIcon, GalleryHorizontalIcon, ImageIcon, MoreHorizontalIcon, PlayIcon, PlusIcon, TagIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Avatar } from "@/components/iconos-planer"
 import { useCerrarPopover } from "@/components/use-cerrar-popover"
@@ -28,11 +29,14 @@ import {
 } from "@/lib/contenidos"
 import { alternarHecha } from "@/lib/plan-trabajo"
 import { resumenHorario, trabajaEseDia, type DiaHorario } from "@/lib/horario"
+import type { MarcaFecha } from "@/lib/fechas-especiales"
+import { archivarPiezaAction, crearPiezaContenidoAction, moverPiezaAction, reasignarPiezaAction, renombrarPiezaAction, restaurarPiezaAction } from "@/server/contenidos-acciones"
 import { guardarCeldaAction, guardarLinkVideoAction } from "@/server/plan-actions"
 
 type Responsable = { id: string; name: string; teams: string[]; horario?: DiaHorario[] }
 
-export function ContenidosVista({ filas: iniciales, responsables, actorId }: { filas: FilaContenido[]; responsables: Responsable[]; actorId: string }) {
+export function ContenidosVista({ filas: iniciales, responsables, actorId, proyectoId = "", puedeAgregar = false, marcas = [] }: { filas: FilaContenido[]; responsables: Responsable[]; actorId: string; proyectoId?: string; puedeAgregar?: boolean; marcas?: MarcaFecha[] }) {
+  const router = useRouter()
   const [filas, setFilas] = useState(iniciales)
   const [lunes, setLunes] = useState(() => semanaInicial(iniciales))
   const [frente, setFrente] = useState("")
@@ -86,12 +90,54 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId }: { f
   const tarjetas = tarjetasPersona(enSemana, hoy, habiles)
   const semanaActual = lunes === lunesDe(hoy)
   const [domingoAbierto, setDomingoAbierto] = useState(false)
-  useEffect(() => { setDomingoAbierto(false) }, [lunes])
+  const [alta, setAlta] = useState<string | null>(null)
+  const [tituloAlta, setTituloAlta] = useState("")
+  const [responsableAlta, setResponsableAlta] = useState(actorId)
+  useEffect(() => { setDomingoAbierto(false); setAlta(null) }, [lunes])
   const domingoColapsado = visibles.every((fila) => fila.fechaEntrega !== domingo) && !domingoAbierto
+  const diasSemana = Array.from({ length: 7 }, (_, indice) => sumarDias(lunes, indice))
+  async function guardarAlta(dia: string) {
+    const titulo = tituloAlta.trim()
+    if (titulo.length < 3) { toast.error("Escriba al menos 3 caracteres."); return }
+    const resultado = await crearPiezaContenidoAction({ proyectoId, titulo, fecha: dia, responsableId: responsableAlta || null })
+    if (!resultado.ok) { toast.error(resultado.error); return }
+    setFilas((lista) => [...lista, resultado.pieza])
+    setAlta(null)
+    setTituloAlta("")
+    router.refresh()
+  }
+  async function renombrar(fila: FilaContenido, titulo: string) {
+    const resultado = await renombrarPiezaAction({ tareaId: fila.tareaId, titulo })
+    if (!resultado.ok) { toast.error(resultado.error); return }
+    actualizar(fila.tareaId, { titulo: resultado.titulo || titulo })
+  }
+  async function moverTarjeta(tareaId: string, fecha: string) {
+    const previa = filas.find((fila) => fila.tareaId === tareaId)
+    if (!previa || previa.fechaEntrega === fecha) return
+    actualizar(tareaId, { fechaEntrega: fecha })
+    const resultado = await moverPiezaAction({ tareaId, fecha })
+    if (!resultado.ok) { toast.error(resultado.error); actualizar(tareaId, { fechaEntrega: previa.fechaEntrega }) }
+  }
+  async function cambiarResponsable(fila: FilaContenido, responsableId: string) {
+    const personaElegida = responsables.find((item) => item.id === responsableId)
+    const resultado = await reasignarPiezaAction({ tareaId: fila.tareaId, responsableId })
+    if (!resultado.ok) { toast.error(resultado.error); return }
+    actualizar(fila.tareaId, { responsableId: resultado.responsableId, responsable: resultado.responsable || personaElegida?.name || "Sin asignar" })
+  }
+  async function eliminar(fila: FilaContenido) {
+    setFilas((lista) => lista.filter((item) => item.tareaId !== fila.tareaId))
+    const resultado = await archivarPiezaAction(fila.tareaId)
+    if (!resultado.ok) { toast.error(resultado.error); setFilas((lista) => [...lista, fila]); return }
+    toast.success("Pieza eliminada.", {
+      duration: 6000,
+      action: { label: "Deshacer", onClick: () => { setFilas((lista) => lista.some((item) => item.tareaId === fila.tareaId) ? lista : [...lista, fila]); void restaurarPiezaAction(fila.tareaId) } },
+    })
+  }
   return (
     <div data-testid="vista-contenidos" data-actor={actorId} className="space-y-4">
       <header>
         <h1 className="font-heading text-3xl text-[#15122A]">Plan de contenidos · {mes}</h1>
+        <Link href="/fechas" className="text-sm text-[#1658B0] hover:underline">Fechas especiales</Link>
       </header>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" data-testid="semana-anterior" aria-label="Semana anterior" className="inline-flex size-8 items-center justify-center rounded-md border border-[#E4E7EC]" onClick={() => setLunes(sumarDias(lunes, -7))}><ChevronLeftIcon className="size-4" /></button>
@@ -148,8 +194,12 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId }: { f
             const colapsada = indice === 6 && domingoColapsado
             const agenda = responsables.find((item) => item.id === persona)?.horario || []
             const noTrabaja = agenda.length > 0 && !trabajaEseDia(agenda, dia)
+            const marcasDia = marcas.filter((marca) => marca.fecha === dia)
+            const festivo = marcasDia.some((marca) => marca.tipo === "FESTIVO")
+            const nombresMarca = marcasDia.map((marca) => marca.nombre).join(" · ")
+            const fondo = dia === hoy ? "border-[#1658B0] bg-[#F4F8FE]" : festivo ? "border-[#E7E1D6] bg-[#F6F3EE]" : noTrabaja ? "border-[#E4E7EC] bg-[#F6F4F0]" : "border-[#E4E7EC] bg-white"
             return (
-              <section key={dia} data-testid={`columna-${dia}`} data-colapsada={colapsada ? "1" : "0"} data-no-laboral={noTrabaja ? "1" : "0"} className={`${colapsada ? "w-10 min-w-10" : "min-w-[220px] min-[900px]:min-w-0"} shrink-0 rounded-xl border p-2 ${dia === hoy ? "border-[#1658B0] bg-[#F4F8FE]" : noTrabaja ? "border-[#E4E7EC] bg-[#F6F4F0]" : "border-[#E4E7EC] bg-white"}`}>
+              <section key={dia} data-testid={`columna-${dia}`} data-colapsada={colapsada ? "1" : "0"} data-no-laboral={noTrabaja ? "1" : "0"} data-festivo={festivo ? "1" : "0"} className={`group/dia ${colapsada ? "w-10 min-w-10" : "min-w-[220px] min-[900px]:min-w-0"} shrink-0 rounded-xl border p-2 ${fondo}`} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move" }} onDrop={(event) => { event.preventDefault(); const id = event.dataTransfer.getData("text/plain"); if (id) void moverTarjeta(id, dia) }}>
                 {colapsada ? (
                   <button type="button" aria-label="Expandir domingo" className="flex h-full min-h-24 w-full flex-col items-center justify-center gap-2 text-[11px] font-medium text-[#3d4a63]" onClick={() => setDomingoAbierto(true)}>
                     <span className="[writing-mode:vertical-rl]">Domingo</span>
@@ -157,13 +207,26 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId }: { f
                 ) : (
                   <>
                     <header className="mb-2 flex items-center justify-between gap-1 text-xs font-medium capitalize">
-                      <span>{etiquetaDia(dia).split(" ").slice(0, 2).join(" ")}</span>
+                      <span className="inline-flex items-center gap-1">
+                        {etiquetaDia(dia).split(" ").slice(0, 2).join(" ")}
+                        {nombresMarca ? <span title={nombresMarca} data-testid={`marca-${dia}`} className="inline-flex text-[#8A7355]">{festivo ? <FlagIcon className="size-3" /> : <TagIcon className="size-3" />}</span> : null}
+                      </span>
                       {noTrabaja ? <span className="text-[10px] text-[#98A2B3]">no trabaja</span> : null}
+                      {puedeAgregar && proyectoId ? <button type="button" data-testid={`agregar-${dia}`} aria-label={`Agregar pieza el ${dia}`} className="inline-flex size-5 items-center justify-center rounded text-[#1658B0] opacity-0 group-hover/dia:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100" onClick={() => { setAlta(dia); setTituloAlta(""); setResponsableAlta(persona || actorId) }}><PlusIcon className="size-3.5" /></button> : null}
                       {indice === 6 && delDia.length === 0 ? <button type="button" aria-label="Contraer domingo" className="text-[10px] text-[#98A2B3]" onClick={() => setDomingoAbierto(false)}>Contraer</button> : null}
                       {dia < hoy && atrasadas > 0 ? <span className="rounded bg-red-50 px-1 text-[10px] font-medium text-red-700">{atrasadas} {atrasadas === 1 ? "atrasado" : "atrasados"}</span> : null}
                     </header>
                     <div className="grid gap-2">
-                      {delDia.map((fila) => <TarjetaPieza key={fila.tareaId} fila={fila} pedir={pidiendo === fila.tareaId} alinear={indice >= 4 ? "derecha" : "izquierda"} onMarcar={() => marcar(fila)} onCerrar={() => setPidiendo(null)} onGuardado={(url) => { actualizar(fila.tareaId, { linkVideo: url }); setPidiendo(null) }} />)}
+                      {alta === dia ? (
+                        <span className="grid gap-1 rounded-lg border border-[#1658B0] bg-white p-2" onKeyDown={(event) => { if (event.key === "Escape") setAlta(null) }}>
+                          <input autoFocus aria-label={`Nueva pieza el ${dia}`} value={tituloAlta} placeholder="Título y Enter" className="h-7 rounded border border-[#1658B0] px-1 text-xs" onChange={(event) => setTituloAlta(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void guardarAlta(dia) } }} />
+                          <select aria-label="Responsable de la pieza nueva" value={responsableAlta} className="h-7 rounded border border-[#E4E7EC] px-1 text-xs" onChange={(event) => setResponsableAlta(event.target.value)}>
+                            {responsables.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                          </select>
+                          <button type="button" aria-label="Guardar pieza" className="inline-flex size-7 items-center justify-center rounded bg-[#1658B0] text-white" onClick={() => { void guardarAlta(dia) }}><CheckIcon className="size-3.5" /></button>
+                        </span>
+                      ) : null}
+                      {delDia.map((fila) => <TarjetaPieza key={fila.tareaId} fila={fila} pedir={pidiendo === fila.tareaId} alinear={indice >= 4 ? "derecha" : "izquierda"} dias={diasSemana} responsables={responsables} onMarcar={() => marcar(fila)} onCerrar={() => setPidiendo(null)} onGuardado={(url) => { actualizar(fila.tareaId, { linkVideo: url }); setPidiendo(null) }} onRenombrar={(titulo) => { void renombrar(fila, titulo) }} onMover={(fecha) => { void moverTarjeta(fila.tareaId, fecha) }} onResponsable={(id) => { void cambiarResponsable(fila, id) }} onEliminar={() => { void eliminar(fila) }} />)}
                     </div>
                   </>
                 )}
@@ -304,14 +367,20 @@ function Miniatura({ href, src, origen, codigo }: { href: string; src: string | 
   )
 }
 
-function TarjetaPieza({ fila, pedir, alinear, onMarcar, onGuardado, onCerrar }: { fila: FilaContenido; pedir: boolean; alinear: "izquierda" | "derecha"; onMarcar: () => void; onGuardado: (url: string) => void; onCerrar: () => void }) {
+function TarjetaPieza({ fila, pedir, alinear, dias, responsables, onMarcar, onGuardado, onCerrar, onRenombrar, onMover, onResponsable, onEliminar }: { fila: FilaContenido; pedir: boolean; alinear: "izquierda" | "derecha"; dias: string[]; responsables: Responsable[]; onMarcar: () => void; onGuardado: (url: string) => void; onCerrar: () => void; onRenombrar: (titulo: string) => void; onMover: (fecha: string) => void; onResponsable: (id: string) => void; onEliminar: () => void }) {
   const pintura = FRENTE_TARJETA[fila.frente] || { borde: "#98A2B3", fondo: "#F8FAFD" }
   const mini = miniaturaVideo(fila.linkVideo || "")
   const [abierto, setAbierto] = useState(false)
+  const [editando, setEditando] = useState(false)
+  const [titulo, setTitulo] = useState(fila.titulo)
+  const [menu, setMenu] = useState(false)
+  const [gente, setGente] = useState(false)
+  const [confirmar, setConfirmar] = useState(false)
   useEffect(() => { if (pedir) setAbierto(true) }, [pedir])
   function cerrar() { setAbierto(false); onCerrar() }
+  const gestionar = Boolean(fila.puedeGestionar)
   return (
-    <article data-testid={`pieza-${fila.codigo}`} className="relative rounded-lg border border-[#E4E7EC] text-xs" style={{ borderLeftWidth: 4, borderLeftColor: pintura.borde, background: pintura.fondo }}>
+    <article data-testid={`pieza-${fila.codigo}`} draggable={gestionar} onDragStart={(event) => { event.dataTransfer.setData("text/plain", fila.tareaId); event.dataTransfer.effectAllowed = "move" }} className="relative rounded-lg border border-[#E4E7EC] text-xs" style={{ borderLeftWidth: 4, borderLeftColor: pintura.borde, background: pintura.fondo }}>
       <div className="relative aspect-video w-full">
         <div className="absolute inset-0 overflow-hidden">
         {mini ? <Miniatura href={mini.href} src={mini.src} origen={mini.origen} codigo={fila.codigo} /> : (
@@ -323,10 +392,43 @@ function TarjetaPieza({ fila, pedir, alinear, onMarcar, onGuardado, onCerrar }: 
         </div>
       </div>
       <div className="grid gap-1 p-2">
-        <Link href={`/plan/tarea/${fila.tareaId}`} title={fila.titulo} className="line-clamp-2 min-h-8 font-medium leading-snug text-[#15122A]">{fila.titulo}</Link>
-        <span className="flex items-center justify-between gap-1">
-          <span className="inline-flex items-center gap-1"><IconoTipoPieza tipo={fila.tipo} /><Avatar nombre={fila.responsableId || fila.invitacionPendiente ? fila.responsable : "?"} /></span>
-          <button type="button" aria-label={fila.estado === "HECHA" ? `Volver a pendiente ${fila.codigo}` : `Marcar hecha ${fila.codigo}`} aria-pressed={fila.estado === "HECHA"} className={`inline-flex size-5 items-center justify-center rounded border ${fila.estado === "HECHA" ? "border-[#16A34A] bg-[#16A34A] text-white" : "border-[#E4E7EC] bg-white text-transparent"}`} onClick={onMarcar}><CheckIcon className="size-3.5" /></button>
+        {gestionar && editando ? (
+          <span className="flex items-center gap-1">
+            <input autoFocus aria-label={`Renombrar ${fila.codigo}`} value={titulo} className="h-7 min-w-0 flex-1 rounded border border-[#1658B0] px-1" onChange={(event) => setTitulo(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); setEditando(false); onRenombrar(titulo) } if (event.key === "Escape") { setTitulo(fila.titulo); setEditando(false) } }} />
+            <button type="button" aria-label={`Guardar nombre de ${fila.codigo}`} className="inline-flex size-6 items-center justify-center rounded bg-[#1658B0] text-white" onClick={() => { setEditando(false); onRenombrar(titulo) }}><CheckIcon className="size-3" /></button>
+          </span>
+        ) : gestionar ? (
+          <button type="button" title={fila.titulo} className="line-clamp-2 min-h-8 text-left font-medium leading-snug text-[#15122A]" onClick={() => { setTitulo(fila.titulo); setEditando(true) }}>{fila.titulo}</button>
+        ) : (
+          <Link href={`/plan/tarea/${fila.tareaId}`} title={fila.titulo} className="line-clamp-2 min-h-8 font-medium leading-snug text-[#15122A]">{fila.titulo}</Link>
+        )}
+        <span className="relative flex items-center justify-between gap-1">
+          <span className="inline-flex items-center gap-1">
+            <IconoTipoPieza tipo={fila.tipo} />
+            <button type="button" aria-label={`Responsable ${fila.responsable}`} className="rounded-full" disabled={!gestionar} onClick={() => setGente((valor) => !valor)}><Avatar nombre={fila.responsableId || fila.invitacionPendiente ? fila.responsable : "?"} /></button>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            {gestionar ? <button type="button" aria-label={`Acciones de ${fila.codigo}`} aria-expanded={menu} className="inline-flex size-5 items-center justify-center rounded text-[#667085]" onClick={() => { setMenu((valor) => !valor); setConfirmar(false) }}><MoreHorizontalIcon className="size-3.5" /></button> : null}
+            <button type="button" aria-label={fila.estado === "HECHA" ? `Volver a pendiente ${fila.codigo}` : `Marcar hecha ${fila.codigo}`} aria-pressed={fila.estado === "HECHA"} className={`inline-flex size-5 items-center justify-center rounded border ${fila.estado === "HECHA" ? "border-[#16A34A] bg-[#16A34A] text-white" : "border-[#E4E7EC] bg-white text-transparent"}`} onClick={onMarcar}><CheckIcon className="size-3.5" /></button>
+          </span>
+          {gente ? (
+            <span className="absolute bottom-full left-0 z-30 mb-1 grid max-h-40 w-40 overflow-auto rounded-md border border-[#E4E7EC] bg-white p-1 shadow">
+              {responsables.map((item) => <button type="button" key={item.id} className="truncate rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setGente(false); onResponsable(item.id) }}>{item.name}</button>)}
+            </span>
+          ) : null}
+          {menu ? (
+            <span role="menu" className="absolute right-0 bottom-full z-30 mb-1 grid w-44 rounded-md border border-[#E4E7EC] bg-white p-1 shadow">
+              <span className="px-2 pt-1 text-[10px] text-[#98A2B3]">Mover a…</span>
+              {dias.map((dia) => <button type="button" role="menuitem" key={dia} className="rounded px-2 py-1 text-left capitalize hover:bg-[#E7F0FB]" onClick={() => { setMenu(false); onMover(dia) }}>{etiquetaDia(dia)}</button>)}
+              <Link href={`/plan/tarea/${fila.tareaId}`} className="rounded px-2 py-1 text-[#1658B0] hover:bg-[#E7F0FB]">Abrir</Link>
+              {confirmar ? (
+                <span className="flex items-center gap-1 px-2 py-1">¿Eliminar?
+                  <button type="button" aria-label="Confirmar eliminar" className="inline-flex size-6 items-center justify-center rounded bg-red-700 text-white" onClick={() => { setMenu(false); onEliminar() }}><CheckIcon className="size-3" /></button>
+                  <button type="button" aria-label="Cancelar eliminar" className="inline-flex size-6 items-center justify-center rounded border border-[#E4E7EC]" onClick={() => setConfirmar(false)}><XIcon className="size-3" /></button>
+                </span>
+              ) : <button type="button" role="menuitem" className="rounded px-2 py-1 text-left text-red-700 hover:bg-red-50" onClick={() => setConfirmar(true)}>Eliminar</button>}
+            </span>
+          ) : null}
         </span>
       </div>
       {abierto ? <PopoverLink fila={fila} alinear={alinear} onGuardado={(url) => { onGuardado(url); setAbierto(false) }} onCerrar={cerrar} /> : null}

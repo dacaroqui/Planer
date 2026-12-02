@@ -27,6 +27,14 @@ vi.mock("@/server/tareas-texto-actions", () => ({
   proponerTareasTextoAction: vi.fn(),
   crearTareasTextoAction: vi.fn(),
 }))
+vi.mock("@/server/contenidos-acciones", () => ({
+  crearPiezaContenidoAction: vi.fn(),
+  renombrarPiezaAction: vi.fn(),
+  moverPiezaAction: vi.fn(),
+  reasignarPiezaAction: vi.fn(),
+  archivarPiezaAction: vi.fn(),
+  restaurarPiezaAction: vi.fn(),
+}))
 
 import { PlanTrabajo } from "@/components/plan-trabajo"
 

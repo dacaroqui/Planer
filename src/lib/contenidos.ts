@@ -20,6 +20,8 @@ export type FilaContenido = {
   invitacionPendiente?: boolean
   responsablePendienteEmail?: string | null
   puedeEditar: boolean
+  puedeGestionar?: boolean
+  creadoPorId?: string
   videosPorDia: number
   observaciones: ObservacionVista[]
   enlaces: EnlaceVista[]

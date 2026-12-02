@@ -8,6 +8,7 @@ export const NOMBRES_MIGA: Record<string, string> = {
   proyectos: "Proyectos",
   planner: "Planner",
   plan: "Plan de trabajo",
+  fechas: "Fechas especiales",
   objetivos: "Objetivos",
   informes: "Informe semanal",
   kpis: "KPIs",

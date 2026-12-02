@@ -8,6 +8,7 @@ import {
   HelpCircleIcon,
   ChartColumnIcon,
   ClipboardListIcon,
+  CalendarDaysIcon,
   GaugeIcon,
   LayoutDashboardIcon,
   TargetIcon,
@@ -131,6 +132,7 @@ export function Marco({
             {puedeBandeja ? <Enlace href="/bandeja" activo={path.startsWith("/bandeja")} etiqueta="Bandeja de respuesta" icono={<InboxIcon className="size-4" />} compacta={!abierta} /> : null}
             {puedeCola ? <Enlace href="/cola" activo={path.startsWith("/cola")} etiqueta="Cola de entrada" icono={<FilterIcon className="size-4" />} compacta={!abierta} /> : null}
             {rendimiento ? <Enlace href="/rendimiento" activo={path.startsWith("/rendimiento")} etiqueta={rendimiento === "propio" ? "Mi rendimiento" : "Rendimiento"} icono={<ChartColumnIcon className="size-4" />} compacta={!abierta} /> : null}
+            {puedePlanner ? <Enlace href="/fechas" activo={path.startsWith("/fechas")} etiqueta="Fechas especiales" icono={<CalendarDaysIcon className="size-4" />} compacta={!abierta} /> : null}
             <Enlace href="/mis-solicitudes" activo={path.startsWith("/mis-solicitudes")} etiqueta="Mis solicitudes" icono={<ClockIcon className="size-4" />} compacta={!abierta} />
           </GrupoMenu>
           {puedePlanner || puedeVerMatriz(actor) ? (
@@ -261,7 +263,7 @@ function Usuario({ actor }: { actor: Actor }) {
 }
 
 const RUTAS_GRUPO: Record<string, string[]> = {
-  seguimiento: ["/panel", "/planner", "/paneles", "/gerencia", "/tablero", "/bandeja", "/cola", "/rendimiento", "/mis-solicitudes"],
+  seguimiento: ["/panel", "/planner", "/paneles", "/gerencia", "/tablero", "/bandeja", "/cola", "/rendimiento", "/fechas", "/mis-solicitudes"],
   objetivos: ["/objetivos", "/informes", "/kpis"],
   equipo: ["/personas"],
   configuracion: ["/admin"],

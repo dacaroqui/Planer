@@ -17,6 +17,7 @@ import {
 } from "@/lib/plan-trabajo"
 import { crearActividadAction, crearProyectoPlanAction } from "@/server/plan-actions"
 import type { DiaHorario } from "@/lib/horario"
+import type { MarcaFecha } from "@/lib/fechas-especiales"
 
 type ProyectoPlan = { id: string; name: string; team: string | null; area: string; inicio: string; fin: string; puedeEditar?: boolean }
 type ResponsablePlan = { id: string; name: string; teams: string[]; horario?: DiaHorario[] }
@@ -31,6 +32,9 @@ export function PlanTrabajo({
   entregables = [],
   contenidos = [],
   actorId = "",
+  marcas = [],
+  proyectoContenidoId = "",
+  puedeAgregar = false,
 }: {
   filas: FilaPlan[]
   proyectos: ProyectoPlan[]
@@ -41,6 +45,9 @@ export function PlanTrabajo({
   entregables?: { id: string; proyectoId: string; nombre: string; fecha: string | null; orden: number }[]
   contenidos?: FilaContenido[]
   actorId?: string
+  marcas?: MarcaFecha[]
+  proyectoContenidoId?: string
+  puedeAgregar?: boolean
 }) {
   const [vista, setVista] = useState<"plan" | "contenidos">("plan")
   const [q, setQ] = useState("")
@@ -112,7 +119,7 @@ export function PlanTrabajo({
       ) : null}
       {agregar ? <FormularioActividad proyectos={proyectos} proyectoId={agregar === "global" ? undefined : agregar} responsables={responsables} onClose={() => setAgregar(null)} /> : null}
       {nuevo ? <ProyectoNuevo empresaId={empresaId} equipos={equipos} onClose={() => setNuevo(false)} /> : null}
-      {vista === "contenidos" ? <ContenidosVista filas={contenidos} responsables={responsables} actorId={actorId} /> : (
+      {vista === "contenidos" ? <ContenidosVista filas={contenidos} responsables={responsables} actorId={actorId} proyectoId={proyectoContenidoId} puedeAgregar={puedeAgregar} marcas={marcas} /> : (
         <>
           <div className="flex flex-wrap items-center gap-2">
             <label className="relative">
@@ -141,7 +148,7 @@ export function PlanTrabajo({
           {grupos.length === 0 ? (
             <EstadoVacio compacto titulo="Ninguna actividad coincide" texto="Quite un filtro o busque con otras palabras." />
           ) : (
-            <PlanCompacto filas={visibles} proyectos={grupos.map((grupo) => grupo.proyecto)} entregables={entregables} enfocar={enfocar} responsables={responsables} actorId={actorId} onDetalles={(proyectoId) => setAgregar(proyectoId)} />
+            <PlanCompacto filas={visibles} proyectos={grupos.map((grupo) => grupo.proyecto)} entregables={entregables} enfocar={enfocar} responsables={responsables} actorId={actorId} marcas={marcas} onDetalles={(proyectoId) => setAgregar(proyectoId)} />
           )}
         </>
       )}
