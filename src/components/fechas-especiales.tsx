@@ -7,6 +7,8 @@ import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, Trash2Icon, XIcon } from 
 import { toast } from "sonner"
 import { DateTime } from "luxon"
 import type { EspacioFecha, TipoFecha } from "@/lib/fechas-especiales"
+import { fechaVisible } from "@/lib/fecha-es"
+import { CampoFecha } from "@/components/campo-fecha"
 import { eliminarFechaEspecialAction, guardarFechaEspecialAction } from "@/server/fechas-acciones"
 
 export type FilaFecha = {
@@ -65,7 +67,7 @@ export function FechasMes({ mes, filas, puedeEditar }: { mes: string; filas: Fil
           <li key={fila.id}><EditorFechaEspecial inicial={fila} onCerrar={() => setEditando(null)} onGuardar={(valor) => { void guardar({ ...fila, ...valor }) }} /></li>
         ) : (
           <li key={fila.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#E4E7EC] bg-white px-3 py-2 text-sm">
-            <span className="w-16 text-[#3d4a63]">{fila.fecha.slice(8)} {DateTime.fromISO(fila.fecha, { zone: "utc" }).setLocale("es").toFormat("LLL")}</span>
+            <span className="w-24 text-[#3d4a63]">{fechaVisible(fila.fecha)}</span>
             <button type="button" className="min-w-0 flex-1 text-left font-medium text-[#15122A]" disabled={!puedeEditar} onClick={() => setEditando(fila.id)}>{fila.nombre}</button>
             <span className="rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[11px] text-[#3d4a63]">{TIPOS.find((item) => item.id === fila.tipo)?.label}</span>
             <span className="text-xs text-[#98A2B3]">{ESPACIOS.find((item) => item.id === fila.espacio)?.label}{fila.recurrente ? " · cada año" : ""}{fila.nota ? ` · ${fila.nota}` : ""}</span>
@@ -89,7 +91,7 @@ function EditorFechaEspecial({ inicial, onCerrar, onGuardar }: { inicial: FilaFe
   function guardar() { onGuardar({ fecha, nombre, tipo, espacio, recurrente, nota }) }
   return (
     <span className="flex flex-wrap items-center gap-1 rounded-lg border border-[#1658B0] bg-white p-2" onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); guardar() } if (event.key === "Escape") onCerrar() }}>
-      <input type="date" aria-label="Fecha" value={fecha} className="h-8 rounded border border-[#E4E7EC] px-2 text-sm" onChange={(event) => setFecha(event.target.value)} />
+      <CampoFecha aria-label="Fecha" value={fecha} className="h-8 rounded border border-[#E4E7EC] px-2 text-sm" onChange={(event) => setFecha(event.target.value)} />
       <input autoFocus aria-label="Nombre de la fecha" value={nombre} placeholder="Nombre" className="h-8 min-w-40 flex-1 rounded border border-[#1658B0] px-2 text-sm" onChange={(event) => setNombre(event.target.value)} />
       <select aria-label="Tipo" value={tipo} className="h-8 rounded border border-[#E4E7EC] px-2 text-sm" onChange={(event) => setTipo(event.target.value as TipoFecha)}>{TIPOS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select>
       <select aria-label="Espacio" value={espacio} className="h-8 rounded border border-[#E4E7EC] px-2 text-sm" onChange={(event) => setEspacio(event.target.value as EspacioFecha)}>{ESPACIOS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select>

@@ -736,6 +736,10 @@ export async function listarContenidos(actor: Actor) {
       criterioAceptacion: pieza.tarea.criterioAceptacion || "",
       adjuntos: pieza.tarea._count.adjuntos,
       linkVideo: pieza.linkVideo || "",
+      fechaPublicacionPlan: pieza.fechaPublicacionPlan ? pieza.fechaPublicacionPlan.toISOString().slice(0, 10) : null,
+      publicadoEn: pieza.publicadoEn ? pieza.publicadoEn.toISOString() : null,
+      linkPublicacion: pieza.linkPublicacion || "",
+      red: pieza.red || "",
     }]
   })
 }

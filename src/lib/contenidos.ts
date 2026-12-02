@@ -28,6 +28,10 @@ export type FilaContenido = {
   criterioAceptacion: string
   adjuntos?: number
   linkVideo?: string
+  fechaPublicacionPlan?: string | null
+  publicadoEn?: string | null
+  linkPublicacion?: string
+  red?: string
 }
 
 export const FRENTES = ["ESCUELA_CIFES", "LUVANIA", "YOUTUBE_CIFES", "CIFES_CLINICA", "LUVANIA_CLINICA"] as const

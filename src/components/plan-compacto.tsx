@@ -153,6 +153,8 @@ export function PlanCompacto({
     setPliegues(siguiente)
     localStorage.setItem(CLAVE_PLIEGUES, JSON.stringify(siguiente))
   }
+  const [menuProyecto, setMenuProyecto] = useState<string | null>(null)
+  const [textoProyecto, setTextoProyecto] = useState<string | null>(null)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
   const textoMarcas = marcas.reduce<Record<string, string>>((mapa, marca) => {
     mapa[marca.fecha] = mapa[marca.fecha] ? `${mapa[marca.fecha]} · ${marca.nombre}` : marca.nombre
@@ -271,8 +273,15 @@ export function PlanCompacto({
               <Barra valor={pct} />
               <span className={`shrink-0 text-xs font-medium ${COLOR[estado]}`}>{pct}% · {CUMPLIMIENTO_LABEL[estado]}</span>
               <button type="button" className="shrink-0 text-xs font-medium text-[#1658B0]" onClick={() => { if (pliegues.proyectos.includes(proyecto.id)) { cambiarPliegues({ ...pliegues, proyectos: pliegues.proyectos.filter((id) => id !== proyecto.id) }); return } const suelta = altas.current[`${proyecto.id}:sin`]; if (suelta) { suelta.focus(); return } Object.entries(altas.current).find(([clave, nodo]) => clave.startsWith(`${proyecto.id}:`) && nodo)?.[1]?.focus() }}>+ Agregar actividad</button>
-              {proyecto.puedeEditar ? <CrearTareasTexto proyectoId={proyecto.id} inicio={proyecto.inicio} fin={proyecto.fin} personas={responsables.filter((persona) => !proyecto.team || persona.teams.includes(proyecto.team)).map((persona) => ({ id: persona.id, name: persona.name }))} entregables={grupos.map((item) => item.nombre)} /> : null}
-              <button type="button" className="shrink-0 text-xs text-[#3d4a63]" onClick={() => onDetalles(proyecto.id)}>Más detalles</button>
+              <span className="relative">
+                <button type="button" aria-label={`Más de ${proyecto.name}`} aria-expanded={menuProyecto === proyecto.id} className="inline-flex size-7 items-center justify-center rounded text-[#3d4a63]" onClick={() => setMenuProyecto((valor) => valor === proyecto.id ? null : proyecto.id)}>⋯</button>
+                {menuProyecto === proyecto.id ? (
+                  <span role="menu" className="absolute right-0 z-30 mt-1 grid w-56 rounded-md border border-[#E4E7EC] bg-white p-1 text-xs shadow">
+                    <button type="button" role="menuitem" className="rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setMenuProyecto(null); onDetalles(proyecto.id) }}>Más detalles</button>
+                    {proyecto.puedeEditar ? <button type="button" role="menuitem" className="rounded px-2 py-1 text-left text-[#1658B0] hover:bg-[#E7F0FB]" onClick={() => { setMenuProyecto(null); setTextoProyecto(proyecto.id) }}>Crear tareas desde texto</button> : null}
+                  </span>
+                ) : null}
+              </span>
             </header>
             {pliegues.proyectos.includes(proyecto.id) ? null : <>
             {grupos.map((entregable) => (
@@ -298,6 +307,7 @@ export function PlanCompacto({
         </div>
       ) : null}
     </DragOverlay>
+    {textoProyecto ? <CrearTareasTexto abierto onCerrar={() => setTextoProyecto(null)} proyectoId={textoProyecto} inicio={proyectos.find((item) => item.id === textoProyecto)?.inicio || ""} fin={proyectos.find((item) => item.id === textoProyecto)?.fin || ""} personas={responsables.filter((persona) => { const equipo = proyectos.find((item) => item.id === textoProyecto)?.team; return !equipo || persona.teams.includes(equipo) }).map((persona) => ({ id: persona.id, name: persona.name }))} entregables={listaEntregables.filter((item) => item.proyectoId === textoProyecto).map((item) => item.nombre)} /> : null}
     </DndContext>
   )
 }
@@ -366,14 +376,14 @@ export function EditorFecha({
   }
   const isoCalendario = interpretarFecha(borrador) || (fechaCompleta(borrador) ? borrador : "")
   return (
-    <span ref={(nodo) => { pop.caja.current = nodo }} className={`group/fecha relative ${abierta ? "z-40" : ""}`}>
+    <span ref={(nodo) => { pop.caja.current = nodo }} className={`group/fecha relative flex h-full items-center ${abierta ? "z-40" : ""}`}>
       <button ref={pop.disparador} type="button" title={[valor ? fechaCorta(valor) : "Sin fecha", fueraDeHorario, marca].filter(Boolean).join(" · ")} className={`inline-flex w-full items-center gap-1 whitespace-nowrap text-[11px] ${color || "text-[#98A2B3]"} ${pulso ? "animate-pulse" : ""}`} aria-label={etiqueta} onClick={() => abierta ? onCerrar() : onAbrir()}>
         <CalendarIcon className="size-3.5 shrink-0" />
         {valor ? <span data-testid={`fecha-${campo}`}>{fechaVisible(valor)}</span> : null}
         {marca ? <span data-testid={`marca-fecha-${campo}`} title={marca} className="size-1.5 shrink-0 rounded-full bg-[#C4B49A]" /> : null}
         {pulso ? <CheckIcon className="size-3 text-[#16A34A]" /> : null}
       </button>
-      <span className={abierta ? "hidden" : "pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded bg-[#15122A] px-2 py-1 text-[10px] text-white group-hover/fecha:block"}>{etiqueta} {fechaCorta(valor)}{fueraDeHorario ? ` · ${fueraDeHorario}` : ""}{marca ? ` · ${marca}` : ""}</span>
+      <span className={abierta ? "hidden" : "pointer-events-none absolute bottom-full right-0 z-30 mb-1 hidden whitespace-nowrap rounded bg-[#15122A] px-2 py-1 text-[10px] text-white group-hover/fecha:block"}>{etiqueta} {fechaCorta(valor)}{fueraDeHorario ? ` · ${fueraDeHorario}` : ""}{marca ? ` · ${marca}` : ""}</span>
       {abierta ? (
         <span className="absolute left-0 z-40 mt-1 flex w-max flex-wrap items-center gap-1 rounded border border-[#1658B0] bg-white p-1 shadow">
           <input autoFocus data-fecha-texto aria-label={`Elegir ${etiqueta.toLowerCase()}`} inputMode="numeric" placeholder="dd/mm/aaaa" value={textoVisible(borrador)} onChange={(event) => { onBorrador(conBarras(event.target.value)); setAviso(null) }} onKeyDown={(event) => { if (event.key === "Enter") { const iso = interpretarFecha(event.currentTarget.value); if (iso) { event.preventDefault(); confirmar(event.currentTarget.value) } else if (event.currentTarget.value.trim()) setAviso(mensajeFecha(event.currentTarget.value)) } if (event.key === "Escape") onCerrar() }} className="h-8 w-28 rounded border border-[#E4E7EC] px-1 text-sm" />
@@ -615,9 +625,9 @@ function Fila({
           <span className="flex items-center">
             <button ref={gentePop.disparador} type="button" aria-label={`Responsable ${fila.responsable}${fila.invitacionPendiente ? ", invitación pendiente" : ""}`} title={fila.invitacionPendiente ? `${fila.responsable} · invitación pendiente` : fila.responsable} onClick={() => setGente((valor) => !valor)}><Avatar nombre={fila.responsableId || fila.invitacionPendiente ? fila.responsable : "?"} /></button>
             {horarioPersona.length ? (
-              <span className="group/hora relative">
+              <span className="group/hora relative flex h-full items-center">
                 <span tabIndex={0} title={resumenPersona} aria-label={`Horario de ${fila.responsable}`} className="inline-flex text-[#667085]"><ClockIcon className="size-3" /></span>
-                <span className="pointer-events-none absolute bottom-full left-0 z-20 mb-1 hidden whitespace-nowrap rounded bg-[#15122A] px-2 py-1 text-[10px] text-white group-hover/hora:block group-focus-within/hora:block">{resumenPersona}</span>
+                <span className="pointer-events-none absolute bottom-full left-0 z-30 mb-1 hidden whitespace-nowrap rounded bg-[#15122A] px-2 py-1 text-[10px] text-white group-hover/hora:block group-focus-within/hora:block">{resumenPersona}</span>
               </span>
             ) : null}
           </span>

@@ -3,6 +3,8 @@ import { DomainError, PermisoDenegado, type Actor } from "@/lib/domain"
 import { esAdmin } from "@/lib/permissions"
 import { puedeEditarPlan } from "@/lib/plan-trabajo"
 import { prisma } from "@/lib/prisma"
+import { urlPublica } from "@/lib/contenidos"
+import { redDeUrl } from "@/lib/fecha-es"
 import { listarProyectos } from "@/server/proyectos"
 
 function fechaValida(iso: string) {
@@ -145,4 +147,32 @@ export async function restaurarPieza(actor: Actor, tareaId: string) {
   if (!pieza.archivada) return
   await prisma.contenidoPieza.update({ where: { id: pieza.id }, data: { archivada: false } })
   await anotar(pieza.tareaId, actor.id, [{ campo: "restauracion", valorAnterior: "", valorNuevo: "Restauró la pieza" }])
+}
+
+export async function programarPublicacion(actor: Actor, input: { tareaId: string; fecha: string }) {
+  const pieza = await piezaGestionable(actor, input.tareaId)
+  const fecha = fechaValida(input.fecha)
+  const anterior = pieza.fechaPublicacionPlan ? pieza.fechaPublicacionPlan.toISOString().slice(0, 10) : ""
+  if (anterior === input.fecha) return input.fecha
+  await prisma.contenidoPieza.update({ where: { id: pieza.id }, data: { fechaPublicacionPlan: fecha } })
+  await anotar(pieza.tareaId, actor.id, [{ campo: "fechaPublicacion", valorAnterior: anterior, valorNuevo: input.fecha }])
+  return input.fecha
+}
+
+export async function publicarPieza(actor: Actor, input: { tareaId: string; url: string }) {
+  const pieza = await piezaGestionable(actor, input.tareaId)
+  if (pieza.tarea.status !== "HECHA") throw new DomainError("Marque la pieza como hecha antes de publicarla.")
+  const url = urlPublica(input.url)
+  if (!url) throw new DomainError("El enlace debe empezar por http:// o https://.")
+  const red = redDeUrl(url)
+  await prisma.contenidoPieza.update({ where: { id: pieza.id }, data: { linkPublicacion: url, red, publicadoEn: new Date() } })
+  await anotar(pieza.tareaId, actor.id, [{ campo: "publicacion", valorAnterior: pieza.linkPublicacion || "", valorNuevo: url }])
+  return { url, red }
+}
+
+export async function despublicarPieza(actor: Actor, tareaId: string) {
+  const pieza = await piezaGestionable(actor, tareaId)
+  const anterior = pieza.linkPublicacion || ""
+  await prisma.contenidoPieza.update({ where: { id: pieza.id }, data: { linkPublicacion: null, red: null, publicadoEn: null } })
+  await anotar(pieza.tareaId, actor.id, [{ campo: "publicacion", valorAnterior: anterior, valorNuevo: "Deshizo la publicación" }])
 }

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { PlusIcon, SearchIcon } from "lucide-react"
 import { toast } from "sonner"
 import { EstadoVacio } from "@/components/estado-vacio"
+import { CampoFecha } from "@/components/campo-fecha"
 import { ContenidosVista } from "@/components/contenidos-vista"
 import { PlanCompacto } from "@/components/plan-compacto"
 import type { FilaContenido } from "@/lib/contenidos"
@@ -224,10 +225,10 @@ function FormularioActividad({
         <input name="participantes" aria-label="Participantes" placeholder="Nombres separados por coma" className="h-10 w-full rounded-lg border border-[#E4E7EC] bg-white px-2 text-sm" />
       </label>
       <label className="grid gap-1 text-xs font-medium text-[#3d4a63]">Inicio
-        <input name="fechaInicio" type="date" lang="es-CO" aria-label="Fecha de inicio" className="h-10 w-full min-w-[12rem] rounded-lg border border-[#E4E7EC] bg-white px-2 text-sm" />
+        <CampoFecha name="fechaInicio" aria-label="Fecha de inicio" className="h-10 w-full min-w-[12rem] rounded-lg border border-[#E4E7EC] bg-white px-2 text-sm" />
       </label>
       <label className="grid gap-1 text-xs font-medium text-[#3d4a63]">Fin
-        <input name="fechaFin" type="date" lang="es-CO" aria-label="Fecha de fin" className="h-10 w-full min-w-[12rem] rounded-lg border border-[#E4E7EC] bg-white px-2 text-sm" />
+        <CampoFecha name="fechaFin" aria-label="Fecha de fin" className="h-10 w-full min-w-[12rem] rounded-lg border border-[#E4E7EC] bg-white px-2 text-sm" />
       </label>
       <label className="grid gap-1 text-xs font-medium text-[#3d4a63]">Horas estimadas
         <input name="horasEstimadas" inputMode="decimal" aria-label="Horas estimadas" className="h-10 w-full rounded-lg border border-[#E4E7EC] bg-white px-2 text-sm" />
@@ -280,10 +281,10 @@ function ProyectoNuevo({ empresaId, equipos, onClose }: { empresaId: string; equ
         </select>
       </label>
       <label className="grid gap-1 text-xs">Inicio
-        <input name="startsAt" type="date" required aria-label="Inicio del proyecto" className="h-9 rounded-md border border-[#E4E7EC] px-2 text-sm" />
+        <CampoFecha name="startsAt" required aria-label="Inicio del proyecto" className="h-9 rounded-md border border-[#E4E7EC] px-2 text-sm" />
       </label>
       <label className="grid gap-1 text-xs">Fin
-        <input name="targetAt" type="date" required aria-label="Fin del proyecto" className="h-9 rounded-md border border-[#E4E7EC] px-2 text-sm" />
+        <CampoFecha name="targetAt" required aria-label="Fin del proyecto" className="h-9 rounded-md border border-[#E4E7EC] px-2 text-sm" />
       </label>
       <div className="flex items-end gap-2 md:col-span-5">
         <button type="submit" disabled={pending} className="h-9 rounded-md bg-[#1658B0] px-3 text-sm font-medium text-white">Crear proyecto</button>

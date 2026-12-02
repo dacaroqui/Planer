@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { DomainError, PermisoDenegado } from "@/lib/domain"
 import { requireActor } from "@/server/session"
-import { archivarPieza, crearPiezaContenido, moverPieza, reasignarPieza, renombrarPieza, restaurarPieza } from "@/server/contenidos-edicion"
+import { archivarPieza, crearPiezaContenido, despublicarPieza, moverPieza, programarPublicacion, publicarPieza, reasignarPieza, renombrarPieza, restaurarPieza } from "@/server/contenidos-edicion"
 
 function fallo(error: unknown) {
   if (error instanceof PermisoDenegado || error instanceof DomainError) return { ok: false as const, error: error.message }
@@ -74,6 +74,39 @@ export async function restaurarPiezaAction(tareaId: string) {
   const actor = await requireActor()
   try {
     await restaurarPieza(actor, tareaId)
+    refrescar()
+    return { ok: true as const }
+  } catch (error) {
+    return fallo(error)
+  }
+}
+
+export async function programarPublicacionAction(input: { tareaId: string; fecha: string }) {
+  const actor = await requireActor()
+  try {
+    const fecha = await programarPublicacion(actor, input)
+    refrescar()
+    return { ok: true as const, fecha }
+  } catch (error) {
+    return fallo(error)
+  }
+}
+
+export async function publicarPiezaAction(input: { tareaId: string; url: string }) {
+  const actor = await requireActor()
+  try {
+    const publicado = await publicarPieza(actor, input)
+    refrescar()
+    return { ok: true as const, ...publicado }
+  } catch (error) {
+    return fallo(error)
+  }
+}
+
+export async function despublicarPiezaAction(tareaId: string) {
+  const actor = await requireActor()
+  try {
+    await despublicarPieza(actor, tareaId)
     refrescar()
     return { ok: true as const }
   } catch (error) {

@@ -30,7 +30,7 @@ import {
 import { alternarHecha } from "@/lib/plan-trabajo"
 import { resumenHorario, trabajaEseDia, type DiaHorario } from "@/lib/horario"
 import type { MarcaFecha } from "@/lib/fechas-especiales"
-import { archivarPiezaAction, crearPiezaContenidoAction, moverPiezaAction, reasignarPiezaAction, renombrarPiezaAction, restaurarPiezaAction } from "@/server/contenidos-acciones"
+import { archivarPiezaAction, crearPiezaContenidoAction, despublicarPiezaAction, moverPiezaAction, programarPublicacionAction, publicarPiezaAction, reasignarPiezaAction, renombrarPiezaAction, restaurarPiezaAction } from "@/server/contenidos-acciones"
 import { guardarCeldaAction, guardarLinkVideoAction } from "@/server/plan-actions"
 
 type Responsable = { id: string; name: string; teams: string[]; horario?: DiaHorario[] }
@@ -47,25 +47,28 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId, proye
   const [evidencia, setEvidencia] = useState("")
   const [pidiendo, setPidiendo] = useState<string | null>(null)
   const [modo, setModo] = useState<"calendario" | "lista">(() => (typeof window !== "undefined" && localStorage.getItem("contenidos-modo") === "lista" ? "lista" : "calendario"))
+  const [capa, setCapa] = useState<"produccion" | "publicacion">("produccion")
   const puedeFiltrarEvidencia = filas.some((fila) => fila.puedeEditar)
   const hoy = hoyBogota()
   const domingo = sumarDias(lunes, 6)
   useEffect(() => { setFilas(iniciales) }, [iniciales])
   const canales = [...new Set(filas.map((fila) => fila.canal).filter(Boolean))].sort()
+  const fechaDe = (fila: FilaContenido) => capa === "publicacion" ? (fila.fechaPublicacionPlan || fila.fechaEntrega) : fila.fechaEntrega
   const visibles = filas.filter((fila) => {
-    if (fila.fechaEntrega < lunes || fila.fechaEntrega > domingo) return false
+    const fecha = fechaDe(fila)
+    if (fecha < lunes || fecha > domingo) return false
     if (frente && fila.frente !== frente) return false
     if (persona && fila.responsableId !== persona) return false
     if (tipo && fila.tipo !== tipo) return false
     if (canal && fila.canal !== canal) return false
     if (estado === "hecho" && fila.estado !== "HECHA") return false
     if (estado === "pendiente" && fila.estado === "HECHA") return false
-    if (estado === "atrasado" && !atrasada(fila.fechaEntrega, fila.estado, hoy)) return false
+    if (estado === "atrasado" && !atrasada(fecha, fila.estado, hoy)) return false
     if (evidencia === "sin" && fila.linkVideo) return false
     if (evidencia === "con" && !fila.linkVideo) return false
     return true
   })
-  const dias = [...new Set(visibles.map((fila) => fila.fechaEntrega))].sort()
+  const dias = [...new Set(visibles.map((fila) => fechaDe(fila)))].sort()
   const habiles = diasHabiles(lunes, domingo)
   function actualizar(tareaId: string, patch: Partial<FilaContenido>) {
     setFilas((lista) => lista.map((fila) => fila.tareaId === tareaId ? { ...fila, ...patch } : fila))
@@ -84,10 +87,11 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId, proye
     actualizar(fila.tareaId, { estado: siguiente })
     void guardarCeldaAction({ id: fila.tareaId, status: siguiente }).then((resultado) => { if (!resultado.ok) { toast.error(resultado.error); actualizar(fila.tareaId, { estado: fila.estado }) } })
   }
-  const enSemana = deLaSemana(filas, lunes, domingo)
+  const enSemana = filas.filter((fila) => { const fecha = fechaDe(fila); return fecha >= lunes && fecha <= domingo })
+  const dePersona = persona ? enSemana.filter((fila) => fila.responsableId === persona) : enSemana
   const referencia = enSemana.map((fila) => fila.fechaEntrega).sort().at(-1) || lunes
   const mes = new Intl.DateTimeFormat("es-CO", { month: "long", timeZone: "America/Bogota" }).format(new Date(`${referencia}T12:00:00Z`))
-  const tarjetas = tarjetasPersona(enSemana, hoy, habiles)
+  const tarjetas = tarjetasPersona(dePersona, hoy, habiles)
   const semanaActual = lunes === lunesDe(hoy)
   const [domingoAbierto, setDomingoAbierto] = useState(false)
   const [alta, setAlta] = useState<string | null>(null)
@@ -113,10 +117,25 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId, proye
   }
   async function moverTarjeta(tareaId: string, fecha: string) {
     const previa = filas.find((fila) => fila.tareaId === tareaId)
-    if (!previa || previa.fechaEntrega === fecha) return
+    if (!previa || fechaDe(previa) === fecha) return
+    if (capa === "publicacion") {
+      actualizar(tareaId, { fechaPublicacionPlan: fecha })
+      const resultado = await programarPublicacionAction({ tareaId, fecha })
+      if (!resultado.ok) { toast.error(resultado.error); actualizar(tareaId, { fechaPublicacionPlan: previa.fechaPublicacionPlan || null }) }
+      return
+    }
     actualizar(tareaId, { fechaEntrega: fecha })
     const resultado = await moverPiezaAction({ tareaId, fecha })
     if (!resultado.ok) { toast.error(resultado.error); actualizar(tareaId, { fechaEntrega: previa.fechaEntrega }) }
+  }
+  async function publicar(fila: FilaContenido, url: string) {
+    if (fila.estado !== "HECHA") return false
+    const resultado = await publicarPiezaAction({ tareaId: fila.tareaId, url })
+    if (!resultado.ok) { toast.error(resultado.error); return false }
+    const previo = { publicadoEn: fila.publicadoEn || null, linkPublicacion: fila.linkPublicacion || "", red: fila.red || "" }
+    actualizar(fila.tareaId, { publicadoEn: new Date().toISOString(), linkPublicacion: resultado.url, red: resultado.red })
+    toast.success("Pieza publicada.", { duration: 6000, action: { label: "Deshacer", onClick: () => { actualizar(fila.tareaId, previo); void despublicarPiezaAction(fila.tareaId) } } })
+    return true
   }
   async function cambiarResponsable(fila: FilaContenido, responsableId: string) {
     const personaElegida = responsables.find((item) => item.id === responsableId)
@@ -144,6 +163,10 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId, proye
         <span className="text-sm font-medium">{etiquetaRango(lunes, domingo)}</span>
         <button type="button" data-testid="semana-siguiente" aria-label="Semana siguiente" className="inline-flex size-8 items-center justify-center rounded-md border border-[#E4E7EC]" onClick={() => setLunes(sumarDias(lunes, 7))}><ChevronRightIcon className="size-4" /></button>
         <button type="button" data-testid="hoy" className="h-8 rounded-md border border-[#E4E7EC] px-2 text-sm text-[#1658B0]" onClick={() => setLunes(lunesDe(hoy))}>Hoy</button>
+        <span data-testid="capa-vista" className="inline-flex rounded-lg border border-[#E4E7EC] bg-white p-0.5">
+          <button type="button" aria-pressed={capa === "produccion"} className={`h-8 rounded-md px-3 text-sm ${capa === "produccion" ? "bg-[#1658B0] text-white" : "text-[#3d4a63]"}`} onClick={() => setCapa("produccion")}>Producción</button>
+          <button type="button" aria-pressed={capa === "publicacion"} className={`h-8 rounded-md px-3 text-sm ${capa === "publicacion" ? "bg-[#1658B0] text-white" : "text-[#3d4a63]"}`} onClick={() => setCapa("publicacion")}>Publicación</button>
+        </span>
         <span data-testid="modo-vista" className="ml-auto inline-flex rounded-lg border border-[#E4E7EC] bg-white p-0.5">
           <button type="button" aria-pressed={modo === "calendario"} className={`h-8 rounded-md px-3 text-sm ${modo === "calendario" ? "bg-[#1658B0] text-white" : "text-[#3d4a63]"}`} onClick={() => elegirModo("calendario")}>Calendario</button>
           <button type="button" aria-pressed={modo === "lista"} className={`h-8 rounded-md px-3 text-sm ${modo === "lista" ? "bg-[#1658B0] text-white" : "text-[#3d4a63]"}`} onClick={() => elegirModo("lista")}>Lista</button>
@@ -179,17 +202,18 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId, proye
                     <span className="block text-xs text-[#3d4a63]">semana {item.semanaHechos}/{item.semanaMeta}</span>
                   </>
                 ) : <span className="block text-2xl font-semibold tabular-nums text-[#15122A]"><span className="text-sm font-normal text-[#3d4a63]">semana </span>{item.semanaHechos}/{item.semanaMeta}</span>}
+                <span className="block text-xs text-[#3d4a63]">hechas {item.semanaHechos} · publicadas {item.publicadas}</span>
                 {item.pendiente ? <span className="mt-0.5 inline-block rounded bg-amber-50 px-1 text-[10px] font-medium text-amber-800">invitación pendiente</span> : null}
               </span>
             </article>
           )
         })}
       </div>
-      <ResumenSemana filas={visibles} hoy={hoy} />
+      <ResumenSemana filas={dePersona} hoy={hoy} />
       {modo === "calendario" ? (
-        <div data-testid="calendario-contenidos" data-domingo={domingoColapsado ? "colapsado" : "abierto"} className={`flex gap-2 overflow-x-auto pb-2 min-[900px]:grid min-[900px]:overflow-visible ${domingoColapsado ? "min-[900px]:grid-cols-[repeat(6,minmax(0,1fr))_2.5rem]" : "min-[900px]:grid-cols-7"}`}>
+        <div data-testid="calendario-contenidos" data-domingo={domingoColapsado ? "colapsado" : "abierto"} className={`flex gap-2 overflow-x-auto pb-2 min-[900px]:grid min-[900px]:overflow-visible ${domingoColapsado ? "min-[900px]:grid-cols-[repeat(6,minmax(0,1fr))_4.75rem]" : "min-[900px]:grid-cols-7"}`}>
           {Array.from({ length: 7 }, (_, indice) => sumarDias(lunes, indice)).map((dia, indice) => {
-            const delDia = visibles.filter((fila) => fila.fechaEntrega === dia)
+            const delDia = visibles.filter((fila) => fechaDe(fila) === dia)
             const atrasadas = delDia.filter((fila) => atrasada(fila.fechaEntrega, fila.estado, hoy)).length
             const colapsada = indice === 6 && domingoColapsado
             const agenda = responsables.find((item) => item.id === persona)?.horario || []
@@ -199,7 +223,7 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId, proye
             const nombresMarca = marcasDia.map((marca) => marca.nombre).join(" · ")
             const fondo = dia === hoy ? "border-[#1658B0] bg-[#F4F8FE]" : festivo ? "border-[#E7E1D6] bg-[#F6F3EE]" : noTrabaja ? "border-[#E4E7EC] bg-[#F6F4F0]" : "border-[#E4E7EC] bg-white"
             return (
-              <section key={dia} data-testid={`columna-${dia}`} data-colapsada={colapsada ? "1" : "0"} data-no-laboral={noTrabaja ? "1" : "0"} data-festivo={festivo ? "1" : "0"} className={`group/dia ${colapsada ? "w-10 min-w-10" : "min-w-[220px] min-[900px]:min-w-0"} shrink-0 rounded-xl border p-2 ${fondo}`} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move" }} onDrop={(event) => { event.preventDefault(); const id = event.dataTransfer.getData("text/plain"); if (id) void moverTarjeta(id, dia) }}>
+              <section key={dia} data-testid={`columna-${dia}`} data-colapsada={colapsada ? "1" : "0"} data-no-laboral={noTrabaja ? "1" : "0"} data-festivo={festivo ? "1" : "0"} className={`group/dia ${colapsada ? "w-16 min-w-16" : "min-w-[220px] min-[900px]:min-w-0"} shrink-0 rounded-xl border p-2 ${fondo}`} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move" }} onDrop={(event) => { event.preventDefault(); const id = event.dataTransfer.getData("text/plain"); if (id) void moverTarjeta(id, dia) }}>
                 {colapsada ? (
                   <button type="button" aria-label="Expandir domingo" className="flex h-full min-h-24 w-full flex-col items-center justify-center gap-2 text-[11px] font-medium text-[#3d4a63]" onClick={() => setDomingoAbierto(true)}>
                     <span className="[writing-mode:vertical-rl]">Domingo</span>
@@ -226,7 +250,7 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId, proye
                           <button type="button" aria-label="Guardar pieza" className="inline-flex size-7 items-center justify-center rounded bg-[#1658B0] text-white" onClick={() => { void guardarAlta(dia) }}><CheckIcon className="size-3.5" /></button>
                         </span>
                       ) : null}
-                      {delDia.map((fila) => <TarjetaPieza key={fila.tareaId} fila={fila} pedir={pidiendo === fila.tareaId} alinear={indice >= 4 ? "derecha" : "izquierda"} dias={diasSemana} responsables={responsables} onMarcar={() => marcar(fila)} onCerrar={() => setPidiendo(null)} onGuardado={(url) => { actualizar(fila.tareaId, { linkVideo: url }); setPidiendo(null) }} onRenombrar={(titulo) => { void renombrar(fila, titulo) }} onMover={(fecha) => { void moverTarjeta(fila.tareaId, fecha) }} onResponsable={(id) => { void cambiarResponsable(fila, id) }} onEliminar={() => { void eliminar(fila) }} />)}
+                      {delDia.map((fila) => <TarjetaPieza key={fila.tareaId} fila={fila} capa={capa} pedir={pidiendo === fila.tareaId} alinear={indice >= 4 ? "derecha" : "izquierda"} dias={diasSemana} responsables={responsables} onMarcar={() => marcar(fila)} onCerrar={() => setPidiendo(null)} onGuardado={(url) => { actualizar(fila.tareaId, { linkVideo: url }); setPidiendo(null) }} onRenombrar={(titulo) => { void renombrar(fila, titulo) }} onMover={(fecha) => { void moverTarjeta(fila.tareaId, fecha) }} onResponsable={(id) => { void cambiarResponsable(fila, id) }} onEliminar={() => { void eliminar(fila) }} onPublicar={(url) => publicar(fila, url)} />)}
                     </div>
                   </>
                 )}
@@ -235,7 +259,7 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId, proye
           })}
         </div>
       ) : dias.length === 0 ? <p className="rounded-lg border border-dashed border-[#E4E7EC] px-3 py-6 text-sm text-[#98A2B3]">No hay piezas en esta semana.</p> : dias.map((dia) => {
-        const delDia = visibles.filter((fila) => fila.fechaEntrega === dia)
+        const delDia = visibles.filter((fila) => fechaDe(fila) === dia)
         return (
           <section key={dia}>
             <header className="border-b border-[#E4E7EC] py-1 text-sm font-medium capitalize">{etiquetaDia(dia)}</header>
@@ -268,19 +292,16 @@ function semanaInicial(filas: FilaContenido[]) {
   return lunesDe(primera || hoy)
 }
 
-function deLaSemana(filas: FilaContenido[], desde: string, hasta: string) {
-  return filas.filter((fila) => fila.fechaEntrega >= desde && fila.fechaEntrega <= hasta)
-}
-
 function tarjetasPersona(filas: FilaContenido[], hoy: string, habiles: number) {
-  const mapa = new Map<string, { clave: string; nombre: string; hoyHechos: number; hoyMeta: number; semanaHechos: number; semanaMeta: number; pendiente: boolean }>()
+  const mapa = new Map<string, { clave: string; nombre: string; hoyHechos: number; hoyMeta: number; semanaHechos: number; semanaMeta: number; publicadas: number; pendiente: boolean }>()
   for (const fila of filas) {
     const clave = fila.responsableId || fila.responsablePendienteEmail || fila.responsable
-    const actual = mapa.get(clave) || { clave, nombre: fila.responsable, hoyHechos: 0, hoyMeta: fila.videosPorDia || 3, semanaHechos: 0, semanaMeta: (fila.videosPorDia || 3) * habiles, pendiente: Boolean(fila.invitacionPendiente) }
+    const actual = mapa.get(clave) || { clave, nombre: fila.responsable, hoyHechos: 0, hoyMeta: fila.videosPorDia || 3, semanaHechos: 0, semanaMeta: (fila.videosPorDia || 3) * habiles, publicadas: 0, pendiente: Boolean(fila.invitacionPendiente) }
     if (fila.tipo === "Video" && fila.estado === "HECHA") {
       actual.semanaHechos += 1
       if (fila.fechaEntrega === hoy) actual.hoyHechos += 1
     }
+    if (fila.publicadoEn) actual.publicadas += 1
     actual.hoyMeta = fila.videosPorDia || actual.hoyMeta
     actual.semanaMeta = (fila.videosPorDia || 3) * habiles
     actual.pendiente = actual.pendiente || Boolean(fila.invitacionPendiente)
@@ -325,7 +346,7 @@ function ResumenSemana({ filas, hoy }: { filas: FilaContenido[]; hoy: string }) 
         <span className="bg-[#D0D5DD]" style={{ width: `${(pendientes / total) * 100}%` }} />
         <span className="bg-[#DC2626]" style={{ width: `${(atrasadas / total) * 100}%` }} />
       </div>
-      <p className="mt-1 text-xs text-[#3d4a63]">Hechas {hechas} · Pendientes {pendientes} · Atrasadas {atrasadas}</p>
+      <p className="mt-1 text-xs text-[#3d4a63]">Hechas {hechas} · Publicadas {filas.filter((fila) => fila.publicadoEn).length} · Pendientes {pendientes} · Atrasadas {atrasadas}</p>
     </div>
   )
 }
@@ -367,7 +388,33 @@ function Miniatura({ href, src, origen, codigo }: { href: string; src: string | 
   )
 }
 
-function TarjetaPieza({ fila, pedir, alinear, dias, responsables, onMarcar, onGuardado, onCerrar, onRenombrar, onMover, onResponsable, onEliminar }: { fila: FilaContenido; pedir: boolean; alinear: "izquierda" | "derecha"; dias: string[]; responsables: Responsable[]; onMarcar: () => void; onGuardado: (url: string) => void; onCerrar: () => void; onRenombrar: (titulo: string) => void; onMover: (fecha: string) => void; onResponsable: (id: string) => void; onEliminar: () => void }) {
+function PublicarPieza({ fila, onPublicar }: { fila: FilaContenido; onPublicar: (url: string) => Promise<boolean> }) {
+  const [abierto, setAbierto] = useState(false)
+  const [url, setUrl] = useState(fila.linkPublicacion || "")
+  const [aviso, setAviso] = useState("")
+  const fecha = fila.fechaPublicacionPlan || fila.fechaEntrega
+  const estado = fila.publicadoEn ? "publicada" : fecha < hoyBogota() ? "atrasada" : "programada"
+  return (
+    <span className="relative">
+      {fila.publicadoEn && fila.linkPublicacion ? (
+        <a href={fila.linkPublicacion} target="_blank" rel="noreferrer" aria-label={`Abrir publicación de ${fila.codigo}`} title="Publicada" className="rounded bg-white px-1 text-[10px] font-medium text-[#1658B0]">{fila.red || "enlace"}</a>
+      ) : (
+        <button type="button" aria-label={`Publicar ${fila.codigo}`} title={estado === "atrasada" ? "Sin publicar" : "Programada"} className={`inline-flex items-center gap-1 text-[10px] font-medium ${estado === "atrasada" ? "text-amber-700" : "text-[#667085]"}`} onClick={() => { setAviso(fila.estado === "HECHA" ? "" : "La pieza aún no está hecha."); setAbierto((valor) => !valor) }}>
+          <span className={`size-1.5 rounded-full ${estado === "atrasada" ? "bg-amber-600" : "bg-[#98A2B3]"}`} />
+          Publicar
+        </button>
+      )}
+      {abierto ? (
+        <span className="absolute right-0 bottom-full z-40 mb-1 grid w-56 gap-1 rounded-lg border border-[#1658B0] bg-white p-2 shadow-lg">
+          {aviso ? <span className="text-[11px] text-amber-700">{aviso}</span> : <span className="text-[11px] text-[#3d4a63]">Pega el enlace de la publicación.</span>}
+          <input autoFocus aria-label={`Link de publicación de ${fila.codigo}`} value={url} placeholder="https://" className="h-7 rounded border border-[#1658B0] px-1" onChange={(event) => setUrl(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") setAbierto(false); if (event.key === "Enter") { event.preventDefault(); if (fila.estado !== "HECHA") { setAviso("La pieza aún no está hecha."); return } void onPublicar(url).then((ok) => { if (ok) setAbierto(false) }) } }} />
+        </span>
+      ) : null}
+    </span>
+  )
+}
+
+function TarjetaPieza({ fila, capa, pedir, alinear, dias, responsables, onMarcar, onGuardado, onCerrar, onRenombrar, onMover, onResponsable, onEliminar, onPublicar }: { fila: FilaContenido; capa: "produccion" | "publicacion"; pedir: boolean; alinear: "izquierda" | "derecha"; dias: string[]; responsables: Responsable[]; onMarcar: () => void; onGuardado: (url: string) => void; onCerrar: () => void; onRenombrar: (titulo: string) => void; onMover: (fecha: string) => void; onResponsable: (id: string) => void; onEliminar: () => void; onPublicar: (url: string) => Promise<boolean> }) {
   const pintura = FRENTE_TARJETA[fila.frente] || { borde: "#98A2B3", fondo: "#F8FAFD" }
   const mini = miniaturaVideo(fila.linkVideo || "")
   const [abierto, setAbierto] = useState(false)
@@ -410,6 +457,7 @@ function TarjetaPieza({ fila, pedir, alinear, dias, responsables, onMarcar, onGu
           <span className="inline-flex items-center gap-1">
             {gestionar ? <button type="button" aria-label={`Acciones de ${fila.codigo}`} aria-expanded={menu} className="inline-flex size-5 items-center justify-center rounded text-[#667085]" onClick={() => { setMenu((valor) => !valor); setConfirmar(false) }}><MoreHorizontalIcon className="size-3.5" /></button> : null}
             <button type="button" aria-label={fila.estado === "HECHA" ? `Volver a pendiente ${fila.codigo}` : `Marcar hecha ${fila.codigo}`} aria-pressed={fila.estado === "HECHA"} className={`inline-flex size-5 items-center justify-center rounded border ${fila.estado === "HECHA" ? "border-[#16A34A] bg-[#16A34A] text-white" : "border-[#E4E7EC] bg-white text-transparent"}`} onClick={onMarcar}><CheckIcon className="size-3.5" /></button>
+            {capa === "publicacion" ? <PublicarPieza fila={fila} onPublicar={onPublicar} /> : null}
           </span>
           {gente ? (
             <span className="absolute bottom-full left-0 z-30 mb-1 grid max-h-40 w-40 overflow-auto rounded-md border border-[#E4E7EC] bg-white p-1 shadow">

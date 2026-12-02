@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { CheckIcon, ClockIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 import { DIAS_SEMANA, horarioBase, resumenHorario, type DiaHorario } from "@/lib/horario"
+import { CampoHora } from "@/components/campo-fecha"
 import { guardarHorarioAction } from "@/server/horario-actions"
 
 export function HorarioEditor({ userId, nombre, dias, puedeEditar }: { userId: string; nombre: string; dias: DiaHorario[]; puedeEditar: boolean }) {
@@ -39,8 +40,8 @@ export function HorarioEditor({ userId, nombre, dias, puedeEditar }: { userId: s
                   <input type="checkbox" aria-label={`Trabaja el ${dia.largo}`} checked={item.trabaja} onChange={(event) => cambiar(dia.dia, { trabaja: event.target.checked })} />
                   {dia.corto}
                 </label>
-                <input type="time" aria-label={`Inicio ${dia.largo}`} value={item.inicio} disabled={!item.trabaja} className="h-7 rounded border border-[#E4E7EC] bg-white px-1 disabled:opacity-40" onChange={(event) => cambiar(dia.dia, { inicio: event.target.value })} />
-                <input type="time" aria-label={`Fin ${dia.largo}`} value={item.fin} disabled={!item.trabaja} className="h-7 rounded border border-[#E4E7EC] bg-white px-1 disabled:opacity-40" onChange={(event) => cambiar(dia.dia, { fin: event.target.value })} />
+                <CampoHora aria-label={`Inicio ${dia.largo}`} value={item.inicio} disabled={!item.trabaja} className="h-7 w-16 rounded border border-[#E4E7EC] bg-white px-1 disabled:opacity-40" onChange={(valor) => cambiar(dia.dia, { inicio: valor })} />
+                <CampoHora aria-label={`Fin ${dia.largo}`} value={item.fin} disabled={!item.trabaja} className="h-7 w-16 rounded border border-[#E4E7EC] bg-white px-1 disabled:opacity-40" onChange={(valor) => cambiar(dia.dia, { fin: valor })} />
                 <input aria-label={`Nota ${dia.largo}`} value={item.notas} placeholder="Nota" disabled={!item.trabaja} className="h-7 w-28 rounded border border-[#E4E7EC] bg-white px-1 disabled:opacity-40" onChange={(event) => cambiar(dia.dia, { notas: event.target.value })} />
               </span>
             )

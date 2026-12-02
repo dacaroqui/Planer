@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import { prisma } from "@/lib/prisma"
 import { toActor } from "@/lib/actor"
 import { PermisoDenegado } from "@/lib/domain"
-import { archivarPieza, crearPiezaContenido, moverPieza, renombrarPieza, restaurarPieza } from "@/server/contenidos-edicion"
+import { archivarPieza, crearPiezaContenido, despublicarPieza, moverPieza, publicarPieza, renombrarPieza, restaurarPieza } from "@/server/contenidos-edicion"
 import { listarContenidos } from "@/server/plan-trabajo"
 import { sembrarFechasEspeciales } from "@/server/fechas-especiales"
 
@@ -67,6 +67,14 @@ describe("edición del calendario", () => {
     expect(restauradas.find((fila) => fila.tareaId === pieza.tareaId)?.fechaEntrega).toBe("2026-12-04")
     const historial = await prisma.tareaHistorial.findMany({ where: { tareaId: pieza.tareaId }, orderBy: { createdAt: "asc" } })
     expect(historial.map((evento) => evento.campo)).toEqual(["creacion", "titulo", "fechaEntrega", "eliminacion", "restauracion"])
+    await prisma.tarea.update({ where: { id: pieza.tareaId }, data: { status: "HECHA" } })
+    await expect(publicarPieza(ana.actor, { tareaId: pieza.tareaId, url: "https://www.instagram.com/p/ejemplo" })).resolves.toMatchObject({ red: "IG" })
+    const publicada = await prisma.contenidoPieza.findUnique({ where: { tareaId: pieza.tareaId } })
+    expect(publicada?.publicadoEn).toBeTruthy()
+    await despublicarPieza(ana.actor, pieza.tareaId)
+    const limpia = await prisma.contenidoPieza.findUnique({ where: { tareaId: pieza.tareaId } })
+    expect(limpia?.publicadoEn).toBeNull()
+    await expect(publicarPieza(leo.actor, { tareaId: pieza.tareaId, url: "https://www.instagram.com/p/otro" })).rejects.toBeInstanceOf(PermisoDenegado)
   })
 })
 

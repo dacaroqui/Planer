@@ -77,6 +77,8 @@ export function textoHistorial(campo: string, anterior: string, nuevo: string) {
   if (campo === "fechaEntrega") return `Movió la pieza del ${anterior} al ${nuevo}`
   if (campo === "eliminacion") return nuevo || "Eliminó la pieza"
   if (campo === "restauracion") return nuevo || "Restauró la pieza"
+  if (campo === "publicacion") return nuevo.startsWith("http") ? `Publicó: ${nuevo}` : (nuevo || "Deshizo la publicación")
+  if (campo === "fechaPublicacion") return `Programó la publicación para el ${nuevo}`
   const etiqueta = ETIQUETA_HISTORIAL[campo as CampoHistorial] || campo
   if (!anterior) return `Definió ${etiqueta.toLowerCase()}: ${nuevo || "vacío"}`
   if (!nuevo) return `Quitó ${etiqueta.toLowerCase()} (era ${anterior})`
