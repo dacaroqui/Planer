@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
+import { CampoFecha } from "@/components/campo-fecha"
 import { Elegir } from "@/components/ui/elegir"
 import { TEAM_LABEL, TEAMS, type TeamName } from "@/lib/domain"
 import { alternarHecha } from "@/lib/plan-trabajo"
@@ -321,8 +322,8 @@ export function PlannerVista({
             </label>
             <Elegir ariaLabel="Área de la tarea" value={areaNueva} onValueChange={(valor) => { setAreaNueva(valor as TeamName); setResponsableNuevo("") }} placeholder="Área" opciones={[{ value: "", label: "Área" }, ...TEAMS.map((equipo) => ({ value: equipo, label: TEAM_LABEL[equipo] }))]} />
             <Elegir name="assigneeId" ariaLabel="Responsable de la tarea" value={responsableNuevo} onValueChange={setResponsableNuevo} placeholder="Responsable" opciones={[{ value: "", label: "Sin responsable" }, ...responsables.filter((item) => !areaNueva || item.grupo === "Líderes" || item.grupo === TEAM_LABEL[areaNueva] || item.grupo === "Cualquier área" || !item.grupo).map((item) => ({ value: item.id, label: item.name, grupo: item.grupo }))]} />
-            <Input name="fechaInicio" type="date" lang="es-CO" aria-label="Fecha de inicio" />
-            <Input name="dueDate" type="date" lang="es-CO" aria-label="Fecha de fin" min={new Date().toISOString().slice(0, 10)} />
+            <CampoFecha name="fechaInicio" aria-label="Fecha de inicio" />
+            <CampoFecha name="dueDate" aria-label="Fecha de fin" />
             <Input name="horasEstimadas" inputMode="decimal" aria-label="Horas estimadas" placeholder="Horas estimadas" />
             <Input name="kpiNombre" aria-label="Nombre del KPI" placeholder="KPI (opcional)" />
             <Input name="kpiMeta" inputMode="decimal" aria-label="Meta del KPI" placeholder="Meta" />
@@ -354,8 +355,8 @@ export function PlannerVista({
                   <option value="">Sin responsable</option>
                   {responsables.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                 </select>
-                <Input name="fechaInicio" type="date" lang="es-CO" aria-label="Fecha de inicio" defaultValue={editando.fechaInicio ?? ""} />
-                <Input name="dueDate" type="date" lang="es-CO" aria-label="Fecha de fin" defaultValue={editando.dueDate ?? ""} />
+                <CampoFecha name="fechaInicio" aria-label="Fecha de inicio" defaultValue={editando.fechaInicio ?? ""} />
+                <CampoFecha name="dueDate" aria-label="Fecha de fin" defaultValue={editando.dueDate ?? ""} />
                 <Input name="horasEstimadas" inputMode="decimal" aria-label="Horas estimadas" defaultValue={editando.horasEstimadas ?? ""} placeholder="Horas estimadas" />
                 <Input name="kpiNombre" aria-label="Nombre del KPI" defaultValue={editando.kpiNombre ?? ""} placeholder="KPI (opcional)" />
                 <Input name="kpiMeta" inputMode="decimal" aria-label="Meta del KPI" defaultValue={editando.kpiMeta ?? ""} placeholder="Meta" />

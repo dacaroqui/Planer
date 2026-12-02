@@ -6,6 +6,7 @@ import { MARCAS, MARCA_LABEL, TEAM_LABEL, TEAMS, puedeEditarArea, puedeVerMatriz
 import { listarFases, listarObjetivos } from "@/server/objetivos"
 import { prisma } from "@/lib/prisma"
 import { requireActor } from "@/server/session"
+import { CampoFecha } from "@/components/campo-fecha"
 import { esAdmin } from "@/lib/permissions"
 
 export default async function ObjetivosPage({ searchParams }: { searchParams: Promise<{ marca?: string; area?: string; dueno?: string; desde?: string; hasta?: string; fase?: string }> }) {
@@ -37,8 +38,8 @@ export default async function ObjetivosPage({ searchParams }: { searchParams: Pr
         <select name="marca" defaultValue={filtros.marca ?? ""} aria-label="Marca" className="h-10 rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm"><option value="">Marca</option>{MARCAS.map((marca) => <option key={marca} value={marca}>{MARCA_LABEL[marca]}</option>)}</select>
         <select name="area" defaultValue={filtros.area ?? ""} aria-label="Área" className="h-10 rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm"><option value="">Área</option>{TEAMS.map((team) => <option key={team} value={team}>{TEAM_LABEL[team]}</option>)}</select>
         <select name="dueno" defaultValue={filtros.dueno ?? ""} aria-label="Dueño" className="h-10 rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm"><option value="">Dueño</option>{personas.map((persona) => <option key={persona.id} value={persona.id}>{persona.name}</option>)}</select>
-        <input name="desde" type="date" lang="es-CO" defaultValue={filtros.desde ?? ""} aria-label="Desde" className="h-10 rounded-lg border border-[#E4E7EC] px-3 text-sm" />
-        <input name="hasta" type="date" lang="es-CO" defaultValue={filtros.hasta ?? ""} aria-label="Hasta" className="h-10 rounded-lg border border-[#E4E7EC] px-3 text-sm" />
+        <CampoFecha name="desde" defaultValue={filtros.desde ?? ""} aria-label="Desde" className="h-10 rounded-lg border border-[#E4E7EC] px-3 text-sm" />
+        <CampoFecha name="hasta" defaultValue={filtros.hasta ?? ""} aria-label="Hasta" className="h-10 rounded-lg border border-[#E4E7EC] px-3 text-sm" />
         <select name="fase" defaultValue={filtros.fase ?? ""} aria-label="Fase" className="h-10 rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm"><option value="">Fase</option>{[...new Set(fases.map((fase) => fase.nombre))].map((fase) => <option key={fase} value={fase}>{fase}</option>)}</select>
         <button className="h-10 rounded-lg bg-[#1658B0] px-3 text-sm text-white" type="submit">Filtrar</button>
       </form>

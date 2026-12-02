@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation"
 import { XIcon } from "lucide-react"
 import { Elegir } from "@/components/ui/elegir"
+import { CampoFecha } from "@/components/campo-fecha"
 import { TEAM_LABEL, type TeamName } from "@/lib/domain"
 import { DateTime } from "luxon"
 import {
@@ -81,7 +82,7 @@ export function FiltrosRendimientoForm({
         <div className="flex flex-wrap items-center gap-2">
           <label className="grid gap-1 text-xs text-muted-foreground">
             Desde
-            <input className={selecto} type="date" lang="es-CO" aria-label="Desde" value={filtros.desde ?? ""} onChange={(event) => {
+            <CampoFecha className={selecto} aria-label="Desde" value={filtros.desde ?? ""} onChange={(event) => {
               const desde = event.target.value || filtros.hasta
               const hasta = filtros.hasta || event.target.value
               if (desde && hasta) ir({ periodo: "rango", desde, hasta })
@@ -89,7 +90,7 @@ export function FiltrosRendimientoForm({
           </label>
           <label className="grid gap-1 text-xs text-muted-foreground">
             Hasta
-            <input className={selecto} type="date" lang="es-CO" aria-label="Hasta" value={filtros.hasta ?? ""} onChange={(event) => {
+            <CampoFecha className={selecto} aria-label="Hasta" value={filtros.hasta ?? ""} onChange={(event) => {
               const hasta = event.target.value || filtros.desde
               const desde = filtros.desde || event.target.value
               if (desde && hasta) ir({ periodo: "rango", desde, hasta })

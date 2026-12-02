@@ -1,6 +1,7 @@
 "use client"
 
 import { Input } from "@/components/ui/input"
+import { CampoFecha } from "@/components/campo-fecha"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { marcaObligatoria, movimientoCierra, type MovimientoTablero } from "@/lib/tablero-movimiento"
@@ -57,7 +58,7 @@ export function CamposMovimiento({
       {pideFecha ? (
         <div className="grid gap-1">
           <Label htmlFor={`${prefijo}-fecha`}>{fechaObligatoria.etiqueta}</Label>
-          <Input id={`${prefijo}-fecha`} type="date" lang="es-CO" aria-required={fechaObligatoria.ariaRequired} value={fecha} onChange={(event) => onFecha(event.target.value)} className="h-11 w-full" />
+          <CampoFecha id={`${prefijo}-fecha`} aria-label="Fecha" value={fecha} onChange={(event) => onFecha(event.target.value)} className="h-11 w-full" />
         </div>
       ) : null}
       {cierra && movimiento.to === "CERRADO" ? (

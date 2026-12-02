@@ -15,6 +15,8 @@ import { guardarTareaAction } from "@/server/actions"
 import { crearProyectoPlanAction } from "@/server/plan-actions"
 import { Barra } from "@/components/barra"
 import { Elegir } from "@/components/ui/elegir"
+import { CampoFecha } from "@/components/campo-fecha"
+import { fechaVisible } from "@/lib/fecha-es"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { iniciales } from "@/lib/planer-ui"
@@ -150,16 +152,16 @@ export function TareasPanel({
                 <input type="hidden" name="empresaId" value={empresaId} />
                 <input type="hidden" name="team" value={equipo || "DESARROLLO"} />
                 <input name="name" aria-label="Nombre del proyecto nuevo" placeholder="Nombre del proyecto" className="h-9 rounded-lg border border-[#E4E7EC] px-2 sm:col-span-2" />
-                <input name="startsAt" type="date" required aria-label="Inicio del proyecto nuevo" className="h-9 rounded-lg border border-[#E4E7EC] px-2" />
-                <input name="targetAt" type="date" required aria-label="Fin del proyecto nuevo" className="h-9 rounded-lg border border-[#E4E7EC] px-2" />
+                <CampoFecha name="startsAt" required aria-label="Inicio del proyecto nuevo" className="h-9 rounded-lg border border-[#E4E7EC] px-2" />
+                <CampoFecha name="targetAt" required aria-label="Fin del proyecto nuevo" className="h-9 rounded-lg border border-[#E4E7EC] px-2" />
               </div>
             </details>
           ) : null}
           <div className="grid gap-2 sm:grid-cols-3">
             <Elegir ariaLabel="Estado" value={status} onValueChange={(valor) => setStatus(valor as typeof status)} opciones={ESTADOS.map((item) => ({ value: item.value, label: item.label }))} />
             <Elegir ariaLabel="Responsable" value={assigneeId} onValueChange={setAssigneeId} placeholder="Sin responsable" opciones={[{ value: "", label: "Sin responsable" }, ...agentes.map((agente) => ({ value: agente.id, label: agente.name, iniciales: iniciales(agente.name), grupo: agente.grupo }))]} />
-            <Input name="fechaInicio" type="date" lang="es-CO" aria-label="Fecha de inicio" />
-            <Input name="dueDate" type="date" lang="es-CO" aria-label="Fecha de fin" />
+            <CampoFecha name="fechaInicio" aria-label="Fecha de inicio" />
+            <CampoFecha name="dueDate" aria-label="Fecha de fin" />
             <Input name="horasEstimadas" inputMode="decimal" aria-label="Horas estimadas" placeholder="Horas estimadas" />
             <Input name="kpiNombre" aria-label="Nombre del KPI" placeholder="KPI (opcional)" />
             <Input name="kpiMeta" inputMode="decimal" aria-label="Meta del KPI" placeholder="Meta" />
@@ -308,8 +310,8 @@ function FilaTarea({
         <Avatar nombre={tarea.assignee === "Sin responsable" ? "?" : tarea.assignee} />
         <span>{tarea.assignee}</span>
         {puede ? <select aria-label="Responsable de la tarea" defaultValue={tarea.assigneeId ?? ""} onChange={(event) => guardar({ assigneeId: event.target.value })} className="h-8 rounded-lg border border-[#E4E7EC] px-2"><option value="">Sin responsable</option>{agentes.map((agente) => <option key={agente.id} value={agente.id}>{agente.name}</option>)}</select> : <span>{tarea.assignee}</span>}
-        {puede && (!tarea.fechaInicio || /^\d{4}-\d{2}-\d{2}/.test(tarea.fechaInicio)) ? <input type="date" lang="es-CO" aria-label="Inicio de la tarea" defaultValue={tarea.fechaInicio ?? ""} onBlur={(event) => guardar({ fechaInicio: event.target.value })} className="h-8 w-40 rounded-lg border border-[#E4E7EC] px-2" /> : <span>{tarea.fechaInicio ? `Inicio ${tarea.fechaInicio}` : "Sin inicio"}</span>}
-        {puede && (!tarea.dueDate || /^\d{4}-\d{2}-\d{2}/.test(tarea.dueDate)) ? <input type="date" lang="es-CO" aria-label="Fin de la tarea" defaultValue={tarea.dueDate ?? ""} onBlur={(event) => guardar({ dueDate: event.target.value })} className="h-8 w-40 rounded-lg border border-[#E4E7EC] px-2" /> : <span>{tarea.dueDate ? `Fin ${tarea.dueDate}` : "Sin fin"}</span>}
+        {puede && (!tarea.fechaInicio || /^\d{4}-\d{2}-\d{2}/.test(tarea.fechaInicio)) ? <CampoFecha aria-label="Inicio de la tarea" defaultValue={tarea.fechaInicio ?? ""} onBlur={(event) => guardar({ fechaInicio: event.target.value })} className="h-8 w-40 rounded-lg border border-[#E4E7EC] px-2" /> : <span>{tarea.fechaInicio ? `Inicio ${fechaVisible(tarea.fechaInicio)}` : "Sin inicio"}</span>}
+        {puede && (!tarea.dueDate || /^\d{4}-\d{2}-\d{2}/.test(tarea.dueDate)) ? <CampoFecha aria-label="Fin de la tarea" defaultValue={tarea.dueDate ?? ""} onBlur={(event) => guardar({ dueDate: event.target.value })} className="h-8 w-40 rounded-lg border border-[#E4E7EC] px-2" /> : <span>{tarea.dueDate ? `Fin ${fechaVisible(tarea.dueDate)}` : "Sin fin"}</span>}
         <span>{tarea.horasEstimadas != null ? `${tarea.horasEstimadas} h est.` : "Sin horas"}</span>
         {tarea.kpiNombre ? <span>{tarea.kpiActual ?? "—"} / {tarea.kpiMeta ?? "—"} {tarea.kpiUnidad}</span> : null}
         {tarea.vencida ? <span className="rounded-full bg-red-100 px-2 py-0.5 font-medium text-red-800">Vencida</span> : null}

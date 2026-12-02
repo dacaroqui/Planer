@@ -12,6 +12,7 @@ import { Elegir } from "@/components/ui/elegir"
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { PRIORITY_LABEL, STATUS_LABEL, TEAM_LABEL, TEAMS, statusLabel, type PriorityName, type SlaState } from "@/lib/domain"
 import { ZONE } from "@/lib/time"
+import { CampoFecha } from "@/components/campo-fecha"
 
 type Opcion = { value: string; label: string }
 
@@ -343,8 +344,8 @@ function CajonFiltros({
             </Seccion>
             <Seccion titulo="Fecha de actualización">
               <div className="grid grid-cols-2 gap-2">
-                <label className="grid gap-1 text-xs text-muted-foreground">Desde<input className={control} type="date" name="from" lang="es-CO" defaultValue={params.get("from") ?? ""} /></label>
-                <label className="grid gap-1 text-xs text-muted-foreground">Hasta<input className={control} type="date" name="to" lang="es-CO" defaultValue={params.get("to") ?? ""} /></label>
+                <label className="grid gap-1 text-xs text-muted-foreground">Desde<CampoFecha className={control} name="from" defaultValue={params.get("from") ?? ""} /></label>
+                <label className="grid gap-1 text-xs text-muted-foreground">Hasta<CampoFecha className={control} name="to" defaultValue={params.get("to") ?? ""} /></label>
               </div>
             </Seccion>
           </div>

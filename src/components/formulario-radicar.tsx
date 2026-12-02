@@ -5,6 +5,7 @@ import Link from "next/link"
 import { ArrowLeftIcon, ArrowRightIcon, Building2Icon, CheckIcon, ClipboardListIcon, Code2Icon, HandshakeIcon, InfoIcon, LightbulbIcon, MegaphoneIcon, TrendingUpIcon } from "lucide-react"
 import { toast } from "sonner"
 import { crearProyectoRadicarAction, radicarAction } from "@/server/actions"
+import { CampoFecha, CampoHora } from "@/components/campo-fecha"
 import { TEAM_LABEL, TEAMS, type TeamName } from "@/lib/domain"
 import { FileDropzone } from "@/components/file-dropzone"
 import { Elegir } from "@/components/ui/elegir"
@@ -12,7 +13,6 @@ import { puedeSeguirConArchivos, type PiezaArchivo } from "@/lib/archivos-zona"
 import {
   erroresPaso,
   fechaEntregaRecomendada,
-  hoyBogota,
   minutosDePolitica,
   textoFechaIso,
   type PoliticaEntrega,
@@ -353,7 +353,7 @@ export function FormularioRadicar({
                   </label>
                   <label className="grid gap-1.5 text-sm">
                     Fecha de entrega esperada
-                    <input name="desiredDate" type="date" lang="es-CO" min={hoyBogota(instante)} value={fechaEntrega} onChange={(event) => { setFechaManual(true); setDesiredDate(event.target.value); tocar("desiredDate") }} onBlur={() => tocar("desiredDate")} className={campo} aria-invalid={visible("desiredDate") && Boolean(errores.desiredDate)} />
+                    <CampoFecha name="desiredDate" value={fechaEntrega} onChange={(event) => { setFechaManual(true); setDesiredDate(event.target.value); tocar("desiredDate") }} onBlur={() => tocar("desiredDate")} className={campo} aria-invalid={visible("desiredDate") && Boolean(errores.desiredDate)} />
                     <span className="text-xs text-muted-foreground">
                       Recomendada según prioridad: {textoFechaIso(recomendada)}
                       {fechaManual ? <button type="button" className="ml-2 font-medium text-[#1658B0] hover:underline" onClick={() => { setFechaManual(false); setDesiredDate(recomendada) }}>Usar recomendada</button> : null}
@@ -363,7 +363,18 @@ export function FormularioRadicar({
                   </label>
                   <label className="grid gap-1.5 text-sm sm:col-span-2">
                     Fecha de publicación · Opcional
-                    <input name="publishAt" type="datetime-local" lang="es-CO" min={`${hoyBogota(instante)}T00:00`} value={publishAt} onChange={(event) => setPublishAt(event.target.value)} className={campo} />
+                    <span className="grid gap-2 sm:grid-cols-[1fr_7rem]">
+                      <CampoFecha aria-label="Fecha de publicación" value={publishAt.slice(0, 10)} onChange={(event) => {
+                        const fecha = event.target.value
+                        const hora = publishAt.slice(11, 16) || "08:00"
+                        setPublishAt(fecha ? `${fecha}T${hora}` : "")
+                      }} className={campo} />
+                      <CampoHora aria-label="Hora de publicación" value={publishAt.slice(11, 16)} onChange={(hora) => {
+                        const fecha = publishAt.slice(0, 10)
+                        if (fecha) setPublishAt(`${fecha}T${hora}`)
+                      }} className={campo} />
+                    </span>
+                    <input type="hidden" name="publishAt" value={publishAt} />
                     <span className="text-xs text-muted-foreground">Cuándo debe salir publicado. Puede quedar vacía.</span>
                   </label>
                 </div>

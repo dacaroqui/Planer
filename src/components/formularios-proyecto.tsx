@@ -7,6 +7,7 @@ import { guardarEmpresaAction, guardarProyectoAction } from "@/server/actions"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
+import { CampoFecha } from "@/components/campo-fecha"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
 export function FormularioEmpresa() {
@@ -63,8 +64,8 @@ export function FormularioProyecto({ empresas, lideres, objetivos = [], fases = 
         <SelectTrigger className="w-full" aria-label="Responsable"><SelectValue placeholder="Responsable" /></SelectTrigger>
         <SelectContent>{lideres.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectContent>
       </Select>
-      <Input name="startsAt" type="date" lang="es-CO" required aria-label="Fecha de inicio" />
-      <Input name="targetAt" type="date" lang="es-CO" required aria-label="Fecha objetivo" />
+      <CampoFecha name="startsAt" required aria-label="Fecha de inicio" />
+      <CampoFecha name="targetAt" required aria-label="Fecha objetivo" />
       <Select value={status} onValueChange={setStatus}>
         <SelectTrigger className="w-full" aria-label="Estado"><SelectValue /></SelectTrigger>
         <SelectContent>
