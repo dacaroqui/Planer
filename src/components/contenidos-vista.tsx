@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react"
 import Link from "next/link"
 import Image from "next/image"
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, ClapperboardIcon, ExternalLinkIcon, GalleryHorizontalIcon, ImageIcon, PlayIcon } from "lucide-react"
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, ClapperboardIcon, ClockIcon, ExternalLinkIcon, GalleryHorizontalIcon, ImageIcon, PlayIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Avatar } from "@/components/iconos-planer"
 import { useCerrarPopover } from "@/components/use-cerrar-popover"
@@ -27,9 +27,10 @@ import {
   type FrenteContenido,
 } from "@/lib/contenidos"
 import { alternarHecha } from "@/lib/plan-trabajo"
+import { resumenHorario, trabajaEseDia, type DiaHorario } from "@/lib/horario"
 import { guardarCeldaAction, guardarLinkVideoAction } from "@/server/plan-actions"
 
-type Responsable = { id: string; name: string; teams: string[] }
+type Responsable = { id: string; name: string; teams: string[]; horario?: DiaHorario[] }
 
 export function ContenidosVista({ filas: iniciales, responsables, actorId }: { filas: FilaContenido[]; responsables: Responsable[]; actorId: string }) {
   const [filas, setFilas] = useState(iniciales)
@@ -116,11 +117,16 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId }: { f
           const hechos = semanaActual ? item.hoyHechos : item.semanaHechos
           const meta = semanaActual ? item.hoyMeta : item.semanaMeta
           const color = colorAnillo(hechos, meta, semanaActual ? hora : domingo < hoy ? 18 : 9)
+          const agenda = responsables.find((personaItem) => personaItem.id === item.clave)?.horario || []
+          const resumen = agenda.length ? resumenHorario(agenda) : ""
           return (
             <article key={item.clave} data-testid={`tarjeta-${item.clave}`} className="flex items-center gap-3 rounded-xl border border-[#E4E7EC] bg-white px-3 py-3">
               <Anillo hechos={hechos} meta={meta} color={color}><Avatar nombre={item.nombre} /></Anillo>
               <span className="min-w-0">
-                <span className="block truncate text-sm font-medium text-[#15122A]">{item.nombre}</span>
+                <span className="flex items-center gap-1 truncate text-sm font-medium text-[#15122A]">
+                  <span className="truncate">{item.nombre}</span>
+                  {resumen ? <span title={resumen} aria-label={`Horario de ${item.nombre}`} className="inline-flex text-[#667085]"><ClockIcon className="size-3.5" /></span> : null}
+                </span>
                 {semanaActual ? (
                   <>
                     <span className="block text-2xl font-semibold tabular-nums text-[#15122A]">{item.hoyHechos}/{item.hoyMeta} <span className="text-sm font-normal text-[#3d4a63]">hoy</span></span>
@@ -140,8 +146,10 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId }: { f
             const delDia = visibles.filter((fila) => fila.fechaEntrega === dia)
             const atrasadas = delDia.filter((fila) => atrasada(fila.fechaEntrega, fila.estado, hoy)).length
             const colapsada = indice === 6 && domingoColapsado
+            const agenda = responsables.find((item) => item.id === persona)?.horario || []
+            const noTrabaja = agenda.length > 0 && !trabajaEseDia(agenda, dia)
             return (
-              <section key={dia} data-testid={`columna-${dia}`} data-colapsada={colapsada ? "1" : "0"} className={`${colapsada ? "w-10 min-w-10" : "min-w-[220px] min-[900px]:min-w-0"} shrink-0 rounded-xl border p-2 ${dia === hoy ? "border-[#1658B0] bg-[#F4F8FE]" : "border-[#E4E7EC] bg-white"}`}>
+              <section key={dia} data-testid={`columna-${dia}`} data-colapsada={colapsada ? "1" : "0"} data-no-laboral={noTrabaja ? "1" : "0"} className={`${colapsada ? "w-10 min-w-10" : "min-w-[220px] min-[900px]:min-w-0"} shrink-0 rounded-xl border p-2 ${dia === hoy ? "border-[#1658B0] bg-[#F4F8FE]" : noTrabaja ? "border-[#E4E7EC] bg-[#F6F4F0]" : "border-[#E4E7EC] bg-white"}`}>
                 {colapsada ? (
                   <button type="button" aria-label="Expandir domingo" className="flex h-full min-h-24 w-full flex-col items-center justify-center gap-2 text-[11px] font-medium text-[#3d4a63]" onClick={() => setDomingoAbierto(true)}>
                     <span className="[writing-mode:vertical-rl]">Domingo</span>
@@ -150,6 +158,7 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId }: { f
                   <>
                     <header className="mb-2 flex items-center justify-between gap-1 text-xs font-medium capitalize">
                       <span>{etiquetaDia(dia).split(" ").slice(0, 2).join(" ")}</span>
+                      {noTrabaja ? <span className="text-[10px] text-[#98A2B3]">no trabaja</span> : null}
                       {indice === 6 && delDia.length === 0 ? <button type="button" aria-label="Contraer domingo" className="text-[10px] text-[#98A2B3]" onClick={() => setDomingoAbierto(false)}>Contraer</button> : null}
                       {dia < hoy && atrasadas > 0 ? <span className="rounded bg-red-50 px-1 text-[10px] font-medium text-red-700">{atrasadas} {atrasadas === 1 ? "atrasado" : "atrasados"}</span> : null}
                     </header>

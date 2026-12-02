@@ -23,6 +23,11 @@ vi.mock("@/server/plan-actions", () => ({
   vincularKpiAction: vi.fn(),
 }))
 
+vi.mock("@/server/tareas-texto-actions", () => ({
+  proponerTareasTextoAction: vi.fn(),
+  crearTareasTextoAction: vi.fn(),
+}))
+
 import { PlanTrabajo } from "@/components/plan-trabajo"
 
 afterEach(() => cleanup())

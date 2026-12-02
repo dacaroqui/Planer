@@ -152,6 +152,9 @@ export async function crearActividadPlan(actor: Actor, input: {
   kpiMeta?: string | null
   kpiUnidad?: string | null
   kpiActual?: string | null
+  kpiOperacion?: string | null
+  kpiOperacionMeta?: string | null
+  kpiOperacionUnidad?: string | null
   bloqueo?: string | null
   entregableId?: string | null
   parentId?: string | null
@@ -174,6 +177,9 @@ export async function crearActividadPlan(actor: Actor, input: {
     kpiMeta: input.kpiMeta,
     kpiUnidad: input.kpiUnidad,
     kpiActual: input.kpiActual,
+    kpiOperacion: input.kpiOperacion,
+    kpiOperacionMeta: input.kpiOperacionMeta,
+    kpiOperacionUnidad: input.kpiOperacionUnidad,
     parentId: input.parentId || null,
     desdePlan: true,
   })

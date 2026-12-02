@@ -125,6 +125,19 @@ model User {
   adjuntosProyecto   ProyectoAdjunto[]   @relation("AdjuntoProyectoAutor")
   historialProyecto  ProyectoHistorial[] @relation("HistorialProyectoAutor")
   metasContenido     MetaContenido[]
+  horario            HorarioDia[]
+}
+
+model HorarioDia {
+  userId  String
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dia     Int
+  trabaja Boolean @default(true)
+  inicio  String  @default("08:00")
+  fin     String  @default("17:00")
+  notas   String  @default("")
+
+  @@id([userId, dia])
 }
 
 model Empresa {

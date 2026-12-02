@@ -5,7 +5,9 @@ import { EstadoBadge } from "@/components/insignias"
 import { TareasPanel } from "@/components/tareas-panel"
 import { formatDate } from "@/lib/format"
 import { DocumentacionProyecto } from "@/components/documentacion-proyecto"
+import { CrearTareasTexto } from "@/components/crear-tareas-texto"
 import { puedeCrearProyecto, puedeGestionarTareas, detalleProyecto } from "@/server/proyectos"
+import { responsablesDeArea } from "@/server/plan-trabajo"
 import { driverEvidencias } from "@/lib/evidencias-almacen"
 import { puedeEditarPlan } from "@/lib/plan-trabajo"
 import { requireActor } from "@/server/session"
@@ -20,11 +22,17 @@ export default async function ProyectoDetallePage({ params }: { params: Promise<
   const { id } = await params
   const proyecto = await detalleProyecto(actor, id)
   if (!proyecto) notFound()
-  const agentes = await prisma.user.findMany({
-    where: { active: true, OR: [{ role: "ADMINISTRADOR" }, { areaRoles: { some: { role: { in: ["AGENTE", "LIDER"] } } } }] },
-    orderBy: { name: "asc" },
-    select: { id: true, name: true },
-  })
+  const [agentes, entregables, delArea] = await Promise.all([
+    prisma.user.findMany({
+      where: { active: true, OR: [{ role: "ADMINISTRADOR" }, { areaRoles: { some: { role: { in: ["AGENTE", "LIDER"] } } } }] },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+    }),
+    prisma.entregable.findMany({ where: { proyectoId: id }, select: { nombre: true }, orderBy: { orden: "asc" } }),
+    responsablesDeArea(proyecto.team),
+  ])
+  const personasTexto = delArea.map((persona) => ({ id: persona.id, name: persona.name }))
+  if (!personasTexto.some((persona) => persona.id === proyecto.leaderId)) personasTexto.unshift({ id: proyecto.leader.id, name: proyecto.leader.name })
   const puede = puedeCrearProyecto(actor) || actor.memberships.some((item) => item.role === "AGENTE" || item.role === "LIDER")
   return (
     <div className="space-y-6">
@@ -44,6 +52,11 @@ export default async function ProyectoDetallePage({ params }: { params: Promise<
         <p className="mt-1 text-xs text-muted-foreground">
           {proyecto.avance.fuente === "vacio" ? "Aún no hay trabajo asociado." : TEXTO_AVANCE}
         </p>
+        {puedeEditarPlan(actor, proyecto.team) ? (
+          <div className="mt-3">
+            <CrearTareasTexto proyectoId={proyecto.id} inicio={proyecto.startsAt.toISOString().slice(0, 10)} fin={proyecto.targetAt.toISOString().slice(0, 10)} personas={personasTexto} entregables={entregables.map((item) => item.nombre)} />
+          </div>
+        ) : null}
       </div>
       <section className="rounded-xl border border-border bg-card p-4">
         <h2 className="font-heading text-2xl">Requerimientos</h2>

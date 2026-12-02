@@ -27,6 +27,11 @@ vi.mock("@/server/plan-actions", () => ({
   guardarCeldaAction: (...args: unknown[]) => guardarCeldaAction(...args),
 }))
 
+vi.mock("@/server/tareas-texto-actions", () => ({
+  proponerTareasTextoAction: vi.fn(),
+  crearTareasTextoAction: vi.fn(),
+}))
+
 import { toast } from "sonner"
 import { PlanCompacto } from "@/components/plan-compacto"
 

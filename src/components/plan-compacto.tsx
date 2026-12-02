@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type KeyboardEvent, type MutableRefObject, type SetStateAction } from "react"
 import Link from "next/link"
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
-import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, GripVerticalIcon, Link2Icon, MoveHorizontalIcon, SettingsIcon, TargetIcon, Trash2Icon, XIcon } from "lucide-react"
+import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ClockIcon, GripVerticalIcon, Link2Icon, MoveHorizontalIcon, SettingsIcon, TargetIcon, Trash2Icon, XIcon } from "lucide-react"
 import { PanelActividad } from "@/components/panel-actividad"
 import { toast } from "sonner"
 import { Avatar } from "@/components/iconos-planer"
@@ -11,11 +11,13 @@ import { CLASE_FECHA, CUMPLIMIENTO_LABEL, colorFechaActividad, cumplimientoFecha
 import type { EnlaceVista, ObservacionVista } from "@/lib/contenidos"
 import { ESTADO_TAREA_LABEL, ESTADO_TAREA_PUNTO, ESTADOS_TAREA, alternarHecha, ordenarKpisDisponibles, textoKpi as medidaKpi, type FilaPlan } from "@/lib/plan-trabajo"
 import { esCalendarioNativo, useCerrarPopover } from "@/components/use-cerrar-popover"
+import { CrearTareasTexto } from "@/components/crear-tareas-texto"
+import { resumenHorario, trabajaEseDia, type DiaHorario } from "@/lib/horario"
 import { asignarEntregableAction, crearActividadAction, crearEntregableAction, crearKpiPlanAction, eliminarActividadPlanAction, guardarCeldaAction, moverActividadAction, renombrarEntregableAction, reordenarPlanAction, restaurarActividadPlanAction, vincularKpiAction } from "@/server/plan-actions"
 
-type ProyectoPlan = { id: string; name: string; team: string | null; area: string; inicio: string; fin: string }
+type ProyectoPlan = { id: string; name: string; team: string | null; area: string; inicio: string; fin: string; puedeEditar?: boolean }
 type EntregableVista = { id: string; proyectoId: string; nombre: string; fecha: string | null; inicio?: string | null; orden: number; observaciones?: ObservacionVista[]; enlaces?: EnlaceVista[] }
-type ResponsablePlan = { id: string; name: string; teams: string[] }
+type ResponsablePlan = { id: string; name: string; teams: string[]; horario?: DiaHorario[] }
 
 const COLOR: Record<string, string> = {
   a_tiempo: "text-[#1658B0]",
@@ -92,7 +94,7 @@ function fechaVisible(iso: string | null) {
   return anio === new Date().getFullYear() ? base : `${base} ${anio}`
 }
 
-const COLUMNAS_FILA = "20px minmax(140px,1fr) 28px 64px 68px 68px minmax(240px,1.6fr) 24px 32px 28px"
+const COLUMNAS_FILA = "20px minmax(140px,1fr) 42px 64px 68px 68px minmax(240px,1.6fr) 24px 32px 28px"
 const CLAVE_PLIEGUES = "planer-pliegues-v1"
 type Pliegues = { proyectos: string[]; entregables: string[] }
 
@@ -262,6 +264,7 @@ export function PlanCompacto({
               <Barra valor={pct} />
               <span className={`shrink-0 text-xs font-medium ${COLOR[estado]}`}>{pct}% · {CUMPLIMIENTO_LABEL[estado]}</span>
               <button type="button" className="shrink-0 text-xs font-medium text-[#1658B0]" onClick={() => { if (pliegues.proyectos.includes(proyecto.id)) { cambiarPliegues({ ...pliegues, proyectos: pliegues.proyectos.filter((id) => id !== proyecto.id) }); return } const suelta = altas.current[`${proyecto.id}:sin`]; if (suelta) { suelta.focus(); return } Object.entries(altas.current).find(([clave, nodo]) => clave.startsWith(`${proyecto.id}:`) && nodo)?.[1]?.focus() }}>+ Agregar actividad</button>
+              {proyecto.puedeEditar ? <CrearTareasTexto proyectoId={proyecto.id} inicio={proyecto.inicio} fin={proyecto.fin} personas={responsables.filter((persona) => !proyecto.team || persona.teams.includes(proyecto.team)).map((persona) => ({ id: persona.id, name: persona.name }))} entregables={grupos.map((item) => item.nombre)} /> : null}
               <button type="button" className="shrink-0 text-xs text-[#3d4a63]" onClick={() => onDetalles(proyecto.id)}>Más detalles</button>
             </header>
             {pliegues.proyectos.includes(proyecto.id) ? null : <>
@@ -306,13 +309,14 @@ function moverFila(lista: FilaPlan[], id: string, delta: number) {
 }
 
 export function EditorFecha({
-  campo, abierta, valor, color, borrador, onBorrador, onAbrir, onCerrar, onGuardar, etiqueta: etiquetaProp,
+  campo, abierta, valor, color, borrador, onBorrador, onAbrir, onCerrar, onGuardar, etiqueta: etiquetaProp, fueraDeHorario = "",
 }: {
   campo: "inicio" | "fin"
   etiqueta?: string
   abierta: boolean
   valor: string | null
   color?: string
+  fueraDeHorario?: string
   borrador: string
   onBorrador: (valor: string) => void
   onAbrir: () => void
@@ -355,12 +359,12 @@ export function EditorFecha({
   const isoCalendario = interpretarFecha(borrador) || (fechaCompleta(borrador) ? borrador : "")
   return (
     <span ref={(nodo) => { pop.caja.current = nodo }} className={`group/fecha relative ${abierta ? "z-40" : ""}`}>
-      <button ref={pop.disparador} type="button" title={valor ? fechaCorta(valor) : "Sin fecha"} className={`inline-flex w-full items-center gap-1 whitespace-nowrap text-[11px] ${color || "text-[#98A2B3]"} ${pulso ? "animate-pulse" : ""}`} aria-label={etiqueta} onClick={() => abierta ? onCerrar() : onAbrir()}>
+      <button ref={pop.disparador} type="button" title={fueraDeHorario ? `${valor ? fechaCorta(valor) : "Sin fecha"} · ${fueraDeHorario}` : (valor ? fechaCorta(valor) : "Sin fecha")} className={`inline-flex w-full items-center gap-1 whitespace-nowrap text-[11px] ${color || "text-[#98A2B3]"} ${pulso ? "animate-pulse" : ""}`} aria-label={etiqueta} onClick={() => abierta ? onCerrar() : onAbrir()}>
         <CalendarIcon className="size-3.5 shrink-0" />
         {valor ? <span data-testid={`fecha-${campo}`}>{fechaVisible(valor)}</span> : null}
         {pulso ? <CheckIcon className="size-3 text-[#16A34A]" /> : null}
       </button>
-      <span className={abierta ? "hidden" : "pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded bg-[#15122A] px-2 py-1 text-[10px] text-white group-hover/fecha:block"}>{etiqueta} {fechaCorta(valor)}</span>
+      <span className={abierta ? "hidden" : "pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded bg-[#15122A] px-2 py-1 text-[10px] text-white group-hover/fecha:block"}>{etiqueta} {fechaCorta(valor)}{fueraDeHorario ? ` · ${fueraDeHorario}` : ""}</span>
       {abierta ? (
         <span className="absolute left-0 z-40 mt-1 flex w-max flex-wrap items-center gap-1 rounded border border-[#1658B0] bg-white p-1 shadow">
           <input autoFocus data-fecha-texto aria-label={`Elegir ${etiqueta.toLowerCase()}`} inputMode="numeric" placeholder="dd/mm/aaaa" value={textoVisible(borrador)} onChange={(event) => { onBorrador(conBarras(event.target.value)); setAviso(null) }} onKeyDown={(event) => { if (event.key === "Enter") { const iso = interpretarFecha(event.currentTarget.value); if (iso) { event.preventDefault(); confirmar(event.currentTarget.value) } else if (event.currentTarget.value.trim()) setAviso(mensajeFecha(event.currentTarget.value)) } if (event.key === "Escape") onCerrar() }} className="h-8 w-28 rounded border border-[#E4E7EC] px-1 text-sm" />
@@ -518,6 +522,9 @@ function Fila({
   const gentePop = useCerrarPopover(gente, () => setGente(false))
   const [abierta, setAbierta] = useState(hijas.length > 0)
   const texto = etiquetaKpi(fila)
+  const horarioPersona = responsables.find((persona) => persona.id === fila.responsableId)?.horario || []
+  const resumenPersona = horarioPersona.length ? resumenHorario(horarioPersona) : ""
+  const avisoFin = fila.fin && horarioPersona.length && !trabajaEseDia(horarioPersona, fila.fin) ? "No trabaja este día" : ""
   const textoOperacion = medidaKpi({ kpiNombre: fila.kpiOperacion, kpiActual: fila.kpiOperacionActual, kpiMeta: fila.kpiOperacionMeta, kpiUnidad: fila.kpiOperacionUnidad })
   const grupos = ordenarKpisDisponibles(fila.kpisDisponibles ?? [], proyecto.name)
   async function guardar(patch: Partial<FilaPlan>, envio: Parameters<typeof guardarCeldaAction>[0]) {
@@ -594,7 +601,15 @@ function Fila({
           {fila.invitacionPendiente ? <span data-testid="invitacion-pendiente" className="shrink-0 rounded bg-amber-50 px-1 text-[10px] font-medium text-amber-800">invitación pendiente</span> : null}
         </span>
         <span ref={(nodo) => { gentePop.caja.current = nodo }} className="relative">
-          <button ref={gentePop.disparador} type="button" aria-label={`Responsable ${fila.responsable}${fila.invitacionPendiente ? ", invitación pendiente" : ""}`} title={fila.invitacionPendiente ? `${fila.responsable} · invitación pendiente` : fila.responsable} onClick={() => setGente((valor) => !valor)}><Avatar nombre={fila.responsableId || fila.invitacionPendiente ? fila.responsable : "?"} /></button>
+          <span className="flex items-center">
+            <button ref={gentePop.disparador} type="button" aria-label={`Responsable ${fila.responsable}${fila.invitacionPendiente ? ", invitación pendiente" : ""}`} title={fila.invitacionPendiente ? `${fila.responsable} · invitación pendiente` : fila.responsable} onClick={() => setGente((valor) => !valor)}><Avatar nombre={fila.responsableId || fila.invitacionPendiente ? fila.responsable : "?"} /></button>
+            {horarioPersona.length ? (
+              <span className="group/hora relative">
+                <span tabIndex={0} title={resumenPersona} aria-label={`Horario de ${fila.responsable}`} className="inline-flex text-[#667085]"><ClockIcon className="size-3" /></span>
+                <span className="pointer-events-none absolute bottom-full left-0 z-20 mb-1 hidden whitespace-nowrap rounded bg-[#15122A] px-2 py-1 text-[10px] text-white group-hover/hora:block group-focus-within/hora:block">{resumenPersona}</span>
+              </span>
+            ) : null}
+          </span>
           {gente ? (
             <span className="absolute left-0 z-30 mt-1 grid w-52 rounded-md border border-[#E4E7EC] bg-white p-1 text-xs shadow">
               <input autoFocus aria-label="Buscar responsable" value={busca} onChange={(event) => setBusca(event.target.value)} placeholder="Buscar" className="mb-1 h-7 rounded border border-[#E4E7EC] px-2" />
@@ -621,7 +636,7 @@ function Fila({
           ) : null}
         </span>
         <EditorFecha campo="inicio" abierta={fecha === "inicio"} valor={fila.inicio} color={CLASE_FECHA[colorFechaActividad(fila.inicio, false, fila.estado === "HECHA", hoyIso())]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(fila.inicio ?? ""); setFecha("inicio") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ inicio: valor }, { id: fila.id, fechaInicio: valor }) }} />
-        <EditorFecha campo="fin" abierta={fecha === "fin"} valor={fila.fin} color={CLASE_FECHA[colorFechaActividad(fila.fin, true, fila.estado === "HECHA", hoyIso())]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(fila.fin ?? ""); setFecha("fin") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ fin: valor }, { id: fila.id, fechaFin: valor }) }} />
+        <EditorFecha campo="fin" abierta={fecha === "fin"} valor={fila.fin} fueraDeHorario={avisoFin} color={CLASE_FECHA[colorFechaActividad(fila.fin, true, fila.estado === "HECHA", hoyIso())]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(fila.fin ?? ""); setFecha("fin") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ fin: valor }, { id: fila.id, fechaFin: valor }) }} />
         <span ref={(nodo) => { kpiPop.caja.current = nodo }} className="relative min-w-0">
           <span className="flex min-w-0 flex-col">
             <button ref={kpiPop.disparador} type="button" className={`flex w-full min-w-0 items-center gap-1 text-left text-[11px] leading-tight ${texto ? "text-[#1658B0]" : "text-[#98A2B3]"}`} title={texto || "KPI de éxito"} aria-label={texto ? `KPI de éxito ${texto}` : "KPI de éxito"} onClick={(event) => { anclaKpi.current = event.currentTarget; if (texto) { setEditandoExito(true); setKpi(false) } else setKpi((valor) => !valor) }}>

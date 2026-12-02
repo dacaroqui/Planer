@@ -72,6 +72,7 @@ export function diferenciasTarea(antes: FotoTarea, despues: FotoTarea) {
 
 export function textoHistorial(campo: string, anterior: string, nuevo: string) {
   if (campo === "creacion") return `Creó la tarea${nuevo ? `: ${nuevo}` : ""}`
+  if (campo === "origen") return nuevo || "Creada desde texto"
   if (campo === "linkVideo") return nuevo ? `Agregó el link del video: ${nuevo}` : "Quitó el link del video"
   const etiqueta = ETIQUETA_HISTORIAL[campo as CampoHistorial] || campo
   if (!anterior) return `Definió ${etiqueta.toLowerCase()}: ${nuevo || "vacío"}`

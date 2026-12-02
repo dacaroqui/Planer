@@ -3,6 +3,8 @@ import { SLA_LABEL, TEAM_LABEL, TERMINAL_STATUSES, statusLabel, type Actor, type
 import { esAdmin } from "@/lib/permissions"
 import { prisma } from "@/lib/prisma"
 import { tareaVencida } from "@/lib/avance"
+import type { DiaHorario } from "@/lib/horario"
+import { horariosDe } from "@/server/horario"
 import { evaluarSla } from "@/server/requests"
 
 export type ItemPersona = {
@@ -27,6 +29,8 @@ export type FilaPersona = {
   tareas: number
   vencidos: number
   items: ItemPersona[]
+  horario: DiaHorario[]
+  puedeEditarHorario: boolean
 }
 
 export async function listarPersonas(
@@ -56,7 +60,7 @@ export async function listarPersonas(
   })
   const ids = usuarios.map((item) => item.id)
   if (ids.length === 0) return []
-  const [requerimientos, tareas] = await Promise.all([
+  const [requerimientos, tareas, agendas] = await Promise.all([
     prisma.request.findMany({
       where: {
         assigneeId: { in: ids },
@@ -96,6 +100,7 @@ export async function listarPersonas(
         request: { select: { code: true } },
       },
     }),
+    horariosDe(ids),
   ])
   const filas = usuarios.map((usuario) => {
     const suyos = requerimientos.filter((item) => item.assigneeId === usuario.id)
@@ -138,6 +143,8 @@ export async function listarPersonas(
       tareas: susTareas.length,
       vencidos: items.filter((item) => item.vencido).length,
       items,
+      horario: agendas[usuario.id] || [],
+      puedeEditarHorario: esAdmin(actor) || actor.id === usuario.id,
     }
   })
   return filtros.soloVacias ? filas.filter((fila) => fila.abiertos + fila.tareas === 0) : filas

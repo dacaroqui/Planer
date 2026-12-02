@@ -15,6 +15,10 @@ vi.mock("@/server/plan-actions", () => ({
   eliminarEnlaceAction: vi.fn(),
   eliminarEvidenciaAction: vi.fn(),
 }))
+vi.mock("@/server/tareas-texto-actions", () => ({
+  proponerTareasTextoAction: vi.fn(),
+  crearTareasTextoAction: vi.fn(),
+}))
 
 afterEach(cleanup)
 

@@ -16,8 +16,10 @@ import {
   type FilaPlan,
 } from "@/lib/plan-trabajo"
 import { crearActividadAction, crearProyectoPlanAction } from "@/server/plan-actions"
+import type { DiaHorario } from "@/lib/horario"
 
-type ProyectoPlan = { id: string; name: string; team: string | null; area: string; inicio: string; fin: string }
+type ProyectoPlan = { id: string; name: string; team: string | null; area: string; inicio: string; fin: string; puedeEditar?: boolean }
+type ResponsablePlan = { id: string; name: string; teams: string[]; horario?: DiaHorario[] }
 
 export function PlanTrabajo({
   filas,
@@ -32,7 +34,7 @@ export function PlanTrabajo({
 }: {
   filas: FilaPlan[]
   proyectos: ProyectoPlan[]
-  responsables: { id: string; name: string; teams: string[] }[]
+  responsables: ResponsablePlan[]
   esAdmin: boolean
   empresaId: string
   equipos: { value: string; label: string }[]
@@ -172,7 +174,7 @@ function FormularioActividad({
 }: {
   proyectos: ProyectoPlan[]
   proyectoId?: string
-  responsables: { id: string; name: string; teams: string[] }[]
+  responsables: ResponsablePlan[]
   onClose: () => void
 }) {
   const router = useRouter()
