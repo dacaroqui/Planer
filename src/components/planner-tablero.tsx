@@ -14,6 +14,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input"
 import { CampoFecha } from "@/components/campo-fecha"
 import { EnlaceTarea, useCajon } from "@/components/enlace-tarea"
+import { ChipEquipo } from "@/components/chip-equipo"
 import { SelectorAsignados } from "@/components/selector-asignados"
 import { guardarCeldaAction } from "@/server/plan-actions"
 import { EVENTO_TAREA } from "@/lib/cajon-tarea"
@@ -74,7 +75,7 @@ export function PlannerVista({
   puedeEliminar,
 }: {
   empresas: { id: string; name: string }[]
-  proyectos: { id: string; name: string; empresaId: string }[]
+  proyectos: { id: string; name: string; empresaId: string; team?: string | null }[]
   responsables: { id: string; name: string; grupo?: string }[]
   empresaId: string
   proyectoId: string
@@ -347,7 +348,10 @@ export function PlannerVista({
           }}>
             <Input name="title" placeholder="Título de la tarea" required minLength={3} aria-label="Título" />
             <label className="grid gap-1 text-sm">Pertenece a
-              <input readOnly aria-readonly="true" value={proyectos.find((item) => item.id === proyectoId)?.name || "Proyecto"} className="h-10 rounded-lg border border-[#E4E7EC] bg-[#F8FAFD] px-3" />
+              <span className="flex items-center gap-2">
+                <input readOnly aria-readonly="true" value={proyectos.find((item) => item.id === proyectoId)?.name || "Proyecto"} className="h-10 min-w-0 flex-1 rounded-lg border border-[#E4E7EC] bg-[#F8FAFD] px-3" />
+                <ChipEquipo team={proyectos.find((item) => item.id === proyectoId)?.team} />
+              </span>
             </label>
             <Elegir ariaLabel="Área de la tarea" value={areaNueva} onValueChange={(valor) => { setAreaNueva(valor as TeamName); setResponsableNuevo("") }} placeholder="Área" opciones={[{ value: "", label: "Área" }, ...TEAMS.map((equipo) => ({ value: equipo, label: TEAM_LABEL[equipo] }))]} />
             <Elegir name="assigneeId" ariaLabel="Responsable de la tarea" value={responsableNuevo} onValueChange={setResponsableNuevo} placeholder="Responsable" opciones={[{ value: "", label: "Sin responsable" }, ...responsables.filter((item) => !areaNueva || item.grupo === "Líderes" || item.grupo === TEAM_LABEL[areaNueva] || item.grupo === "Cualquier área" || !item.grupo).map((item) => ({ value: item.id, label: item.name, grupo: item.grupo }))]} />

@@ -8,11 +8,11 @@ const tablas = unstable_cache(async () => {
   const [empresas, areas, proyectos, tipos] = await prisma.$transaction([
     prisma.empresa.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     prisma.area.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
-    prisma.proyecto.findMany({ select: { id: true, name: true, empresaId: true }, orderBy: { name: "asc" } }),
+    prisma.proyecto.findMany({ select: { id: true, name: true, empresaId: true, team: true }, orderBy: { name: "asc" } }),
     prisma.requestType.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ])
   return { empresas, areas, proyectos, tipos }
-}, ["planer-catalogo-tablas"], { revalidate: 60 })
+}, ["planer-catalogo-tablas-equipo"], { revalidate: 60 })
 
 export const catalogoPara = cache(async (actor: Actor) => {
   const base = await tablas()

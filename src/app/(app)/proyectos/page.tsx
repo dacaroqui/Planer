@@ -7,6 +7,8 @@ import { puedeCrearProyecto } from "@/server/proyectos"
 import { requireActor } from "@/server/session"
 import { listarProyectos } from "@/server/proyectos"
 import { prisma } from "@/lib/prisma"
+import { ChipEquipo } from "@/components/chip-equipo"
+import { esAdmin } from "@/lib/permissions"
 
 const ESTADO = { PLANIFICADO: "Planificado", EN_CURSO: "En curso", EN_PAUSA: "En pausa", CERRADO: "Cerrado" }
 
@@ -44,7 +46,7 @@ export default async function ProyectosPage({
         {proyectos.length === 0 ? <p className="text-sm text-muted-foreground">No hay proyectos para este filtro.</p> : proyectos.map((proyecto) => (
           <Link key={proyecto.id} href={`/proyectos/${proyecto.id}`} className="rounded-xl border border-border bg-card p-4">
             <p className="text-xs text-muted-foreground">{proyecto.empresa.name} · {ESTADO[proyecto.status]}</p>
-            <h2 className="mt-1 font-heading text-2xl">{proyecto.name}</h2>
+            <h2 className="mt-1 flex flex-wrap items-center gap-2 font-heading text-2xl">{proyecto.name} <ChipEquipo team={proyecto.team} admin={esAdmin(actor)} /></h2>
             <p className="mt-1 text-sm text-muted-foreground">Responsable: {proyecto.leader.name}</p>
             <div className="mt-3 flex items-center gap-3">
               <Barra porcentaje={proyecto.avance.porcentaje} />

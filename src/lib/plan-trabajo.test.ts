@@ -57,6 +57,8 @@ describe("plan de trabajo", () => {
       fila("c", "Dashboard", "DESARROLLO", "Producto", "Repo", null, ["Fernando"], "PENDIENTE", ""),
     ]
     expect(filtrarPlan(filas, { area: "MARKETING" }).map((item) => item.id)).toEqual(["a", "b"])
+    expect(filtrarPlan(filas, { area: "DESARROLLO", persona: "valeria" })).toEqual([])
+    expect(filtrarPlan(filas, { area: "DESARROLLO" }).map((item) => item.id)).toEqual(["c"])
     expect(filtrarPlan(filas, { persona: "valeria" }).map((item) => item.id)).toEqual(["b"])
     expect(filtrarPlan(filas, { persona: "Hugo" }).map((item) => item.id)).toEqual([])
     expect(filtrarPlan([{ ...filas[1], responsable: "Hugo Pérez", responsableId: "hugo-1" }, { ...filas[0], id: "h2", responsable: "Hugo Gómez", responsableId: "hugo-2" }], { persona: "hugo-1" }).map((item) => item.id)).toEqual(["b"])

@@ -27,6 +27,8 @@ vi.mock("@/server/plan-actions", () => ({
   guardarCeldaAction: (...args: unknown[]) => guardarCeldaAction(...args),
 }))
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }))
+
 vi.mock("@/server/tareas-texto-actions", () => ({
   proponerTareasTextoAction: vi.fn(),
   crearTareasTextoAction: vi.fn(),

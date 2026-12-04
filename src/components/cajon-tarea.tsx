@@ -7,6 +7,7 @@ import { TareaDetalle, type TareaVista } from "@/components/tarea-detalle"
 import { ProveedorCajon } from "@/components/enlace-tarea"
 import { EVENTO_TAREA, MARCA_HISTORIAL, guardarOrigen, idTarea, olvidarOrigen, urlConTarea, vecino, leerOrigen } from "@/lib/cajon-tarea"
 import { leerTareaAction } from "@/server/plan-actions"
+import { ChipEquipo } from "@/components/chip-equipo"
 
 export function CajonTarea({ children, actorId }: { children: ReactNode; actorId: string }) {
   const [tareaId, setTareaId] = useState<string | null>(null)
@@ -129,7 +130,7 @@ function Panel({ id, actorId, lista, onCerrar, onIr }: { id: string; actorId: st
         <header className="flex items-center gap-1 border-b border-[#E4E7EC] bg-white px-3 py-2">
           <button type="button" aria-label="Tarea anterior" disabled={!anterior} className="inline-flex size-8 items-center justify-center rounded-md text-[#1658B0] disabled:text-[#D0D5DD]" onClick={() => onIr(-1)}><ChevronLeftIcon className="size-4" /></button>
           <button type="button" aria-label="Tarea siguiente" disabled={!siguiente} className="inline-flex size-8 items-center justify-center rounded-md text-[#1658B0] disabled:text-[#D0D5DD]" onClick={() => onIr(1)}><ChevronRightIcon className="size-4" /></button>
-          <span className="min-w-0 flex-1 truncate text-sm text-[#3d4a63]">{tarea?.proyecto}</span>
+          <span className="flex min-w-0 flex-1 items-center gap-2 truncate text-sm text-[#3d4a63]">{tarea?.proyecto} <ChipEquipo team={tarea?.equipo} admin={tarea?.verSinEquipo} /></span>
           <a href={`/plan/tarea/${id}`} aria-label="Abrir en página completa" className="inline-flex size-8 items-center justify-center rounded-md text-[#1658B0] hover:bg-[#E7F0FB]" onClick={() => {
             const main = document.querySelector("main")
             guardarOrigen({ href: urlConTarea(window.location.pathname + window.location.search, null), scroll: main?.scrollTop ?? window.scrollY })

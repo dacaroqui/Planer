@@ -20,6 +20,7 @@ import {
   type FilaPlan,
 } from "@/lib/plan-trabajo"
 import { crearActividadAction, crearProyectoPlanAction } from "@/server/plan-actions"
+import { ChipEquipo } from "@/components/chip-equipo"
 import type { DiaHorario } from "@/lib/horario"
 import type { MarcaFecha } from "@/lib/fechas-especiales"
 
@@ -148,7 +149,7 @@ export function PlanTrabajo({
           {esAdmin ? <button type="button" className="inline-flex h-9 items-center rounded-lg border border-[#1658B0] px-3 text-sm font-medium text-[#1658B0]" onClick={() => setNuevo(true)}>Nuevo proyecto</button> : null}
         </div>
       </div>
-      {vista === "plan" ? <AltaRapida proyectos={proyectos} empresaId={empresaId} equipo={equipoPropio} puedeCrear={puedeCrear} assigneeId={personaElegida} onCreada={(fila) => conservar(fila)} /> : null}
+      {vista === "plan" ? <AltaRapida proyectos={grupos.map((grupo) => grupo.proyecto)} empresaId={empresaId} equipo={equipoPropio} puedeCrear={puedeCrear} assigneeId={personaElegida} onCreada={(fila) => conservar(fila)} /> : null}
       {agregar ? <FormularioActividad proyectos={proyectos} proyectoId={agregar === "global" ? undefined : agregar} responsables={responsables} responsableInicial={personaElegida} onClose={() => setAgregar(null)} /> : null}
       {nuevo ? <ProyectoNuevo empresaId={empresaId} equipos={equipos} onClose={() => setNuevo(false)} /> : null}
       {vista === "contenidos" ? <ContenidosVista filas={contenidos} responsables={responsables} actorId={actorId} proyectoId={proyectoContenidoId} puedeAgregar={puedeAgregar} marcas={marcas} /> : (
@@ -158,10 +159,14 @@ export function PlanTrabajo({
               <SearchIcon className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" />
               <input value={q} onChange={(event) => setQ(event.target.value)} aria-label="Buscar en el plan" placeholder="Buscar actividad, persona o bloqueo" className="h-10 w-64 rounded-lg border border-[#E4E7EC] bg-white pr-3 pl-9 text-sm" />
             </label>
-            <select aria-label="Área" value={area} onChange={(event) => setArea(event.target.value)} className="h-10 rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm">
-              <option value="">Área</option>
-              {areasMenu.map((item) => <option key={item.team} value={item.team}>{item.area}</option>)}
-            </select>
+            <div role="group" aria-label="Equipo" className="flex flex-wrap items-center gap-1">
+              <button type="button" aria-pressed={!area} className={`h-7 rounded-full px-2 text-xs ${area ? "border border-[#E4E7EC] text-[#3d4a63]" : "bg-[#15122A] text-white"}`} onClick={() => setArea("")}>Todos</button>
+              {areasMenu.map((item) => (
+                <button type="button" key={item.team} aria-pressed={area === item.team} className={`rounded-full ${area === item.team ? "ring-2 ring-[#1658B0] ring-offset-1" : ""}`} onClick={() => setArea(area === item.team ? "" : item.team)}>
+                  <ChipEquipo team={item.team} />
+                </button>
+              ))}
+            </div>
             <select aria-label="Persona" value={persona} onChange={(event) => setPersona(event.target.value)} className="h-10 rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm">
               <option value="">Persona</option>
               {opcionesPersona.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -172,7 +177,7 @@ export function PlanTrabajo({
             </select>
             <select aria-label="Proyecto" value={proyecto} onChange={(event) => setProyecto(event.target.value)} className="h-10 max-w-56 rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm">
               <option value="">Proyecto</option>
-              {proyectos.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              {proyectos.map((item) => <option key={item.id} value={item.id}>{item.name}{item.team ? ` · ${item.area}` : ""}</option>)}
             </select>
             <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={sinAsignar} onChange={(event) => setSinAsignar(event.target.checked)} /> Solo sin asignar</label>
             <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={bloqueadas} onChange={(event) => setBloqueadas(event.target.checked)} /> Solo bloqueadas</label>
@@ -180,7 +185,7 @@ export function PlanTrabajo({
           {grupos.length === 0 ? (
             <EstadoVacio compacto titulo="Ninguna actividad coincide" texto="Quite un filtro o busque con otras palabras." />
           ) : (
-            <PlanCompacto filas={visibles} proyectos={grupos.map((grupo) => grupo.proyecto)} entregables={entregables} enfocar={enfocar} responsables={responsables} actorId={actorId} actorNombre={actorNombre} personaId={persona} equiposActor={equiposActor} alConservar={conservar} marcas={marcas} onDetalles={(proyectoId) => setAgregar(proyectoId)} />
+            <PlanCompacto filas={visibles} proyectos={grupos.map((grupo) => grupo.proyecto)} entregables={entregables} enfocar={enfocar} responsables={responsables} actorId={actorId} actorNombre={actorNombre} personaId={persona} equiposActor={equiposActor} esAdmin={esAdmin} alConservar={conservar} marcas={marcas} onDetalles={(proyectoId) => setAgregar(proyectoId)} />
           )}
         </>
       )}
@@ -370,7 +375,7 @@ function AltaRapida({
         }} />
         {abierto ? (
           <span role="listbox" aria-label="Proyectos" className="absolute z-30 mt-1 grid max-h-56 w-full overflow-auto rounded-lg border border-[#E4E7EC] bg-white p-1 text-sm shadow">
-            {coinciden.map((item) => <button type="button" role="option" aria-selected={item.id === proyectoId} key={item.id} className="rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onMouseDown={(event) => event.preventDefault()} onClick={() => { setProyectoId(item.id); setTexto(""); setAbierto(false); actividad.current?.focus() }}>{item.name}</button>)}
+            {coinciden.map((item) => <button type="button" role="option" aria-selected={item.id === proyectoId} key={item.id} className="flex items-center gap-2 rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onMouseDown={(event) => event.preventDefault()} onClick={() => { setProyectoId(item.id); setTexto(""); setAbierto(false); actividad.current?.focus() }}>{item.name} <ChipEquipo team={item.team} /></button>)}
             {puedeCrear && texto.trim().length >= 3 && !exacto ? <button type="button" className="rounded px-2 py-1 text-left font-medium text-[#1658B0] hover:bg-[#E7F0FB]" onMouseDown={(event) => event.preventDefault()} onClick={() => { void crearProyecto(texto.trim()) }}>+ Nuevo proyecto «{texto.trim()}»</button> : null}
           </span>
         ) : null}

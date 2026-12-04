@@ -2,6 +2,9 @@
 
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type KeyboardEvent, type MutableRefObject, type ReactNode, type SetStateAction } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { ChipEquipo } from "@/components/chip-equipo"
+import { TEAMS } from "@/lib/domain"
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
 import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, ClockIcon, GripVerticalIcon, Link2Icon, MoveHorizontalIcon, SettingsIcon, TargetIcon, Trash2Icon, XIcon } from "lucide-react"
 import { PanelActividad } from "@/components/panel-actividad"
@@ -14,7 +17,7 @@ import { esCalendarioNativo, useCerrarPopover } from "@/components/use-cerrar-po
 import { CrearTareasTexto } from "@/components/crear-tareas-texto"
 import { resumenHorario, trabajaEseDia, type DiaHorario } from "@/lib/horario"
 import type { MarcaFecha } from "@/lib/fechas-especiales"
-import { asignarEntregableAction, crearActividadAction, crearEntregableAction, crearKpiPlanAction, eliminarActividadPlanAction, guardarCeldaAction, moverActividadAction, renombrarEntregableAction, reordenarPlanAction, reordenarProyectosAction, restaurarActividadPlanAction, vincularKpiAction } from "@/server/plan-actions"
+import { asignarEntregableAction, cambiarEquipoProyectoAction, crearActividadAction, crearEntregableAction, crearKpiPlanAction, eliminarActividadPlanAction, guardarCeldaAction, moverActividadAction, renombrarEntregableAction, reordenarPlanAction, reordenarProyectosAction, restaurarActividadPlanAction, vincularKpiAction } from "@/server/plan-actions"
 import { moverEnLista, responsableInicial } from "@/lib/plan-trabajo"
 
 const ConservarFila = createContext<(fila: FilaPlan) => void>(() => undefined)
@@ -142,6 +145,7 @@ export function PlanCompacto({
   actorNombre = "",
   personaId = "",
   equiposActor = [],
+  esAdmin = false,
   alConservar,
   marcas = [],
 }: {
@@ -155,10 +159,23 @@ export function PlanCompacto({
   actorNombre?: string
   personaId?: string
   equiposActor?: string[]
+  esAdmin?: boolean
   alConservar?: (fila: FilaPlan) => void
   marcas?: MarcaFecha[]
 }) {
+  const router = useRouter()
   const [local, setLocal] = useState(filas)
+  const [equipoDe, setEquipoDe] = useState<Record<string, string | null>>({})
+  function teamDe(proyecto: ProyectoPlan) {
+    return proyecto.id in equipoDe ? equipoDe[proyecto.id] : proyecto.team
+  }
+  async function cambiarEquipo(id: string, team: string | null) {
+    setMenuProyecto(null)
+    const resultado = await cambiarEquipoProyectoAction({ id, team })
+    if (!resultado.ok) { toast.error(resultado.error); return }
+    setEquipoDe((actual) => ({ ...actual, [id]: team }))
+    router.refresh()
+  }
   const cajon = useCajon()
   useEffect(() => { cajon?.registrar(local.map((fila) => fila.id)) }, [cajon, local])
   useEffect(() => {
@@ -320,9 +337,9 @@ export function PlanCompacto({
               <button type="button" aria-expanded={!pliegues.proyectos.includes(proyecto.id)} aria-label={pliegues.proyectos.includes(proyecto.id) ? `Mostrar ${proyecto.name}` : `Ocultar ${proyecto.name}`} className="inline-flex size-6 shrink-0 items-center justify-center text-[#3d4a63]" onClick={() => cambiarPliegues({ ...pliegues, proyectos: pliegues.proyectos.includes(proyecto.id) ? pliegues.proyectos.filter((id) => id !== proyecto.id) : [...pliegues.proyectos, proyecto.id] })}>
                 {pliegues.proyectos.includes(proyecto.id) ? <ChevronRightIcon className="size-4" /> : <ChevronDownIcon className="size-4" />}
               </button>
-              <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 flex-1 items-center gap-2">
                 <Link href={`/proyectos/${proyecto.id}`} className="truncate font-medium text-[#1658B0] hover:underline">{proyecto.name}</Link>
-                <span className="ml-2 text-xs text-[#3d4a63]">{proyecto.area}</span>
+                <ChipEquipo team={teamDe(proyecto)} admin={esAdmin} />
               </div>
               <Barra valor={pct} />
               <span className={`shrink-0 text-xs font-medium ${COLOR[estado]}`}>{pct}% · {CUMPLIMIENTO_LABEL[estado]}</span>
@@ -335,6 +352,15 @@ export function PlanCompacto({
                     {proyecto.puedeEditar ? <button type="button" role="menuitem" aria-label={`Subir ${proyecto.name}`} className="flex items-center gap-1 rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setMenuProyecto(null); void ordenarProyectos(moverEnLista(ordenIds, proyecto.id, -1), proyecto.id) }}><ChevronUpIcon className="size-3.5" /> Subir</button> : null}
                     {proyecto.puedeEditar ? <button type="button" role="menuitem" aria-label={`Bajar ${proyecto.name}`} className="flex items-center gap-1 rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setMenuProyecto(null); void ordenarProyectos(moverEnLista(ordenIds, proyecto.id, 1), proyecto.id) }}><ChevronDownIcon className="size-3.5" /> Bajar</button> : null}
                     {proyecto.puedeEditar ? <button type="button" role="menuitem" className="rounded px-2 py-1 text-left text-[#1658B0] hover:bg-[#E7F0FB]" onClick={() => { setMenuProyecto(null); setTextoProyecto(proyecto.id) }}>Crear tareas desde texto</button> : null}
+                    {esAdmin ? (
+                      <span className="grid gap-1 border-t border-[#E4E7EC] px-2 py-1">
+                        <span className="text-[10px] text-[#667085]">Equipo</span>
+                        <span className="flex flex-wrap gap-1">
+                          {TEAMS.map((team) => <button type="button" key={team} aria-label={`Equipo ${team}`} className="rounded-full" onClick={() => { void cambiarEquipo(proyecto.id, team) }}><ChipEquipo team={team} /></button>)}
+                          <button type="button" className="rounded-full" onClick={() => { void cambiarEquipo(proyecto.id, null) }}><ChipEquipo team={null} admin /></button>
+                        </span>
+                      </span>
+                    ) : null}
                   </span>
                 ) : null}
               </span>

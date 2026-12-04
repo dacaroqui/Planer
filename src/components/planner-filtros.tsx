@@ -31,7 +31,7 @@ export function FiltrosPlanner({
   onFiltros,
 }: {
   empresas: { id: string; name: string }[]
-  proyectos: { id: string; name: string; empresaId: string }[]
+  proyectos: { id: string; name: string; empresaId: string; team?: string | null }[]
   responsables: { id: string; name: string }[]
   empresaId: string
   proyectoId: string
@@ -60,7 +60,7 @@ export function FiltrosPlanner({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
         <Elegir variante="pill" ariaLabel="Empresa" value={empresaId} onValueChange={onEmpresa} opciones={empresas.map((item) => ({ value: item.id, label: item.name }))} />
-        <Elegir className="min-w-72" ariaLabel="Proyecto" value={proyectoId} onValueChange={onProyecto} placeholder="Proyecto" opciones={delEspacio.map((item) => ({ value: item.id, label: item.name }))} />
+        <Elegir className="min-w-72" ariaLabel="Proyecto" value={proyectoId} onValueChange={onProyecto} placeholder="Proyecto" opciones={delEspacio.map((item) => ({ value: item.id, label: item.name, equipo: item.team ?? null }))} />
         <span className="text-sm text-muted-foreground">{resumen}</span>
       </div>
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E4E7EC] bg-white p-3 shadow-[0_1px_2px_rgba(21,18,42,0.04)]">

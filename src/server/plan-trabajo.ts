@@ -929,6 +929,8 @@ export async function obtenerTareaDetalle(actor: Actor, id: string) {
     titulo: tarea.title,
     proyectoId: tarea.project.id,
     proyecto: tarea.project.name,
+    equipo: tarea.project.team,
+    verSinEquipo: esAdmin(actor),
     entregableId: tarea.entregableId,
     entregable: tarea.entregable?.nombre || null,
     estado: tarea.status,

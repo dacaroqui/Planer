@@ -19,6 +19,7 @@ import { tiempoRelativo } from "@/lib/planer-ui"
 import { EVENTO_TAREA, hrefVolver, leerOrigen } from "@/lib/cajon-tarea"
 import { SeccionSegura } from "@/components/seccion-segura"
 import { SelectorAsignados } from "@/components/selector-asignados"
+import { ChipEquipo } from "@/components/chip-equipo"
 import { crearEnlaceAction, crearObservacionAction, eliminarEnlaceAction, eliminarEvidenciaAction, eliminarObservacionAction, guardarCeldaAction } from "@/server/plan-actions"
 
 export type EvidenciaVista = {
@@ -37,6 +38,8 @@ export type TareaVista = {
   titulo: string
   proyectoId: string
   proyecto: string
+  equipo?: string | null
+  verSinEquipo?: boolean
   entregableId: string | null
   entregable: string | null
   estado: EstadoTareaPlan
@@ -129,6 +132,7 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
         <Link href={volver} className="inline-flex items-center gap-1 font-medium text-[#1658B0]"><ArrowLeftIcon className="size-4" /> Volver</Link>
         <nav aria-label="Ruta" className="text-[#3d4a63]">
           <Link href={`/proyectos/${tarea.proyectoId}`} className="hover:underline">{tarea.proyecto}</Link>
+          <ChipEquipo team={tarea.equipo} admin={tarea.verSinEquipo} />
           <span className="px-1 text-[#98A2B3]">›</span>
           <span>{tarea.entregable || "Sin entregable"}</span>
           <span className="px-1 text-[#98A2B3]">›</span>

@@ -3,7 +3,7 @@ import { appBaseUrl, createEmailProvider } from "@/lib/email"
 import { correoAsignacionHabilitado } from "@/lib/correo-asignacion"
 import { prisma } from "@/lib/prisma"
 import { agruparTareas, avanceProyecto, avanceRequerimiento, tareaVencida } from "@/lib/avance"
-import { DomainError, PermisoDenegado, TERMINAL_STATUSES, type Actor, type TeamName } from "@/lib/domain"
+import { DomainError, PermisoDenegado, esTeam, TERMINAL_STATUSES, type Actor, type TeamName } from "@/lib/domain"
 import { esAdmin, puedeAdministrar, puedeAsignar, puedeAutoasignarse, puedeRadicar, puedeVer, rolEn } from "@/lib/permissions"
 import { tareaDeEquipo } from "@/lib/equipo-vista"
 import { sincronizarAsignados } from "@/server/asignados"
@@ -135,6 +135,14 @@ export async function guardarProyecto(
   if (data.targetAt < data.startsAt) throw new DomainError("La fecha objetivo no puede ser anterior al inicio.")
   if (input.id) return prisma.proyecto.update({ where: { id: input.id }, data })
   return prisma.proyecto.create({ data })
+}
+
+export async function cambiarEquipoProyecto(actor: Actor, id: string, team: string | null) {
+  if (!esAdmin(actor)) throw new PermisoDenegado("Solo un administrador cambia el equipo del proyecto.")
+  if (team !== null && !esTeam(team)) throw new DomainError("Elija un equipo.")
+  const proyecto = await prisma.proyecto.findUnique({ where: { id }, select: { id: true } })
+  if (!proyecto) throw new DomainError("El proyecto no existe.")
+  return prisma.proyecto.update({ where: { id }, data: { team } })
 }
 
 async function contextoTarea(input: { requestId?: string | null; projectId?: string | null; experimentoId?: string | null }) {

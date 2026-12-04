@@ -14,6 +14,8 @@ import { requireActor } from "@/server/session"
 import { prisma } from "@/lib/prisma"
 import { TEXTO_AVANCE, tareaVencida } from "@/lib/avance"
 import { NombreMiga } from "@/components/migas"
+import { ChipEquipo } from "@/components/chip-equipo"
+import { esAdmin } from "@/lib/permissions"
 
 const ESTADO = { PLANIFICADO: "Planificado", EN_CURSO: "En curso", EN_PAUSA: "En pausa", CERRADO: "Cerrado" }
 
@@ -40,7 +42,7 @@ export default async function ProyectoDetallePage({ params }: { params: Promise<
       <Link href="/proyectos" className="text-sm text-muted-foreground hover:underline">Volver a proyectos</Link>
       <div>
         <p className="text-sm text-muted-foreground">{proyecto.empresa.name} · {ESTADO[proyecto.status]}</p>
-        <h1 className="font-heading text-4xl">{proyecto.name}</h1>
+        <h1 className="flex flex-wrap items-center gap-3 font-heading text-4xl">{proyecto.name} <ChipEquipo team={proyecto.team} admin={esAdmin(actor)} /></h1>
         <p className="mt-2 max-w-2xl text-sm">{proyecto.description}</p>
         <p className="mt-2 text-sm text-muted-foreground">
           Responsable: {proyecto.leader.name} · {formatDate(proyecto.startsAt)} a {formatDate(proyecto.targetAt)}

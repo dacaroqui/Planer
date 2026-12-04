@@ -3,8 +3,9 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { ChevronDownIcon, XIcon } from "lucide-react"
 import { cn } from "cn"
+import { ChipEquipo } from "@/components/chip-equipo"
 
-export type Opcion = { value: string; label: string; iniciales?: string; grupo?: string }
+export type Opcion = { value: string; label: string; iniciales?: string; grupo?: string; equipo?: string | null }
 
 export function Elegir({
   value,
@@ -53,6 +54,7 @@ export function Elegir({
         <span className={cn("flex min-w-0 items-center gap-2 truncate", !actual && "font-normal text-muted-foreground")}>
           {actual?.iniciales ? <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-[#1658B0] text-[10px] font-semibold text-white">{actual.iniciales}</span> : null}
           <span className="truncate">{actual?.label ?? placeholder}</span>
+          {actual && "equipo" in actual ? <ChipEquipo team={actual.equipo} /> : null}
         </span>
         <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" />
       </button>
@@ -70,6 +72,7 @@ export function Elegir({
               >
                 {opcion.iniciales ? <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-[#1658B0] text-[10px] font-semibold text-white">{opcion.iniciales}</span> : null}
                 {opcion.label}
+                {"equipo" in opcion ? <ChipEquipo team={opcion.equipo} /> : null}
               </button>
             </li>
           ))}
