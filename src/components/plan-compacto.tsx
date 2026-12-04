@@ -205,6 +205,7 @@ export function PlanCompacto({
     localStorage.setItem(CLAVE_PLIEGUES, JSON.stringify(siguiente))
   }
   const [menuProyecto, setMenuProyecto] = useState<string | null>(null)
+  const [confirmando, setConfirmando] = useState<string | null>(null)
   const [ordenIds, setOrdenIds] = useState(proyectos.map((item) => item.id))
   useEffect(() => { setOrdenIds(proyectos.map((item) => item.id)) }, [proyectos])
   const [ordenSecciones, setOrdenSecciones] = useState(ordenEquipos)
@@ -430,13 +431,13 @@ export function PlanCompacto({
               <button type="button" className="shrink-0 text-xs font-medium text-[#1658B0]" onClick={() => { if (pliegues.proyectos.includes(proyecto.id)) { cambiarPliegues({ ...pliegues, proyectos: pliegues.proyectos.filter((id) => id !== proyecto.id) }); return } const suelta = altas.current[`${proyecto.id}:sin`]; if (suelta) { suelta.focus(); return } Object.entries(altas.current).find(([clave, nodo]) => clave.startsWith(`${proyecto.id}:`) && nodo)?.[1]?.focus() }}>+ Agregar actividad</button>
               <span className="relative">
                 <button type="button" aria-label={`Más de ${proyecto.name}`} aria-expanded={menuProyecto === proyecto.id} className="inline-flex size-7 items-center justify-center rounded text-[#3d4a63]" onClick={() => setMenuProyecto((valor) => valor === proyecto.id ? null : proyecto.id)}>⋯</button>
-                {menuProyecto === proyecto.id ? (
-                  <span role="menu" className="absolute right-0 z-30 mt-1 grid w-56 rounded-md border border-[#E4E7EC] bg-white p-1 text-xs shadow">
+                {menuProyecto === proyecto.id || confirmando === proyecto.id ? (
+                  <span role="menu" hidden={menuProyecto !== proyecto.id} className={menuProyecto === proyecto.id ? "absolute right-0 z-30 mt-1 grid w-56 rounded-md border border-[#E4E7EC] bg-white p-1 text-xs shadow" : undefined}>
                     <button type="button" role="menuitem" className="rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setMenuProyecto(null); onDetalles(proyecto.id) }}>Más detalles</button>
                     {proyecto.puedeEditar ? <button type="button" role="menuitem" aria-label={`Subir ${proyecto.name}`} className="flex items-center gap-1 rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setMenuProyecto(null); subirProyecto(proyecto.id, -1) }}><ChevronUpIcon className="size-3.5" /> Subir</button> : null}
                     {proyecto.puedeEditar ? <button type="button" role="menuitem" aria-label={`Bajar ${proyecto.name}`} className="flex items-center gap-1 rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setMenuProyecto(null); subirProyecto(proyecto.id, 1) }}><ChevronDownIcon className="size-3.5" /> Bajar</button> : null}
                     {proyecto.puedeEditar ? <button type="button" role="menuitem" className="rounded px-2 py-1 text-left text-[#1658B0] hover:bg-[#E7F0FB]" onClick={() => { setMenuProyecto(null); setTextoProyecto(proyecto.id) }}>Crear tareas desde texto</button> : null}
-                    {esAdmin ? <EliminarRecurso tipo="proyecto" id={proyecto.id} nombre={proyecto.name} onHecho={() => { setMenuProyecto(null); setOrdenIds((ids) => ids.filter((item) => item !== proyecto.id)); setLocal((lista) => lista.filter((fila) => fila.proyectoId !== proyecto.id)); setListaEntregables((lista) => lista.filter((item) => item.proyectoId !== proyecto.id)) }} /> : null}
+                    {esAdmin ? <EliminarRecurso tipo="proyecto" id={proyecto.id} nombre={proyecto.name} onAbrir={() => { setMenuProyecto(null); setConfirmando(proyecto.id) }} onCerrar={() => setConfirmando(null)} onHecho={() => { setConfirmando(null); setOrdenIds((ids) => ids.filter((item) => item !== proyecto.id)); setLocal((lista) => lista.filter((fila) => fila.proyectoId !== proyecto.id)); setListaEntregables((lista) => lista.filter((item) => item.proyectoId !== proyecto.id)) }} /> : null}
                     {esAdmin ? (
                       <span className="grid gap-1 border-t border-[#E4E7EC] px-2 py-1">
                         <span className="text-[10px] text-[#667085]">Equipo</span>
@@ -608,6 +609,7 @@ function BloqueEntregable({
   const [editando, setEditando] = useState(false)
   const [panelEntregable, setPanelEntregable] = useState(false)
   const [menuEntregable, setMenuEntregable] = useState(false)
+  const [confirmarEntregable, setConfirmarEntregable] = useState(false)
   const [fechaCampo, setFechaCampo] = useState<null | "inicio" | "fin">(null)
   const [borradorFechaEntregable, setBorradorFechaEntregable] = useState("")
   const [inicioEntregable, setInicioEntregable] = useState(entregable?.inicio ?? null)
@@ -647,9 +649,9 @@ function BloqueEntregable({
         {esAdmin && entregable ? (
           <span className="relative">
             <button type="button" aria-label={`Más de ${entregable.nombre}`} aria-expanded={menuEntregable} className="inline-flex size-7 items-center justify-center rounded text-[#3d4a63]" onClick={() => setMenuEntregable((valor) => !valor)}>⋯</button>
-            {menuEntregable ? (
-              <span role="menu" className="absolute right-0 z-30 mt-1 grid w-40 rounded-md border border-[#E4E7EC] bg-white p-1 text-xs shadow">
-                <EliminarRecurso tipo="entregable" id={entregable.id} nombre={entregable.nombre} onHecho={() => { setMenuEntregable(false); onRenombrar((lista) => lista.filter((item) => item.id !== entregable.id)); onCambio((lista) => lista.filter((fila) => fila.entregableId !== entregable.id)) }} />
+            {menuEntregable || confirmarEntregable ? (
+              <span role="menu" hidden={!menuEntregable} className={menuEntregable ? "absolute right-0 z-30 mt-1 grid w-40 rounded-md border border-[#E4E7EC] bg-white p-1 text-xs shadow" : undefined}>
+                <EliminarRecurso tipo="entregable" id={entregable.id} nombre={entregable.nombre} onAbrir={() => { setMenuEntregable(false); setConfirmarEntregable(true) }} onCerrar={() => setConfirmarEntregable(false)} onHecho={() => { setConfirmarEntregable(false); onRenombrar((lista) => lista.filter((item) => item.id !== entregable.id)); onCambio((lista) => lista.filter((fila) => fila.entregableId !== entregable.id)) }} />
               </span>
             ) : null}
           </span>
