@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import Link from "next/link"
+import { EnlaceTarea } from "@/components/enlace-tarea"
 import { BookOpenIcon, CheckIcon, ChevronDownIcon, FileIcon, PaperclipIcon, Trash2Icon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 import { IconoEnlace } from "@/components/icono-enlace"
@@ -169,7 +169,7 @@ export function DocumentacionProyecto({
             </div>
             {agregadas.length === 0 ? <p className="text-sm text-[#98A2B3]">Las tareas todavía no tienen enlaces ni archivos.</p> : agregadas.map((tarea) => (
               <div key={tarea.id} className="mb-2 rounded-lg border border-[#F0F2F5] p-2">
-                <Link href={`/plan/tarea/${tarea.id}`} className="text-sm font-medium text-[#1658B0] hover:underline">{tarea.titulo}</Link>
+                <EnlaceTarea id={tarea.id} className="text-sm font-medium text-[#1658B0] hover:underline">{tarea.titulo}</EnlaceTarea>
                 <ul className="mt-1 grid gap-1">
                   {tarea.enlaces.map((enlace) => <li key={enlace.id} className="flex items-center gap-2 text-xs text-[#3d4a63]"><IconoEnlace url={enlace.url} /><a href={enlace.url} target="_blank" rel="noreferrer" className="truncate hover:underline">{enlace.titulo || enlace.url}</a></li>)}
                   {tarea.linkVideo ? <li className="flex items-center gap-2 text-xs text-[#3d4a63]"><IconoEnlace url={tarea.linkVideo} /><a href={tarea.linkVideo} target="_blank" rel="noreferrer" className="truncate hover:underline">Link del video</a></li> : null}

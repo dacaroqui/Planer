@@ -9,8 +9,9 @@ import { horariosDe } from "@/server/horario"
 import { marcasEntre } from "@/server/fechas-especiales"
 import { requireActor } from "@/server/session"
 
-export default async function PlanPage() {
+export default async function PlanPage({ searchParams }: { searchParams: Promise<{ q?: string; area?: string; persona?: string; estado?: string; proyecto?: string; sinAsignar?: string; bloqueadas?: string; vista?: string }> }) {
   const actor = await requireActor()
+  const consulta = await searchParams
   const [proyectos, filas, gente, empresas, entregables, contenidos, agendas, marcas] = await Promise.all([
     listarProyectos(actor),
     listarPlan(actor),
@@ -28,6 +29,7 @@ export default async function PlanPage() {
   return (
     <div className="space-y-4">
       <PlanTrabajo
+        consulta={consulta}
         filas={filas}
         proyectos={proyectos.map((item) => ({
           id: item.id,

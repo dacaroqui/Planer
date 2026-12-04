@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useEffect, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { CheckIcon, InfoIcon, Link2Icon, ListIcon, PlusIcon } from "lucide-react"
@@ -14,6 +14,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { CampoFecha } from "@/components/campo-fecha"
+import { EnlaceTarea, useCajon } from "@/components/enlace-tarea"
+import { EVENTO_TAREA } from "@/lib/cajon-tarea"
 import { Elegir } from "@/components/ui/elegir"
 import { TEAM_LABEL, TEAMS, type TeamName } from "@/lib/domain"
 import { alternarHecha } from "@/lib/plan-trabajo"
@@ -110,6 +112,23 @@ export function PlannerVista({
     return true
   })
   const vencidas = vista.filter((tarea) => tarea.vencida).length
+  const cajon = useCajon()
+  useEffect(() => { cajon?.registrar(visibles.map((tarea) => tarea.id)) }, [cajon, visibles])
+  useEffect(() => {
+    function oir(event: Event) {
+      const cambio = (event as CustomEvent<Record<string, unknown>>).detail
+      if (!cambio?.id) return
+      setVista((lista) => lista.map((tarea) => tarea.id === cambio.id ? {
+        ...tarea,
+        ...(typeof cambio.title === "string" ? { title: cambio.title } : {}),
+        ...(typeof cambio.status === "string" ? { status: cambio.status as Estado } : {}),
+        ...(typeof cambio.responsable === "string" ? { assignee: cambio.responsable } : {}),
+        ...(cambio.assigneeId !== undefined ? { assigneeId: String(cambio.assigneeId || "") } : {}),
+      } : tarea))
+    }
+    window.addEventListener(EVENTO_TAREA, oir)
+    return () => window.removeEventListener(EVENTO_TAREA, oir)
+  }, [])
   const resumen = `${vista.length} ${vista.length === 1 ? "tarea" : "tareas"} · ${vencidas} ${vencidas === 1 ? "vencida" : "vencidas"}`
 
   function ir(empresa: string, proyecto: string) {
@@ -252,7 +271,7 @@ export function PlannerVista({
                       className="rounded-xl border border-[#E4E7EC] bg-white p-4 text-[15px] shadow-[0_1px_2px_rgba(21,18,42,0.05)]"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <p className="text-[15px] font-semibold">{tarea.title}</p>
+                        <EnlaceTarea id={tarea.id} className="text-[15px] font-semibold text-[#15122A]">{tarea.title}</EnlaceTarea>
                         {puede || puedeEliminar ? (
                           <DropdownMenu>
                             <DropdownMenuTrigger className="inline-flex size-7 items-center justify-center rounded-md hover:bg-[#F3F4F6]" aria-label={`Acciones de ${tarea.title}`}>⋯</DropdownMenuTrigger>

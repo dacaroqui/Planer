@@ -32,6 +32,8 @@ import { resumenHorario, trabajaEseDia, type DiaHorario } from "@/lib/horario"
 import type { MarcaFecha } from "@/lib/fechas-especiales"
 import { archivarPiezaAction, crearPiezaContenidoAction, despublicarPiezaAction, moverPiezaAction, programarPublicacionAction, publicarPiezaAction, reasignarPiezaAction, renombrarPiezaAction, restaurarPiezaAction } from "@/server/contenidos-acciones"
 import { guardarCeldaAction, guardarLinkVideoAction } from "@/server/plan-actions"
+import { EnlaceTarea, useCajon } from "@/components/enlace-tarea"
+import { EVENTO_TAREA } from "@/lib/cajon-tarea"
 
 type Responsable = { id: string; name: string; teams: string[]; horario?: DiaHorario[] }
 
@@ -69,6 +71,22 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId, proye
     return true
   })
   const dias = [...new Set(visibles.map((fila) => fechaDe(fila)))].sort()
+  const cajon = useCajon()
+  useEffect(() => { cajon?.registrar(visibles.map((fila) => fila.tareaId)) }, [cajon, visibles])
+  useEffect(() => {
+    function oir(event: Event) {
+      const cambio = (event as CustomEvent<Record<string, unknown>>).detail
+      if (typeof cambio?.id !== "string") return
+      setFilas((lista) => lista.map((fila) => fila.tareaId === cambio.id ? {
+        ...fila,
+        ...(typeof cambio.title === "string" ? { titulo: cambio.title } : {}),
+        ...(typeof cambio.status === "string" ? { estado: cambio.status as FilaContenido["estado"] } : {}),
+        ...(typeof cambio.responsable === "string" ? { responsable: cambio.responsable } : {}),
+      } : fila))
+    }
+    window.addEventListener(EVENTO_TAREA, oir)
+    return () => window.removeEventListener(EVENTO_TAREA, oir)
+  }, [])
   const habiles = diasHabiles(lunes, domingo)
   function actualizar(tareaId: string, patch: Partial<FilaContenido>) {
     setFilas((lista) => lista.map((fila) => fila.tareaId === tareaId ? { ...fila, ...patch } : fila))
@@ -266,7 +284,7 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId, proye
             {delDia.map((fila) => (
               <article key={fila.tareaId} data-testid={`pieza-${fila.codigo}`} className="flex items-center gap-3 border-b border-[#F0F2F5] px-1 py-2 text-sm">
                 <button type="button" aria-label={fila.estado === "HECHA" ? `Volver a pendiente ${fila.codigo}` : `Marcar hecha ${fila.codigo}`} aria-pressed={fila.estado === "HECHA"} className={`inline-flex size-6 shrink-0 items-center justify-center rounded border ${fila.estado === "HECHA" ? "border-[#16A34A] bg-[#16A34A] text-white" : "border-[#E4E7EC] text-transparent"}`} onClick={() => marcar(fila)}><CheckIcon className="size-4" /></button>
-                <Link href={`/plan/tarea/${fila.tareaId}`} className={`min-w-0 flex-1 truncate ${fila.estado === "HECHA" ? "text-[#98A2B3] line-through" : "text-[#15122A]"}`}>{fila.titulo}</Link>
+                <EnlaceTarea id={fila.tareaId} className={`min-w-0 flex-1 truncate ${fila.estado === "HECHA" ? "text-[#98A2B3] line-through" : "text-[#15122A]"}`}>{fila.titulo}</EnlaceTarea>
                 <LinkDelVideo fila={fila} pedir={pidiendo === fila.tareaId} onGuardado={(url) => { actualizar(fila.tareaId, { linkVideo: url }); setPidiendo(null) }} />
                 <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${FRENTE_COLOR[fila.frente as FrenteContenido] || "bg-[#F3F4F6]"}`}>{FRENTE_LABEL[fila.frente as FrenteContenido] || fila.frente}</span>
                 <span className="shrink-0 rounded-full bg-[#F3F4F6] px-1.5 py-0.5 text-[10px] text-[#3d4a63]">{fila.tipo}</span>
@@ -447,7 +465,7 @@ function TarjetaPieza({ fila, capa, pedir, alinear, dias, responsables, onMarcar
         ) : gestionar ? (
           <button type="button" title={fila.titulo} className="line-clamp-2 min-h-8 text-left font-medium leading-snug text-[#15122A]" onClick={() => { setTitulo(fila.titulo); setEditando(true) }}>{fila.titulo}</button>
         ) : (
-          <Link href={`/plan/tarea/${fila.tareaId}`} title={fila.titulo} className="line-clamp-2 min-h-8 font-medium leading-snug text-[#15122A]">{fila.titulo}</Link>
+          <EnlaceTarea id={fila.tareaId} title={fila.titulo} className="line-clamp-2 min-h-8 font-medium leading-snug text-[#15122A]">{fila.titulo}</EnlaceTarea>
         )}
         <span className="relative flex items-center justify-between gap-1">
           <span className="inline-flex items-center gap-1">
@@ -468,7 +486,7 @@ function TarjetaPieza({ fila, capa, pedir, alinear, dias, responsables, onMarcar
             <span role="menu" className="absolute right-0 bottom-full z-30 mb-1 grid w-44 rounded-md border border-[#E4E7EC] bg-white p-1 shadow">
               <span className="px-2 pt-1 text-[10px] text-[#98A2B3]">Mover a…</span>
               {dias.map((dia) => <button type="button" role="menuitem" key={dia} className="rounded px-2 py-1 text-left capitalize hover:bg-[#E7F0FB]" onClick={() => { setMenu(false); onMover(dia) }}>{etiquetaDia(dia)}</button>)}
-              <Link href={`/plan/tarea/${fila.tareaId}`} className="rounded px-2 py-1 text-[#1658B0] hover:bg-[#E7F0FB]">Abrir</Link>
+              <EnlaceTarea id={fila.tareaId} className="rounded px-2 py-1 text-[#1658B0] hover:bg-[#E7F0FB]">Abrir</EnlaceTarea>
               {confirmar ? (
                 <span className="flex items-center gap-1 px-2 py-1">¿Eliminar?
                   <button type="button" aria-label="Confirmar eliminar" className="inline-flex size-6 items-center justify-center rounded bg-red-700 text-white" onClick={() => { setMenu(false); onEliminar() }}><CheckIcon className="size-3" /></button>

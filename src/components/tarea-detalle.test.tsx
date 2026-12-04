@@ -65,7 +65,7 @@ const tarea: TareaVista = {
 describe("página de la tarea", () => {
   it("muestra la ruta, las evidencias y el historial", () => {
     render(<TareaDetalle tarea={tarea} actorId="u1" />)
-    expect(screen.getByRole("link", { name: "Volver al plan" }).getAttribute("href")).toBe("/plan")
+    expect(screen.getByRole("link", { name: "Volver" }).getAttribute("href")).toBe("/proyectos/p1")
     expect(screen.getByRole("navigation", { name: "Ruta" }).textContent).toMatch(/Escuela de ejemplo/)
     expect(screen.getByRole("navigation", { name: "Ruta" }).textContent).toMatch(/Semana de ejemplo/)
     expect(screen.getByText(/Creada el/)).toBeTruthy()

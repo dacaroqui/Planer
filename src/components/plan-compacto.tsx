@@ -15,6 +15,8 @@ import { CrearTareasTexto } from "@/components/crear-tareas-texto"
 import { resumenHorario, trabajaEseDia, type DiaHorario } from "@/lib/horario"
 import type { MarcaFecha } from "@/lib/fechas-especiales"
 import { asignarEntregableAction, crearActividadAction, crearEntregableAction, crearKpiPlanAction, eliminarActividadPlanAction, guardarCeldaAction, moverActividadAction, renombrarEntregableAction, reordenarPlanAction, restaurarActividadPlanAction, vincularKpiAction } from "@/server/plan-actions"
+import { EnlaceTarea, useCajon } from "@/components/enlace-tarea"
+import { EVENTO_TAREA, aplicarEnPlan } from "@/lib/cajon-tarea"
 
 type ProyectoPlan = { id: string; name: string; team: string | null; area: string; inicio: string; fin: string; puedeEditar?: boolean }
 type EntregableVista = { id: string; proyectoId: string; nombre: string; fecha: string | null; inicio?: string | null; orden: number; observaciones?: ObservacionVista[]; enlaces?: EnlaceVista[] }
@@ -144,6 +146,17 @@ export function PlanCompacto({
   marcas?: MarcaFecha[]
 }) {
   const [local, setLocal] = useState(filas)
+  const cajon = useCajon()
+  useEffect(() => { cajon?.registrar(local.map((fila) => fila.id)) }, [cajon, local])
+  useEffect(() => {
+    function oir(event: Event) {
+      const cambio = (event as CustomEvent<Record<string, unknown>>).detail
+      if (!cambio?.id) return
+      setLocal((lista) => lista.map((fila) => aplicarEnPlan(fila, cambio)))
+    }
+    window.addEventListener(EVENTO_TAREA, oir)
+    return () => window.removeEventListener(EVENTO_TAREA, oir)
+  }, [])
   const [listaEntregables, setListaEntregables] = useState(entregables)
   const [activo, setActivo] = useState<string | null>(null)
   const [sobre, setSobre] = useState<string | null>(null)
@@ -617,7 +630,7 @@ function Fila({
           <button type="button" aria-label={fila.estado === "HECHA" ? `Volver a pendiente ${fila.actividad}` : `Marcar hecha ${fila.actividad}`} aria-pressed={fila.estado === "HECHA"} className={`inline-flex size-4 shrink-0 items-center justify-center rounded border ${fila.estado === "HECHA" ? "border-[#16A34A] bg-[#16A34A] text-white" : "border-[#E4E7EC] text-transparent hover:text-[#16A34A]"}`} onClick={() => { const siguiente = alternarHecha(fila.estado); void guardar({ estado: siguiente }, { id: fila.id, status: siguiente }) }}>
             <CheckIcon className="size-3" />
           </button>
-          <Link href={`/plan/tarea/${fila.id}`} className={`min-w-0 flex-1 truncate text-left text-[15px] ${fila.estado === "HECHA" ? "text-[#98A2B3] line-through" : "text-[#15122A]"}`} title={fila.actividad}>{fila.actividad}</Link>
+          <EnlaceTarea id={fila.id} className={`min-w-0 flex-1 truncate text-left text-[15px] ${fila.estado === "HECHA" ? "text-[#98A2B3] line-through" : "text-[#15122A]"}`} title={fila.actividad}>{fila.actividad}</EnlaceTarea>
           {fila.bloqueo ? <span title={fila.bloqueo} className="size-1.5 shrink-0 rounded-full bg-red-700" /> : null}
           {fila.invitacionPendiente ? <span data-testid="invitacion-pendiente" className="shrink-0 rounded bg-amber-50 px-1 text-[10px] font-medium text-amber-800">invitación pendiente</span> : null}
         </span>
@@ -696,10 +709,10 @@ function Fila({
             </span>
           ) : null}
         </span>
-        <Link data-testid={`abrir-tarea-${fila.id}`} aria-label={`Abrir ${fila.actividad}`} href={`/plan/tarea/${fila.id}`} className="inline-flex items-center justify-end gap-1 text-[#98A2B3] hover:text-[#1658B0]">
+        <EnlaceTarea id={fila.id} data-testid={`abrir-tarea-${fila.id}`} aria-label={`Abrir ${fila.actividad}`} className="inline-flex items-center justify-end gap-1 text-[#98A2B3] hover:text-[#1658B0]">
           {(fila.adjuntos ?? 0) > 0 ? <span className="text-[10px] tabular-nums text-[#98A2B3]">{fila.adjuntos}</span> : null}
           <ChevronRightIcon className="size-4" />
-        </Link>
+        </EnlaceTarea>
         <span className="relative">
           <button type="button" aria-label="Mover" title="Mover" aria-expanded={menu !== "cerrado"} aria-haspopup="menu" className="inline-flex size-7 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-[#E4E7EC] bg-white text-[#1658B0]" onClick={() => setMenu((valor) => valor === "cerrado" ? "entregables" : "cerrado")}>
             <MoveHorizontalIcon className="size-3.5" />

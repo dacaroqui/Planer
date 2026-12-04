@@ -42,6 +42,7 @@ import {
 import { ROLE_LABEL, esEspacio, type Actor } from "@/lib/domain"
 import { puedeVerMatriz } from "@/lib/objetivos"
 import { cn } from "@/lib/utils"
+import { CajonTarea, RestaurarScroll } from "@/components/cajon-tarea"
 
 export type EspacioNav = { id: string; name: string }
 
@@ -106,6 +107,7 @@ export function Marco({
     })
   }
   return (
+    <CajonTarea actorId={actor.id}>
     <div className="min-h-screen bg-background text-foreground lg:grid lg:h-screen lg:overflow-hidden" style={{ gridTemplateColumns: abierta ? "248px 1fr" : "64px 1fr" }}>
       <aside className={cn("hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex lg:flex-col", abierta ? "px-3" : "px-2")}>
         <div className="flex items-center justify-between py-4">
@@ -206,11 +208,13 @@ export function Marco({
         </header>
         <Atajos />
         <main className={cn("mx-auto min-h-0 w-full max-w-[1400px] flex-1 overflow-y-auto pt-1 pb-5", enCalendario ? "px-2" : "px-4 md:px-6")}>
+          <RestaurarScroll />
           <PageHeader inicio={inicio} />
           {children}
         </main>
       </div>
     </div>
+    </CajonTarea>
   )
 }
 

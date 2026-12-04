@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState, useTransition } from "react"
+import { useEffect, useMemo, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { PlusIcon, SearchIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -36,6 +36,7 @@ export function PlanTrabajo({
   marcas = [],
   proyectoContenidoId = "",
   puedeAgregar = false,
+  consulta,
 }: {
   filas: FilaPlan[]
   proyectos: ProyectoPlan[]
@@ -49,15 +50,30 @@ export function PlanTrabajo({
   marcas?: MarcaFecha[]
   proyectoContenidoId?: string
   puedeAgregar?: boolean
+  consulta?: { q?: string; area?: string; persona?: string; estado?: string; proyecto?: string; sinAsignar?: string; bloqueadas?: string; vista?: string }
 }) {
-  const [vista, setVista] = useState<"plan" | "contenidos">("plan")
-  const [q, setQ] = useState("")
-  const [area, setArea] = useState("")
-  const [persona, setPersona] = useState("")
-  const [estado, setEstado] = useState("")
-  const [proyecto, setProyecto] = useState("")
-  const [sinAsignar, setSinAsignar] = useState(false)
-  const [bloqueadas, setBloqueadas] = useState(false)
+  const [vista, setVista] = useState<"plan" | "contenidos">(consulta?.vista === "contenidos" ? "contenidos" : "plan")
+  const [q, setQ] = useState(consulta?.q ?? "")
+  const [area, setArea] = useState(consulta?.area ?? "")
+  const [persona, setPersona] = useState(consulta?.persona ?? "")
+  const [estado, setEstado] = useState(consulta?.estado ?? "")
+  const [proyecto, setProyecto] = useState(consulta?.proyecto ?? "")
+  const [sinAsignar, setSinAsignar] = useState(consulta?.sinAsignar === "1")
+  const [bloqueadas, setBloqueadas] = useState(consulta?.bloqueadas === "1")
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    const poner = (clave: string, valor: string) => { if (valor) url.searchParams.set(clave, valor); else url.searchParams.delete(clave) }
+    poner("q", q)
+    poner("area", area)
+    poner("persona", persona)
+    poner("estado", estado)
+    poner("proyecto", proyecto)
+    poner("sinAsignar", sinAsignar ? "1" : "")
+    poner("bloqueadas", bloqueadas ? "1" : "")
+    poner("vista", vista === "contenidos" ? "contenidos" : "")
+    const siguiente = url.pathname + url.search
+    if (siguiente !== window.location.pathname + window.location.search) window.history.replaceState(window.history.state, "", siguiente)
+  }, [q, area, persona, estado, proyecto, sinAsignar, bloqueadas, vista])
   const [agregar, setAgregar] = useState<string | null>(null)
   const [nuevo, setNuevo] = useState(false)
   const [enfocar, setEnfocar] = useState<string | null>(null)

@@ -5,7 +5,7 @@ import { DatoPersonalError } from "@/lib/datos-personales"
 import { DomainError, PermisoDenegado } from "@/lib/domain"
 import { ESTADOS_TAREA, type EstadoTareaPlan } from "@/lib/plan-trabajo"
 import { requireActor } from "@/server/session"
-import { asignarEntregable, crearActividadPlan, crearEnlacePlan, crearEntregable, crearKpiPlan, crearObservacionPlan, crearProyectoPlan, deshacerAlta, editarFilaPlan, editarMasivo, eliminarActividadPlan, eliminarEnlacePlan, eliminarEvidencia, eliminarObservacionPlan, crearEnlaceEntregable, crearObservacionEntregable, eliminarEnlaceEntregable, eliminarObservacionEntregable, guardarFechaContenido, guardarLinkVideo, guardarMetaContenido, moverActividad, renombrarEntregable, reordenarActividades, restaurarActividadPlan, vincularKpiActividad, type FotoActividad } from "@/server/plan-trabajo"
+import { asignarEntregable, crearActividadPlan, crearEnlacePlan, crearEntregable, crearKpiPlan, crearObservacionPlan, crearProyectoPlan, deshacerAlta, editarFilaPlan, editarMasivo, eliminarActividadPlan, eliminarEnlacePlan, eliminarEvidencia, eliminarObservacionPlan, crearEnlaceEntregable, crearObservacionEntregable, eliminarEnlaceEntregable, eliminarObservacionEntregable, guardarFechaContenido, guardarLinkVideo, guardarMetaContenido, moverActividad, obtenerTareaDetalle, renombrarEntregable, reordenarActividades, restaurarActividadPlan, vincularKpiActividad, type FotoActividad } from "@/server/plan-trabajo"
 
 export type ResultadoPlan = { ok: true; message: string; id?: string } | { ok: false; error: string; codigo?: string }
 
@@ -403,6 +403,18 @@ export async function guardarMetaContenidoAction(input: { userId: string; proyec
     refrescarPlan()
     return { ok: true as const, videosPorDia }
   } catch (error) {
+    return fallo(error)
+  }
+}
+
+export async function leerTareaAction(id: string) {
+  const actor = await requireActor()
+  try {
+    const tarea = await obtenerTareaDetalle(actor, id)
+    if (!tarea) return { ok: false as const, error: "La tarea no existe." }
+    return { ok: true as const, tarea }
+  } catch (error) {
+    if (error instanceof PermisoDenegado) return { ok: false as const, error: "No puede ver esta tarea." }
     return fallo(error)
   }
 }

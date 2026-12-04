@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation"
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { GripVerticalIcon } from "lucide-react"
+import { ChevronRightIcon, GripVerticalIcon } from "lucide-react"
+import { EnlaceTarea, useCajon } from "@/components/enlace-tarea"
 import { toast } from "sonner"
 import { reordenarPlanAction } from "@/server/plan-actions"
 import { EliminarTarea } from "@/components/confirmar-eliminar"
@@ -72,6 +73,8 @@ export function TareasPanel({
   equipo?: string
 }) {
   const router = useRouter()
+  const cajon = useCajon()
+  useEffect(() => { if (projectId) cajon?.registrar(tareas.map((tarea) => tarea.id)) }, [cajon, projectId, tareas])
   const [pending, start] = useTransition()
   const [status, setStatus] = useState<"PENDIENTE" | "EN_CURSO" | "HECHA">("PENDIENTE")
   const [assigneeId, setAssigneeId] = useState("")
@@ -303,7 +306,10 @@ function FilaTarea({
         {editando && puede ? (
           <input autoFocus aria-label="Título de la tarea" value={titulo} onChange={(event) => setTitulo(event.target.value)} onBlur={() => { setEditando(false); if (titulo.trim().length >= 3 && titulo !== tarea.title) guardar({ title: titulo }) }} onKeyDown={(event) => { if (event.key === "Enter") { setEditando(false); guardar({ title: titulo }) } if (event.key === "Escape") { setTitulo(tarea.title); setEditando(false) } }} className="h-9 w-full rounded-lg border border-[#1658B0] px-2" />
         ) : (
-          <button type="button" className={tarea.status === "HECHA" ? "text-left font-medium line-through" : "text-left font-medium"} onClick={() => puede && setEditando(true)} title={puede ? "Clic para editar" : "Solo el equipo del área edita esta tarea."}>{titulo}</button>
+          <>
+            <button type="button" className={`min-w-0 flex-1 ${tarea.status === "HECHA" ? "text-left font-medium line-through" : "text-left font-medium"}`} onClick={() => puede && setEditando(true)} title={puede ? "Clic para editar" : "Solo el equipo del área edita esta tarea."}>{titulo}</button>
+            {projectId ? <EnlaceTarea id={tarea.id} aria-label={`Abrir ${tarea.title}`} className="inline-flex size-7 items-center justify-center text-[#98A2B3] hover:text-[#1658B0]"><ChevronRightIcon className="size-4" /></EnlaceTarea> : null}
+          </>
         )}
       </div>
       <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

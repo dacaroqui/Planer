@@ -16,6 +16,7 @@ import { formatBytes, formatDateTime } from "@/lib/format"
 import { ESTADO_TAREA_LABEL, ESTADO_TAREA_PUNTO, ESTADOS_TAREA, type EstadoTareaPlan } from "@/lib/plan-trabajo"
 import { textoHistorial } from "@/lib/tarea-historial"
 import { tiempoRelativo } from "@/lib/planer-ui"
+import { EVENTO_TAREA, hrefVolver, leerOrigen } from "@/lib/cajon-tarea"
 import { SeccionSegura } from "@/components/seccion-segura"
 import { crearEnlaceAction, crearObservacionAction, eliminarEnlaceAction, eliminarEvidenciaAction, eliminarObservacionAction, guardarCeldaAction } from "@/server/plan-actions"
 
@@ -63,8 +64,9 @@ export type TareaVista = {
   responsables: { id: string; name: string }[]
 }
 
-export function TareaDetalle({ tarea, actorId }: { tarea: TareaVista; actorId: string }) {
+export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tarea: TareaVista; actorId: string; presentacion?: "pagina" | "cajon" }) {
   const router = useRouter()
+  const [volver, setVolver] = useState(`/proyectos/${tarea.proyectoId}`)
   const [titulo, setTitulo] = useState(tarea.titulo)
   const [editandoTitulo, setEditandoTitulo] = useState(false)
   const [borradorTitulo, setBorradorTitulo] = useState(tarea.titulo)
@@ -94,11 +96,16 @@ export function TareaDetalle({ tarea, actorId }: { tarea: TareaVista; actorId: s
   useEffect(() => {
     const ancla = window.location.hash.replace("#", "")
     if (ancla) document.getElementById(ancla)?.scrollIntoView({ block: "start" })
-  }, [])
+    if (presentacion === "pagina") {
+      const origen = leerOrigen()
+      if (origen?.href) setVolver(hrefVolver(tarea.proyectoId, origen))
+    }
+  }, [presentacion, tarea.proyectoId])
 
-  async function guardar(patch: Parameters<typeof guardarCeldaAction>[0]) {
+  async function guardar(patch: Parameters<typeof guardarCeldaAction>[0], aviso?: Record<string, unknown>) {
     const resultado = await guardarCeldaAction(patch)
     if (!resultado.ok) { toast.error(resultado.error); return false }
+    window.dispatchEvent(new CustomEvent(EVENTO_TAREA, { detail: { ...patch, ...aviso } }))
     router.refresh()
     return true
   }
@@ -118,8 +125,8 @@ export function TareaDetalle({ tarea, actorId }: { tarea: TareaVista; actorId: s
 
   return (
     <article data-testid="pagina-tarea" className="mx-auto grid max-w-3xl gap-6">
-      <div className="flex flex-wrap items-center gap-3 text-sm">
-        <Link href="/plan" className="inline-flex items-center gap-1 font-medium text-[#1658B0]"><ArrowLeftIcon className="size-4" /> Volver al plan</Link>
+      {presentacion === "pagina" ? <div className="flex flex-wrap items-center gap-3 text-sm">
+        <Link href={volver} className="inline-flex items-center gap-1 font-medium text-[#1658B0]"><ArrowLeftIcon className="size-4" /> Volver</Link>
         <nav aria-label="Ruta" className="text-[#3d4a63]">
           <Link href={`/proyectos/${tarea.proyectoId}`} className="hover:underline">{tarea.proyecto}</Link>
           <span className="px-1 text-[#98A2B3]">›</span>
@@ -127,7 +134,7 @@ export function TareaDetalle({ tarea, actorId }: { tarea: TareaVista; actorId: s
           <span className="px-1 text-[#98A2B3]">›</span>
           <span className="text-[#15122A]">{titulo}</span>
         </nav>
-      </div>
+      </div> : null}
       <header className="grid gap-3 rounded-xl border border-[#E4E7EC] bg-white p-4">
         {editandoTitulo ? (
           <span className="flex items-center gap-1">
@@ -160,9 +167,9 @@ export function TareaDetalle({ tarea, actorId }: { tarea: TareaVista; actorId: s
             </button>
             {gente ? (
               <span className="absolute left-0 z-30 mt-1 grid max-h-64 w-56 overflow-auto rounded-md border border-[#E4E7EC] bg-white p-1 text-xs shadow">
-                <button type="button" className="rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setGente(false); void guardar({ id: tarea.id, assigneeId: null }).then((ok) => { if (ok) { setResponsableId(null); setResponsable("Sin asignar") } }) }}>Sin asignar</button>
+                <button type="button" className="rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setGente(false); void guardar({ id: tarea.id, assigneeId: null }, { responsable: "Sin asignar" }).then((ok) => { if (ok) { setResponsableId(null); setResponsable("Sin asignar") } }) }}>Sin asignar</button>
                 {tarea.responsables.map((persona) => (
-                  <button type="button" key={persona.id} className="flex items-center gap-2 rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setGente(false); void guardar({ id: tarea.id, assigneeId: persona.id }).then((ok) => { if (ok) { setResponsableId(persona.id); setResponsable(persona.name) } }) }}>
+                  <button type="button" key={persona.id} className="flex items-center gap-2 rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setGente(false); void guardar({ id: tarea.id, assigneeId: persona.id }, { responsable: persona.name }).then((ok) => { if (ok) { setResponsableId(persona.id); setResponsable(persona.name) } }) }}>
                     <Avatar nombre={persona.name} /> {persona.name}
                   </button>
                 ))}
