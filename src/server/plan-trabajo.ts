@@ -23,6 +23,8 @@ import { MENSAJE_SIN_ALMACEN, driverEvidencias, obtenerAlmacenEvidencias } from 
 import { diferenciasTarea, fotoTarea as fotoCampos } from "@/lib/tarea-historial"
 import { crearKpiEnObjetivo, guardarKpi } from "@/server/objetivos"
 import { guardarProyecto, guardarTarea, listarProyectos, puedeCrearProyecto, puedeVerProyecto } from "@/server/proyectos"
+import { idsDelEquipo } from "@/server/equipo"
+import { proyectoDelEquipo, tareaDeEquipo } from "@/lib/equipo-vista"
 import { randomUUID } from "node:crypto"
 
 async function anotarHistorial(tareaId: string, usuarioId: string, cambios: { campo: string; valorAnterior: string; valorNuevo: string }[]) {
@@ -33,14 +35,19 @@ async function anotarHistorial(tareaId: string, usuarioId: string, cambios: { ca
 }
 
 export async function listarPlan(actor: Actor): Promise<FilaPlan[]> {
-  const proyectos = await listarProyectos(actor)
+  const gente = await idsDelEquipo(actor)
+  const proyectos = await listarProyectos(actor, undefined, gente)
   if (proyectos.length === 0) return []
+  const completos = proyectos.filter((proyecto) => proyectoDelEquipo(actor, proyecto.team)).map((proyecto) => proyecto.id)
+  const parciales = proyectos.filter((proyecto) => !proyectoDelEquipo(actor, proyecto.team)).map((proyecto) => proyecto.id)
+  const companeros = [...gente]
   const tareas = await prisma.tarea.findMany({
     where: {
       AND: [
         {
           OR: [
-            { projectId: { in: proyectos.map((proyecto) => proyecto.id) } },
+            ...(completos.length ? [{ projectId: { in: completos } }] : []),
+            ...(parciales.length ? [{ projectId: { in: parciales }, OR: [{ assigneeId: { in: companeros } }, { createdById: { in: companeros } }] }] : []),
             { assigneeId: actor.id, projectId: { not: null } },
           ],
         },
@@ -122,12 +129,16 @@ export async function listarPlan(actor: Actor): Promise<FilaPlan[]> {
   })
 }
 
-async function proyectoVisible(actor: Actor, proyectoId: string) {
-  const visibles = await listarProyectos(actor)
+async function proyectoVisible(actor: Actor, proyectoId: string, gente?: Set<string>) {
+  const companeros = gente ?? await idsDelEquipo(actor)
+  const visibles = await listarProyectos(actor, undefined, companeros)
   const proyecto = visibles.find((item) => item.id === proyectoId)
   if (proyecto) return proyecto
-  const propia = await prisma.tarea.findFirst({ where: { projectId: proyectoId, assigneeId: actor.id }, include: { project: true } })
-  if (!propia?.project || !puedeVerProyecto(actor, { team: propia.project.team, tasks: [{ assigneeId: actor.id }] })) {
+  const propia = await prisma.tarea.findFirst({
+    where: { projectId: proyectoId, OR: [{ assigneeId: { in: [...companeros] } }, { createdById: { in: [...companeros] } }] },
+    include: { project: true },
+  })
+  if (!propia?.project || !puedeVerProyecto(actor, { team: propia.project.team, tasks: [{ assigneeId: propia.assigneeId, createdById: propia.createdById }] }, companeros)) {
     throw new PermisoDenegado("No puede ver este proyecto.")
   }
   return propia.project
@@ -735,7 +746,8 @@ export async function eliminarEnlacePlan(actor: Actor, id: string) {
 }
 
 export async function listarContenidos(actor: Actor) {
-  const proyectos = await listarProyectos(actor)
+  const gente = await idsDelEquipo(actor)
+  const proyectos = await listarProyectos(actor, undefined, gente)
   const ids = proyectos.map((proyecto) => proyecto.id)
   if (ids.length === 0) return []
   const [piezas, metas] = await Promise.all([
@@ -758,6 +770,7 @@ export async function listarContenidos(actor: Actor) {
   ])
   return piezas.flatMap((pieza) => {
     if (!pieza.tarea.project) return []
+    if (!proyectoDelEquipo(actor, pieza.tarea.project.team) && !tareaDeEquipo(pieza.tarea, gente)) return []
     const pendiente = !pieza.tarea.assigneeId && Boolean(pieza.tarea.responsablePendienteEmail)
     const meta = metas.find((item) => (
       (pieza.tarea.assigneeId && item.userId === pieza.tarea.assigneeId && item.proyectoId === pieza.tarea.projectId)
@@ -883,7 +896,11 @@ export async function obtenerTareaDetalle(actor: Actor, id: string) {
     },
   })
   if (!tarea?.projectId || !tarea.project) return null
-  await proyectoVisible(actor, tarea.projectId)
+  const gente = await idsDelEquipo(actor)
+  await proyectoVisible(actor, tarea.projectId, gente)
+  if (!proyectoDelEquipo(actor, tarea.project.team) && !tareaDeEquipo(tarea, gente)) {
+    throw new PermisoDenegado("No puede ver esta tarea.")
+  }
   const puedeEditar = puedeEditarPlan(actor, tarea.project.team)
   const evidencias = tarea.adjuntos.map((adjunto) => ({
     id: adjunto.id,

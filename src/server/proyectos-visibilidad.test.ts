@@ -56,7 +56,7 @@ describe("visibilidad de proyectos sin requerimientos", () => {
     const asignado = await prisma.proyecto.create({ data: { ...fechas, name: nombreAsignado, team: "MARKETING" } })
     const porRequerimiento = await prisma.proyecto.create({ data: { ...fechas, name: nombreCaso, team: null } })
     const tareaProducto = await prisma.tarea.create({ data: { title: "Grabar el módulo", projectId: deProducto.id, createdById: liderProducto.id, status: "PENDIENTE" } })
-    await prisma.tarea.create({ data: { title: "Armar la campaña", projectId: deMarketing.id, createdById: liderProducto.id, status: "PENDIENTE" } })
+    await prisma.tarea.create({ data: { title: "Armar la campaña", projectId: deMarketing.id, createdById: marketing.id, status: "PENDIENTE" } })
     const tareaAsignada = await prisma.tarea.create({ data: { title: "Revisar la pauta", projectId: asignado.id, createdById: liderProducto.id, assigneeId: producto.id, status: "PENDIENTE" } })
 
     const nombres = async (actor: typeof producto.actor) => (await listarProyectos(actor)).map((item) => item.name)
@@ -107,5 +107,46 @@ describe("visibilidad de proyectos sin requerimientos", () => {
     expect(await nombres(producto.actor)).toContain(nombreCaso)
     expect(await nombres(marketing.actor)).not.toContain(nombreCaso)
     expect((await detalleProyecto(producto.actor, porRequerimiento.id))?.name).toBe(nombreCaso)
+  })
+
+  it("un agente ve las tareas de un compañero de equipo aunque el proyecto sea de otra área", async () => {
+    const hugo = await persona("Hugo Equipo", "AGENTE", "DESARROLLO")
+    const ajeno = await persona("Ajeno Equipo", "AGENTE", "MARKETING")
+    const area = await prisma.area.create({ data: { name: `VerProyecto Dueno ${Date.now()}` } })
+    const dueno = await prisma.user.create({
+      data: {
+        name: "Dueño Equipo",
+        email: `dueno.equipo${SUFIJO}`,
+        role: "ADMINISTRADOR",
+        areaId: area.id,
+        areaRoles: { create: { team: "DESARROLLO", role: "LIDER" } },
+      },
+      include: { areaRoles: true },
+    })
+    const duenoActor = toActor(dueno)
+    const marca = Date.now()
+    const empresa = await prisma.empresa.create({ data: { name: `Empresa ver proyecto equipo ${marca}` } })
+    const proyecto = await prisma.proyecto.create({
+      data: { name: `Campaña ajena ${marca}`, team: "MARKETING", empresaId: empresa.id, leaderId: ajeno.id, startsAt: new Date("2026-11-01"), targetAt: new Date("2026-12-31") },
+    })
+    const delDueno = await prisma.tarea.create({ data: { title: "Tarea del dueño", projectId: proyecto.id, createdById: dueno.id, assigneeId: dueno.id, status: "PENDIENTE" } })
+    const delAjeno = await prisma.tarea.create({ data: { title: "Tarea del ajeno", projectId: proyecto.id, createdById: ajeno.id, assigneeId: ajeno.id, status: "PENDIENTE" } })
+
+    expect((await listarProyectos(hugo.actor)).map((item) => item.id)).toContain(proyecto.id)
+    const plan = await listarPlan(hugo.actor)
+    expect(plan.map((fila) => fila.id)).toContain(delDueno.id)
+    expect(plan.map((fila) => fila.id)).not.toContain(delAjeno.id)
+    expect(plan.find((fila) => fila.id === delDueno.id)?.puedeEditar).toBe(false)
+    expect(plan.find((fila) => fila.id === delDueno.id)?.puedeEliminar).toBe(false)
+    const detalle = await detalleProyecto(hugo.actor, proyecto.id)
+    expect(detalle?.tasks.map((tarea) => tarea.id)).toEqual([delDueno.id])
+    const abierta = await obtenerTareaDetalle(hugo.actor, delDueno.id)
+    expect(abierta?.titulo).toBe("Tarea del dueño")
+    expect(abierta?.puedeEditar).toBe(false)
+    await expect(obtenerTareaDetalle(hugo.actor, delAjeno.id)).rejects.toBeInstanceOf(PermisoDenegado)
+    const { editarFilaPlan, eliminarActividadPlan } = await import("@/server/plan-trabajo")
+    await expect(editarFilaPlan(hugo.actor, { id: delDueno.id, status: "EN_CURSO" })).rejects.toBeInstanceOf(PermisoDenegado)
+    await expect(eliminarActividadPlan(hugo.actor, { id: delDueno.id, subtareas: "soltar" })).rejects.toBeInstanceOf(PermisoDenegado)
+    expect((await listarPlan(duenoActor)).map((fila) => fila.id)).toEqual(expect.arrayContaining([delDueno.id, delAjeno.id]))
   })
 })

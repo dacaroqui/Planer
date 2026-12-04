@@ -3,7 +3,7 @@
  */
 import { useEffect } from "react"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi, type Mock } from "vitest"
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
@@ -33,11 +33,13 @@ import { CLAVE_ORIGEN } from "@/lib/cajon-tarea"
 import type { TareaVista } from "@/components/tarea-detalle"
 import { leerTareaAction } from "@/server/plan-actions"
 
+const leerTarea = leerTareaAction as unknown as Mock
+
 afterEach(() => {
   cleanup()
   window.history.replaceState({}, "", "/plan?q=color")
   sessionStorage.clear()
-  leerTareaAction.mockReset()
+  leerTarea.mockReset()
 })
 
 function tarea(id: string, titulo: string): TareaVista {
@@ -78,7 +80,7 @@ function Lista() {
 
 describe("cajón sobre la lista", () => {
   it("abre con la url, cierra con Escape y conserva el scroll", async () => {
-    leerTareaAction.mockImplementation(async (id: string) => ({ ok: true, tarea: tarea(id, id === "t2" ? "Segunda" : "Primera") }))
+    leerTarea.mockImplementation(async (id: string) => ({ ok: true, tarea: tarea(id, id === "t2" ? "Segunda" : "Primera") }))
     window.history.replaceState({}, "", "/plan?q=color")
     render(
       <main>
@@ -102,7 +104,7 @@ describe("cajón sobre la lista", () => {
   })
 
   it("el botón atrás cierra el cajón y las flechas cambian de tarea", async () => {
-    leerTareaAction.mockImplementation(async (id: string) => ({ ok: true, tarea: tarea(id, id === "t2" ? "Segunda" : "Primera") }))
+    leerTarea.mockImplementation(async (id: string) => ({ ok: true, tarea: tarea(id, id === "t2" ? "Segunda" : "Primera") }))
     window.history.replaceState({}, "", "/plan?q=color")
     render(
       <CajonTarea actorId="u1">

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma"
 import type { Actor } from "@/lib/domain"
 import { esAdmin } from "@/lib/permissions"
 import { puedeVerGrowth } from "@/lib/growth"
+import { idsDelEquipo } from "@/server/equipo"
 
 export async function listarPlanner(
   actor: Actor,
@@ -27,6 +28,7 @@ export async function listarPlanner(
   }
   if (!esAdmin(actor)) {
     const propio = { OR: [{ requesterId: actor.id }, { team: { in: teams } }] }
+    const gente = [...await idsDelEquipo(actor)]
     and.push({
       OR: [
         { request: propio },
@@ -40,6 +42,8 @@ export async function listarPlanner(
             { assignee: { areaRoles: { some: { team: { in: teams } } } } },
           ],
         },
+        { assigneeId: { in: gente } },
+        { createdById: { in: gente } },
       ],
     })
   }

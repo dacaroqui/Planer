@@ -18,6 +18,7 @@ import { asignarEntregableAction, crearActividadAction, crearEntregableAction, c
 import { moverEnLista, responsableInicial } from "@/lib/plan-trabajo"
 
 const ConservarFila = createContext<(fila: FilaPlan) => void>(() => undefined)
+const EquiposActor = createContext<string[]>([])
 import { EnlaceTarea, useCajon } from "@/components/enlace-tarea"
 import { EVENTO_TAREA, aplicarEnPlan } from "@/lib/cajon-tarea"
 
@@ -139,6 +140,7 @@ export function PlanCompacto({
   actorId = "",
   actorNombre = "",
   personaId = "",
+  equiposActor = [],
   alConservar,
   marcas = [],
 }: {
@@ -151,6 +153,7 @@ export function PlanCompacto({
   actorId?: string
   actorNombre?: string
   personaId?: string
+  equiposActor?: string[]
   alConservar?: (fila: FilaPlan) => void
   marcas?: MarcaFecha[]
 }) {
@@ -296,6 +299,7 @@ export function PlanCompacto({
 
   return (
     <ConservarFila.Provider value={alConservar ?? (() => undefined)}>
+    <EquiposActor.Provider value={equiposActor}>
     <DndContext sensors={sensors} onDragStart={(event) => setActivo(String(event.active.id))} onDragOver={(event) => setSobre(event.over ? String(event.over.id) : null)} onDragEnd={(event) => { void alSoltar(event) }} onDragCancel={() => { setActivo(null); setSobre(null) }}>
     <div className="overflow-x-hidden">
       <div className="mb-2 flex justify-end gap-2">
@@ -360,6 +364,7 @@ export function PlanCompacto({
     </DragOverlay>
     {textoProyecto ? <CrearTareasTexto abierto onCerrar={() => setTextoProyecto(null)} proyectoId={textoProyecto} inicio={proyectos.find((item) => item.id === textoProyecto)?.inicio || ""} fin={proyectos.find((item) => item.id === textoProyecto)?.fin || ""} personas={responsables.filter((persona) => { const equipo = proyectos.find((item) => item.id === textoProyecto)?.team; return !equipo || persona.teams.includes(equipo) }).map((persona) => ({ id: persona.id, name: persona.name }))} entregables={listaEntregables.filter((item) => item.proyectoId === textoProyecto).map((item) => item.nombre)} /> : null}
     </DndContext>
+    </EquiposActor.Provider>
     </ConservarFila.Provider>
   )
 }
@@ -601,6 +606,7 @@ function Fila({
   const textoOperacion = medidaKpi({ kpiNombre: fila.kpiOperacion, kpiActual: fila.kpiOperacionActual, kpiMeta: fila.kpiOperacionMeta, kpiUnidad: fila.kpiOperacionUnidad })
   const grupos = ordenarKpisDisponibles(fila.kpisDisponibles ?? [], proyecto.name)
   const conservar = useContext(ConservarFila)
+  const equiposActor = useContext(EquiposActor)
   async function guardar(patch: Partial<FilaPlan>, envio: Parameters<typeof guardarCeldaAction>[0]) {
     onCambio((lista) => lista.map((item) => (item.id === fila.id ? { ...item, ...patch } : item)))
     const resultado = await guardarCeldaAction(envio)
@@ -689,7 +695,7 @@ function Fila({
             <span className="absolute left-0 z-30 mt-1 grid w-52 rounded-md border border-[#E4E7EC] bg-white p-1 text-xs shadow">
               <input autoFocus aria-label="Buscar responsable" value={busca} onChange={(event) => setBusca(event.target.value)} placeholder="Buscar" className="mb-1 h-7 rounded border border-[#E4E7EC] px-2" />
               <button type="button" className="rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setGente(false); void guardar({ responsableId: null, responsable: "Sin asignar" }, { id: fila.id, assigneeId: null }) }}>Sin asignar</button>
-              {responsables.filter((persona) => !proyecto.team || persona.teams.includes(proyecto.team) || persona.id === fila.responsableId).filter((persona) => persona.name.toLowerCase().includes(busca.trim().toLowerCase())).map((persona) => (
+              {responsables.filter((persona) => !proyecto.team || persona.teams.includes(proyecto.team) || persona.teams.some((equipo) => equiposActor.includes(equipo)) || persona.id === fila.responsableId).filter((persona) => persona.name.toLowerCase().includes(busca.trim().toLowerCase())).map((persona) => (
                 <button type="button" key={persona.id} className="flex items-center gap-2 rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setGente(false); void guardar({ responsableId: persona.id, responsable: persona.name }, { id: fila.id, assigneeId: persona.id }) }}>
                   <Avatar nombre={persona.name} /> {persona.name}
                 </button>

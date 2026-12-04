@@ -49,6 +49,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         esAdmin={esAdmin(actor)}
         actorNombre={actor.name}
         equipoPropio={actor.memberships.find((item) => item.role === "LIDER" || item.role === "AGENTE")?.team ?? actor.team ?? "DESARROLLO"}
+        equiposActor={actor.memberships.filter((item) => item.role === "LIDER" || item.role === "AGENTE").map((item) => item.team)}
         puedeCrear={puedeCrearProyecto(actor)}
         empresaId={empresa?.id ?? ""}
         equipos={TEAMS.map((team) => ({ value: team, label: TEAM_LABEL[team] }))}

@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma"
 import { agruparTareas, avanceProyecto, avanceRequerimiento, tareaVencida } from "@/lib/avance"
 import { DomainError, PermisoDenegado, TERMINAL_STATUSES, type Actor, type TeamName } from "@/lib/domain"
 import { esAdmin, puedeAdministrar, puedeAsignar, puedeAutoasignarse, puedeRadicar, puedeVer, rolEn } from "@/lib/permissions"
+import { tareaDeEquipo } from "@/lib/equipo-vista"
+import { idsDelEquipo } from "@/server/equipo"
 import { transicionTareaValida } from "@/lib/plan-trabajo"
 import { ZONE } from "@/lib/time"
 
@@ -56,8 +58,9 @@ export function puedeVerProyecto(
   proyecto: {
     team: TeamName | null
     requests?: { team: TeamName; requesterId: string }[]
-    tasks?: { assigneeId?: string | null }[]
+    tasks?: { assigneeId?: string | null; createdById?: string | null }[]
   },
+  companeros: Set<string> = new Set([actor.id]),
 ) {
   if (!actor.active) return false
   if (esAdmin(actor)) return true
@@ -66,7 +69,7 @@ export function puedeVerProyecto(
     .map((item) => item.team)
   if (proyecto.team && equipos.includes(proyecto.team)) return true
   if ((proyecto.requests ?? []).some((request) => puedeVer(actor, request))) return true
-  return (proyecto.tasks ?? []).some((tarea) => tarea.assigneeId === actor.id)
+  return (proyecto.tasks ?? []).some((tarea) => tarea.assigneeId === actor.id || tareaDeEquipo(tarea, companeros))
 }
 
 function fecha(value: string) {
@@ -354,7 +357,8 @@ export async function eliminarTarea(actor: Actor, id: string) {
   })
 }
 
-export async function listarProyectos(actor: Actor, empresaId?: string) {
+export async function listarProyectos(actor: Actor, empresaId?: string, companeros?: Set<string>) {
+  const gente = companeros ?? await idsDelEquipo(actor)
   const proyectos = await prisma.proyecto.findMany({
     where: {
       ...(empresaId ? { empresaId } : {}),
@@ -364,12 +368,12 @@ export async function listarProyectos(actor: Actor, empresaId?: string) {
       empresa: true,
       leader: true,
       requests: { select: { id: true, status: true, team: true, requesterId: true } },
-      tasks: { select: { id: true, status: true, dueDate: true, parentId: true, assigneeId: true } },
+      tasks: { select: { id: true, status: true, dueDate: true, parentId: true, assigneeId: true, createdById: true } },
     },
     orderBy: [{ orden: "asc" }, { name: "asc" }],
   })
   return proyectos
-    .filter((proyecto) => puedeVerProyecto(actor, proyecto))
+    .filter((proyecto) => puedeVerProyecto(actor, proyecto, gente))
     .map((proyecto) => {
       const requerimientos = proyecto.requests.filter((request) => puedeVer(actor, request))
       const raices = agruparTareas(proyecto.tasks)
@@ -404,10 +408,12 @@ export async function detalleProyecto(actor: Actor, id: string) {
       archivos: { orderBy: { createdAt: "asc" } },
     },
   })
-  if (!proyecto || !puedeVerProyecto(actor, proyecto)) return null
+  const gente = await idsDelEquipo(actor)
+  if (!proyecto || !puedeVerProyecto(actor, proyecto, gente)) return null
   const requests = proyecto.requests.filter((request) => puedeVer(actor, request))
   const ids = new Set(requests.map((request) => request.id))
-  const tareas = proyecto.tasks.filter((tarea) => !tarea.requestId || ids.has(tarea.requestId))
+  const completo = esAdmin(actor) || actor.memberships.some((item) => (item.role === "AGENTE" || item.role === "LIDER") && item.team === proyecto.team)
+  const tareas = proyecto.tasks.filter((tarea) => completo ? !tarea.requestId || ids.has(tarea.requestId) : tareaDeEquipo(tarea, gente))
   return {
     ...proyecto,
     requests,

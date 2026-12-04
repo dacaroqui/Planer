@@ -42,6 +42,7 @@ export function PlanTrabajo({
   consulta,
   actorNombre = "",
   equipoPropio = "DESARROLLO",
+  equiposActor = [],
   puedeCrear = false,
 }: {
   filas: FilaPlan[]
@@ -59,6 +60,7 @@ export function PlanTrabajo({
   consulta?: { q?: string; area?: string; persona?: string; estado?: string; proyecto?: string; sinAsignar?: string; bloqueadas?: string; vista?: string }
   actorNombre?: string
   equipoPropio?: string
+  equiposActor?: string[]
   puedeCrear?: boolean
 }) {
   const [vista, setVista] = useState<"plan" | "contenidos">(consulta?.vista === "contenidos" ? "contenidos" : "plan")
@@ -178,7 +180,7 @@ export function PlanTrabajo({
           {grupos.length === 0 ? (
             <EstadoVacio compacto titulo="Ninguna actividad coincide" texto="Quite un filtro o busque con otras palabras." />
           ) : (
-            <PlanCompacto filas={visibles} proyectos={grupos.map((grupo) => grupo.proyecto)} entregables={entregables} enfocar={enfocar} responsables={responsables} actorId={actorId} actorNombre={actorNombre} personaId={persona} alConservar={conservar} marcas={marcas} onDetalles={(proyectoId) => setAgregar(proyectoId)} />
+            <PlanCompacto filas={visibles} proyectos={grupos.map((grupo) => grupo.proyecto)} entregables={entregables} enfocar={enfocar} responsables={responsables} actorId={actorId} actorNombre={actorNombre} personaId={persona} equiposActor={equiposActor} alConservar={conservar} marcas={marcas} onDetalles={(proyectoId) => setAgregar(proyectoId)} />
           )}
         </>
       )}
