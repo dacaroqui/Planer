@@ -3,6 +3,10 @@
 import { PlusIcon, SearchIcon, SlidersHorizontalIcon } from "lucide-react"
 import { Elegir } from "@/components/ui/elegir"
 import { TEAM_LABEL, TEAMS, type TeamName } from "@/lib/domain"
+import { agruparPorEquipo } from "@/lib/equipo-seccion"
+import { nombreEquipo } from "@/lib/equipo-chip"
+
+const SIN_ORDEN: string[] = []
 
 export function FiltrosPlanner({
   empresas,
@@ -29,9 +33,11 @@ export function FiltrosPlanner({
   onSinAsociar,
   onVencidas,
   onFiltros,
+  ordenEquipos = SIN_ORDEN,
 }: {
   empresas: { id: string; name: string }[]
   proyectos: { id: string; name: string; empresaId: string; team?: string | null }[]
+  ordenEquipos?: string[]
   responsables: { id: string; name: string }[]
   empresaId: string
   proyectoId: string
@@ -56,11 +62,12 @@ export function FiltrosPlanner({
   onFiltros: () => void
 }) {
   const delEspacio = proyectos.filter((item) => item.empresaId === empresaId)
+  const opcionesProyecto = agruparPorEquipo(delEspacio.map((item) => ({ ...item, team: item.team ?? null })), ordenEquipos).flatMap((seccion) => seccion.proyectos.map((item) => ({ value: item.id, label: item.name, equipo: item.team, grupo: nombreEquipo(item.team) })))
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
         <Elegir variante="pill" ariaLabel="Empresa" value={empresaId} onValueChange={onEmpresa} opciones={empresas.map((item) => ({ value: item.id, label: item.name }))} />
-        <Elegir className="min-w-72" ariaLabel="Proyecto" value={proyectoId} onValueChange={onProyecto} placeholder="Proyecto" opciones={delEspacio.map((item) => ({ value: item.id, label: item.name, equipo: item.team ?? null }))} />
+        <Elegir className="min-w-72" ariaLabel="Proyecto" value={proyectoId} onValueChange={onProyecto} placeholder="Proyecto" opciones={opcionesProyecto} />
         <span className="text-sm text-muted-foreground">{resumen}</span>
       </div>
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E4E7EC] bg-white p-3 shadow-[0_1px_2px_rgba(21,18,42,0.04)]">

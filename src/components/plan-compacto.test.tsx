@@ -91,6 +91,23 @@ function renderPlan(estado: FilaPlan["estado"]) {
   )
 }
 
+describe("secciones del plan", () => {
+  it("recuerda la sección cerrada para esa persona", () => {
+    const proyecto = { id: "p1", name: "Escuela de ejemplo", team: "MARKETING", area: "Marketing", inicio: "2026-11-01", fin: "2026-12-31" }
+    const props = { filas: [fila("PENDIENTE")], proyectos: [proyecto], entregables: [], enfocar: null, onDetalles: () => undefined, actorId: "ana" }
+    const { unmount } = render(<PlanCompacto {...props} />)
+    expect(screen.getByText("1 proyecto · 1 abierta")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Ocultar Marketing" }))
+    expect(screen.queryByRole("link", { name: "Escuela de ejemplo" })).toBeNull()
+    expect(localStorage.getItem("planer-secciones:ana")).toContain("MARKETING")
+    unmount()
+    render(<PlanCompacto {...props} />)
+    expect(screen.queryByRole("link", { name: "Escuela de ejemplo" })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Expandir todo" }))
+    expect(screen.getByRole("link", { name: "Escuela de ejemplo" })).toBeTruthy()
+  })
+})
+
 describe("estado de la actividad", () => {
   it("abre el popover y marca hecha desde pendiente en un clic", async () => {
     guardarCeldaAction.mockResolvedValue({ ok: true })

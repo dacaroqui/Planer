@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation"
 import { ChipEquipo } from "@/components/chip-equipo"
 import { TEAMS } from "@/lib/domain"
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
-import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, ClockIcon, GripVerticalIcon, Link2Icon, MoveHorizontalIcon, SettingsIcon, TargetIcon, Trash2Icon, XIcon } from "lucide-react"
+import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, ChevronsDownUpIcon, ChevronsUpDownIcon, ClockIcon, GripVerticalIcon, Link2Icon, MoveHorizontalIcon, SettingsIcon, TargetIcon, Trash2Icon, XIcon } from "lucide-react"
 import { PanelActividad } from "@/components/panel-actividad"
 import { toast } from "sonner"
 import { Avatar } from "@/components/iconos-planer"
@@ -17,8 +17,10 @@ import { esCalendarioNativo, useCerrarPopover } from "@/components/use-cerrar-po
 import { CrearTareasTexto } from "@/components/crear-tareas-texto"
 import { resumenHorario, trabajaEseDia, type DiaHorario } from "@/lib/horario"
 import type { MarcaFecha } from "@/lib/fechas-especiales"
-import { asignarEntregableAction, cambiarEquipoProyectoAction, crearActividadAction, crearEntregableAction, crearKpiPlanAction, eliminarActividadPlanAction, guardarCeldaAction, moverActividadAction, renombrarEntregableAction, reordenarPlanAction, reordenarProyectosAction, restaurarActividadPlanAction, vincularKpiAction } from "@/server/plan-actions"
-import { moverEnLista, responsableInicial } from "@/lib/plan-trabajo"
+import { asignarEntregableAction, cambiarEquipoProyectoAction, crearActividadAction, crearEntregableAction, crearKpiPlanAction, eliminarActividadPlanAction, guardarCeldaAction, moverActividadAction, renombrarEntregableAction, reordenarEquiposAction, reordenarPlanAction, reordenarProyectosAction, restaurarActividadPlanAction, vincularKpiAction } from "@/server/plan-actions"
+import { agruparPorEquipo, moverEnOrden, ordenDeEquipos, reordenarDentro } from "@/lib/equipo-seccion"
+import { nombreEquipo } from "@/lib/equipo-chip"
+import { responsableInicial } from "@/lib/plan-trabajo"
 
 const ConservarFila = createContext<(fila: FilaPlan) => void>(() => undefined)
 const EquiposActor = createContext<string[]>([])
@@ -106,6 +108,7 @@ function fechaVisible(iso: string | null) {
 }
 
 const COLUMNAS_FILA = "20px minmax(140px,1fr) 76px 64px 68px 68px minmax(240px,1.6fr) 24px 32px 28px"
+const SIN_ORDEN: string[] = []
 const CLAVE_PLIEGUES = "planer-pliegues-v1"
 type Pliegues = { proyectos: string[]; entregables: string[] }
 
@@ -146,6 +149,8 @@ export function PlanCompacto({
   personaId = "",
   equiposActor = [],
   esAdmin = false,
+  ordenEquipos = SIN_ORDEN,
+  puedeOrdenarSecciones = false,
   alConservar,
   marcas = [],
 }: {
@@ -160,6 +165,8 @@ export function PlanCompacto({
   personaId?: string
   equiposActor?: string[]
   esAdmin?: boolean
+  ordenEquipos?: string[]
+  puedeOrdenarSecciones?: boolean
   alConservar?: (fila: FilaPlan) => void
   marcas?: MarcaFecha[]
 }) {
@@ -199,6 +206,27 @@ export function PlanCompacto({
   const [menuProyecto, setMenuProyecto] = useState<string | null>(null)
   const [ordenIds, setOrdenIds] = useState(proyectos.map((item) => item.id))
   useEffect(() => { setOrdenIds(proyectos.map((item) => item.id)) }, [proyectos])
+  const [ordenSecciones, setOrdenSecciones] = useState(ordenEquipos)
+  useEffect(() => { setOrdenSecciones(ordenEquipos) }, [ordenEquipos])
+  const claveSecciones = `planer-secciones:${actorId}`
+  const [cerradas, setCerradas] = useState<string[]>([])
+  const [menuSeccion, setMenuSeccion] = useState<string | null>(null)
+  useEffect(() => {
+    try {
+      const valor = JSON.parse(localStorage.getItem(claveSecciones) || "[]")
+      setCerradas(Array.isArray(valor) ? valor.filter((item): item is string => typeof item === "string") : [])
+    } catch {
+      setCerradas([])
+    }
+  }, [claveSecciones])
+  function guardarCerradas(lista: string[]) {
+    setCerradas(lista)
+    localStorage.setItem(claveSecciones, JSON.stringify(lista))
+  }
+  function equipoDeId(id: string) {
+    const proyecto = proyectos.find((item) => item.id === id)
+    return proyecto ? teamDe(proyecto) : null
+  }
   const [textoProyecto, setTextoProyecto] = useState<string | null>(null)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
   const textoMarcas = marcas.reduce<Record<string, string>>((mapa, marca) => {
@@ -257,19 +285,44 @@ export function PlanCompacto({
     if (!resultado.ok) { toast.error(resultado.error); setOrdenIds(previo) }
   }
 
+  async function guardarSecciones(ids: string[]) {
+    const previo = ordenSecciones
+    setOrdenSecciones(ids)
+    const resultado = await reordenarEquiposAction(ids)
+    if (!resultado.ok) { toast.error(resultado.error); setOrdenSecciones(previo) }
+  }
+
+  function subirProyecto(id: string, delta: number) {
+    const equipo = equipoDeId(id)
+    const grupo = ordenIds.filter((item) => equipoDeId(item) === equipo)
+    const destino = grupo[grupo.indexOf(id) + delta]
+    if (!destino) return
+    const siguiente = reordenarDentro(ordenIds, id, destino, equipoDeId)
+    if (siguiente) void ordenarProyectos(siguiente, id)
+  }
+
   async function alSoltar(event: DragEndEvent) {
     const id = String(event.active.id)
     const over = event.over ? String(event.over.id) : ""
     setActivo(null)
     setSobre(null)
+    if (id.startsWith("sec:")) {
+      const team = id.slice("sec:".length)
+      const destino = over.startsWith("destino-sec:") ? over.slice("destino-sec:".length) : ""
+      if (!destino || destino === "sin" || destino === team) return
+      const orden = ordenDeEquipos(ordenSecciones)
+      const desde = orden.indexOf(team as typeof orden[number])
+      const hacia = orden.indexOf(destino as typeof orden[number])
+      if (desde < 0 || hacia < 0) return
+      void guardarSecciones(moverEnOrden(orden, team, hacia - desde))
+      return
+    }
     if (id.startsWith("proy:")) {
       const origen = id.slice("proy:".length)
       const destino = over.startsWith("destino-proy:") ? over.slice("destino-proy:".length) : ""
       if (!destino || destino === origen) return
-      const desde = ordenIds.indexOf(origen)
-      const hacia = ordenIds.indexOf(destino)
-      if (desde < 0 || hacia < 0) return
-      const siguiente = moverEnLista(ordenIds, origen, hacia - desde)
+      const siguiente = reordenarDentro(ordenIds, origen, destino, equipoDeId)
+      if (!siguiente) { toast.error("Suelte el proyecto dentro de su equipo."); return }
       void ordenarProyectos(siguiente, origen)
       return
     }
@@ -314,17 +367,47 @@ export function PlanCompacto({
   }
 
   const arrastrada = local.find((item) => item.id === activo)
+  const listaProyectos = ordenIds.map((idProyecto) => proyectos.find((item) => item.id === idProyecto)).filter((item): item is ProyectoPlan => Boolean(item)).map((proyecto) => ({ ...proyecto, team: teamDe(proyecto) }))
+  const secciones = agruparPorEquipo(listaProyectos, ordenSecciones)
+  function cuenta(total: number, uno: string, varios: string) {
+    return `${total} ${total === 1 ? uno : varios}`
+  }
 
   return (
     <ConservarFila.Provider value={alConservar ?? (() => undefined)}>
     <EquiposActor.Provider value={equiposActor}>
     <DndContext sensors={sensors} onDragStart={(event) => setActivo(String(event.active.id))} onDragOver={(event) => setSobre(event.over ? String(event.over.id) : null)} onDragEnd={(event) => { void alSoltar(event) }} onDragCancel={() => { setActivo(null); setSobre(null) }}>
     <div className="overflow-x-hidden">
-      <div className="mb-2 flex justify-end gap-2">
-        <button type="button" className="h-7 rounded-md px-2 text-xs text-[#1658B0]" onClick={() => cambiarPliegues({ proyectos: [], entregables: [] })}>Expandir todo</button>
-        <button type="button" className="h-7 rounded-md px-2 text-xs text-[#3d4a63]" onClick={() => cambiarPliegues({ proyectos: proyectos.map((item) => item.id), entregables: listaEntregables.map((item) => item.id) })}>Contraer todo</button>
+      <div className="mb-2 flex justify-end gap-1">
+        <button type="button" aria-label="Expandir todo" title="Expandir todo" className="inline-flex size-7 items-center justify-center rounded-md text-[#1658B0]" onClick={() => { cambiarPliegues({ proyectos: [], entregables: [] }); guardarCerradas([]) }}><ChevronsUpDownIcon className="size-4" /></button>
+        <button type="button" aria-label="Contraer todo" title="Contraer todo" className="inline-flex size-7 items-center justify-center rounded-md text-[#3d4a63]" onClick={() => { cambiarPliegues({ proyectos: proyectos.map((item) => item.id), entregables: listaEntregables.map((item) => item.id) }); guardarCerradas(secciones.map((item) => item.clave)) }}><ChevronsDownUpIcon className="size-4" /></button>
       </div>
-      {ordenIds.map((idProyecto) => proyectos.find((item) => item.id === idProyecto)).filter((item): item is ProyectoPlan => Boolean(item)).map((proyecto) => {
+      {secciones.map((seccion) => {
+        const nombre = nombreEquipo(seccion.team)
+        const cerrada = cerradas.includes(seccion.clave)
+        const abiertas = local.filter((fila) => seccion.proyectos.some((proyecto) => proyecto.id === fila.proyectoId) && fila.estado !== "HECHA").length
+        return (
+        <section key={seccion.clave} className="mb-4">
+          <CabezaSeccion team={seccion.clave}>
+            {puedeOrdenarSecciones && seccion.team ? <AsaSeccion team={seccion.team} nombre={nombre} /> : <span className="size-6" />}
+            <button type="button" aria-expanded={!cerrada} aria-label={cerrada ? `Mostrar ${nombre}` : `Ocultar ${nombre}`} className="inline-flex size-6 shrink-0 items-center justify-center text-[#3d4a63]" onClick={() => guardarCerradas(cerrada ? cerradas.filter((item) => item !== seccion.clave) : [...cerradas, seccion.clave])}>
+              {cerrada ? <ChevronRightIcon className="size-4" /> : <ChevronDownIcon className="size-4" />}
+            </button>
+            <ChipEquipo team={seccion.team} admin />
+            <span className="text-xs text-[#667085]">{cuenta(seccion.proyectos.length, "proyecto", "proyectos")} · {cuenta(abiertas, "abierta", "abiertas")}</span>
+            {puedeOrdenarSecciones && seccion.team ? (
+              <span className="relative ml-auto">
+                <button type="button" aria-label={`Más de ${nombre}`} aria-expanded={menuSeccion === seccion.clave} className="inline-flex size-7 items-center justify-center rounded text-[#3d4a63]" onClick={() => setMenuSeccion((valor) => valor === seccion.clave ? null : seccion.clave)}>⋯</button>
+                {menuSeccion === seccion.clave ? (
+                  <span role="menu" className="absolute right-0 z-30 mt-1 grid w-36 rounded-md border border-[#E4E7EC] bg-white p-1 text-xs shadow">
+                    <button type="button" role="menuitem" aria-label={`Subir ${nombre}`} className="flex items-center gap-1 rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setMenuSeccion(null); void guardarSecciones(moverEnOrden(ordenDeEquipos(ordenSecciones), seccion.team || "", -1)) }}><ChevronUpIcon className="size-3.5" /> Subir</button>
+                    <button type="button" role="menuitem" aria-label={`Bajar ${nombre}`} className="flex items-center gap-1 rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setMenuSeccion(null); void guardarSecciones(moverEnOrden(ordenDeEquipos(ordenSecciones), seccion.team || "", 1)) }}><ChevronDownIcon className="size-3.5" /> Bajar</button>
+                  </span>
+                ) : null}
+              </span>
+            ) : null}
+          </CabezaSeccion>
+          {cerrada ? null : seccion.proyectos.map((proyecto) => {
         const todas = local.filter((fila) => fila.proyectoId === proyecto.id)
         const raices = todas.filter((fila) => !fila.parentId)
         const grupos = listaEntregables.filter((item) => item.proyectoId === proyecto.id)
@@ -349,8 +432,8 @@ export function PlanCompacto({
                 {menuProyecto === proyecto.id ? (
                   <span role="menu" className="absolute right-0 z-30 mt-1 grid w-56 rounded-md border border-[#E4E7EC] bg-white p-1 text-xs shadow">
                     <button type="button" role="menuitem" className="rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setMenuProyecto(null); onDetalles(proyecto.id) }}>Más detalles</button>
-                    {proyecto.puedeEditar ? <button type="button" role="menuitem" aria-label={`Subir ${proyecto.name}`} className="flex items-center gap-1 rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setMenuProyecto(null); void ordenarProyectos(moverEnLista(ordenIds, proyecto.id, -1), proyecto.id) }}><ChevronUpIcon className="size-3.5" /> Subir</button> : null}
-                    {proyecto.puedeEditar ? <button type="button" role="menuitem" aria-label={`Bajar ${proyecto.name}`} className="flex items-center gap-1 rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setMenuProyecto(null); void ordenarProyectos(moverEnLista(ordenIds, proyecto.id, 1), proyecto.id) }}><ChevronDownIcon className="size-3.5" /> Bajar</button> : null}
+                    {proyecto.puedeEditar ? <button type="button" role="menuitem" aria-label={`Subir ${proyecto.name}`} className="flex items-center gap-1 rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setMenuProyecto(null); subirProyecto(proyecto.id, -1) }}><ChevronUpIcon className="size-3.5" /> Subir</button> : null}
+                    {proyecto.puedeEditar ? <button type="button" role="menuitem" aria-label={`Bajar ${proyecto.name}`} className="flex items-center gap-1 rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setMenuProyecto(null); subirProyecto(proyecto.id, 1) }}><ChevronDownIcon className="size-3.5" /> Bajar</button> : null}
                     {proyecto.puedeEditar ? <button type="button" role="menuitem" className="rounded px-2 py-1 text-left text-[#1658B0] hover:bg-[#E7F0FB]" onClick={() => { setMenuProyecto(null); setTextoProyecto(proyecto.id) }}>Crear tareas desde texto</button> : null}
                     {esAdmin ? (
                       <span className="grid gap-1 border-t border-[#E4E7EC] px-2 py-1">
@@ -377,6 +460,9 @@ export function PlanCompacto({
             <AltaEntregable proyectoId={proyecto.id} onCreado={(item) => setListaEntregables((lista) => [...lista, item])} />
             </>}
           </section>
+        )
+      })}
+        </section>
         )
       })}
     </div>
@@ -898,6 +984,20 @@ function AltaEntregable({ proyectoId, onCreado }: { proyectoId: string; onCreado
       })
     }} />
   )
+}
+
+function AsaSeccion({ team, nombre }: { team: string; nombre: string }) {
+  const arrastre = useDraggable({ id: `sec:${team}` })
+  return (
+    <button type="button" ref={arrastre.setNodeRef} aria-label={`Arrastrar ${nombre}`} className="inline-flex size-6 cursor-grab items-center justify-center text-[#98A2B3] active:cursor-grabbing" {...arrastre.attributes} {...arrastre.listeners}>
+      <GripVerticalIcon className="size-4" />
+    </button>
+  )
+}
+
+function CabezaSeccion({ team, children }: { team: string; children: ReactNode }) {
+  const suelta = useDroppable({ id: `destino-sec:${team}` })
+  return <header ref={suelta.setNodeRef} className={`flex items-center gap-2 border-b border-[#E4E7EC] px-1 pb-2 ${suelta.isOver ? "bg-[#F4F8FE]" : ""}`}>{children}</header>
 }
 
 function AsaProyecto({ id, nombre }: { id: string; nombre: string }) {

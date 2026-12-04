@@ -26,6 +26,7 @@ import { guardarProyecto, guardarTarea, listarProyectos, puedeCrearProyecto, pue
 import { idsDelEquipo } from "@/server/equipo"
 import { sincronizarAsignados } from "@/server/asignados"
 import { proyectoDelEquipo, tareaDeEquipo } from "@/lib/equipo-vista"
+import { ordenDeEquipos } from "@/lib/equipo-seccion"
 import { randomUUID } from "node:crypto"
 
 async function anotarHistorial(tareaId: string, usuarioId: string, cambios: { campo: string; valorAnterior: string; valorNuevo: string }[]) {
@@ -253,6 +254,22 @@ export async function reordenarProyectos(actor: Actor, input: { ids: string[]; m
   const mezcla = todos.map((item) => (visibles.has(item.id) ? cola.shift() || item.id : item.id))
   await prisma.$transaction(mezcla.map((id, orden) => prisma.proyecto.update({ where: { id }, data: { orden } })))
   return mezcla
+}
+
+export async function listarOrdenEquipos() {
+  const filas = await prisma.ordenEquipo.findMany({ orderBy: { orden: "asc" } })
+  return ordenDeEquipos(filas.map((fila) => fila.team))
+}
+
+export async function reordenarEquipos(actor: Actor, ids: string[]) {
+  if (!puedeCrearProyecto(actor)) throw new PermisoDenegado("Solo un líder o un administrador ordena los equipos.")
+  const orden = ordenDeEquipos(ids)
+  await prisma.$transaction(orden.map((team, posicion) => prisma.ordenEquipo.upsert({
+    where: { team },
+    create: { team, orden: posicion },
+    update: { orden: posicion },
+  })))
+  return orden
 }
 
 export async function personasParaFiltro() {

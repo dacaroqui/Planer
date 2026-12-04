@@ -24,6 +24,8 @@ import { ChipEquipo } from "@/components/chip-equipo"
 import type { DiaHorario } from "@/lib/horario"
 import type { MarcaFecha } from "@/lib/fechas-especiales"
 
+const SIN_ORDEN: string[] = []
+
 type ProyectoPlan = { id: string; name: string; team: string | null; area: string; inicio: string; fin: string; puedeEditar?: boolean }
 type ResponsablePlan = { id: string; name: string; teams: string[]; horario?: DiaHorario[] }
 
@@ -45,6 +47,7 @@ export function PlanTrabajo({
   equipoPropio = "DESARROLLO",
   equiposActor = [],
   puedeCrear = false,
+  ordenEquipos = SIN_ORDEN,
 }: {
   filas: FilaPlan[]
   proyectos: ProyectoPlan[]
@@ -63,6 +66,7 @@ export function PlanTrabajo({
   equipoPropio?: string
   equiposActor?: string[]
   puedeCrear?: boolean
+  ordenEquipos?: string[]
 }) {
   const [vista, setVista] = useState<"plan" | "contenidos">(consulta?.vista === "contenidos" ? "contenidos" : "plan")
   const [q, setQ] = useState(consulta?.q ?? "")
@@ -185,7 +189,7 @@ export function PlanTrabajo({
           {grupos.length === 0 ? (
             <EstadoVacio compacto titulo="Ninguna actividad coincide" texto="Quite un filtro o busque con otras palabras." />
           ) : (
-            <PlanCompacto filas={visibles} proyectos={grupos.map((grupo) => grupo.proyecto)} entregables={entregables} enfocar={enfocar} responsables={responsables} actorId={actorId} actorNombre={actorNombre} personaId={persona} equiposActor={equiposActor} esAdmin={esAdmin} alConservar={conservar} marcas={marcas} onDetalles={(proyectoId) => setAgregar(proyectoId)} />
+            <PlanCompacto filas={visibles} proyectos={grupos.map((grupo) => grupo.proyecto)} entregables={entregables} enfocar={enfocar} responsables={responsables} actorId={actorId} actorNombre={actorNombre} personaId={persona} equiposActor={equiposActor} esAdmin={esAdmin} ordenEquipos={ordenEquipos} puedeOrdenarSecciones={puedeCrear} alConservar={conservar} marcas={marcas} onDetalles={(proyectoId) => setAgregar(proyectoId)} />
           )}
         </>
       )}

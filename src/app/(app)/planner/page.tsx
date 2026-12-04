@@ -5,6 +5,7 @@ import { PlannerVista } from "@/components/planner-tablero"
 import { esAdmin, puedeVerPlanner } from "@/lib/permissions"
 import { puedeCrearProyecto, puedeGestionarTareas } from "@/server/proyectos"
 import { listarPlanner } from "@/server/planner"
+import { listarOrdenEquipos } from "@/server/plan-trabajo"
 import { catalogoPara } from "@/server/catalogo-nav"
 import { personasAsignables } from "@/server/asignacion"
 import { prisma } from "@/lib/prisma"
@@ -48,7 +49,10 @@ export default async function PlannerPage({
   const equipoProyecto = proyectoId
     ? (await prisma.proyecto.findUnique({ where: { id: proyectoId }, select: { team: true } }))?.team ?? null
     : null
-  const asignables = await personasAsignables(actor, (equipoProyecto as TeamName | null) ?? actor.memberships[0]?.team ?? null)
+  const [asignables, ordenEquipos] = await Promise.all([
+    personasAsignables(actor, (equipoProyecto as TeamName | null) ?? actor.memberships[0]?.team ?? null),
+    listarOrdenEquipos(),
+  ])
   const puede = esAdmin(actor) || puedeCrearProyecto(actor) || actor.memberships.some((item) => puedeGestionarTareas(actor, item.team))
   return (
     <div className="space-y-5">
@@ -64,6 +68,7 @@ export default async function PlannerPage({
         proyectoId={proyectoId}
         puede={puede}
         puedeEliminar={actor.isAdmin}
+        ordenEquipos={ordenEquipos}
         tareas={tareas.map((tarea) => ({
           id: tarea.id,
           title: tarea.title,

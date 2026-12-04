@@ -9,6 +9,8 @@ import { listarProyectos } from "@/server/proyectos"
 import { prisma } from "@/lib/prisma"
 import { ChipEquipo } from "@/components/chip-equipo"
 import { esAdmin } from "@/lib/permissions"
+import { agruparPorEquipo } from "@/lib/equipo-seccion"
+import { listarOrdenEquipos } from "@/server/plan-trabajo"
 
 const ESTADO = { PLANIFICADO: "Planificado", EN_CURSO: "En curso", EN_PAUSA: "En pausa", CERRADO: "Cerrado" }
 
@@ -20,7 +22,11 @@ export default async function ProyectosPage({
   const actor = await requireActor()
   const params = await searchParams
   const empresas = await prisma.empresa.findMany({ where: { active: true }, orderBy: { name: "asc" } })
-  const proyectos = await listarProyectos(actor, params.empresa)
+  const [proyectos, ordenEquipos] = await Promise.all([
+    listarProyectos(actor, params.empresa),
+    listarOrdenEquipos(),
+  ])
+  const secciones = agruparPorEquipo(proyectos, ordenEquipos)
   const [objetivos, fases] = await Promise.all([
     prisma.objetivo.findMany({ orderBy: { titulo: "asc" }, select: { id: true, titulo: true } }),
     listarFases(),
@@ -42,8 +48,14 @@ export default async function ProyectosPage({
           <Link key={empresa.id} className={params.empresa === empresa.id ? "rounded-full bg-primary px-3 py-1 text-primary-foreground" : "rounded-full border border-border px-3 py-1"} href={`/proyectos?empresa=${empresa.id}`}>{empresa.name}</Link>
         ))}
       </div>
-      <div className="grid gap-4 md:grid-cols-2">
-        {proyectos.length === 0 ? <p className="text-sm text-muted-foreground">No hay proyectos para este filtro.</p> : proyectos.map((proyecto) => (
+      {secciones.length === 0 ? <p className="text-sm text-muted-foreground">No hay proyectos para este filtro.</p> : secciones.map((seccion) => (
+        <section key={seccion.clave} className="space-y-3">
+          <header className="flex items-center gap-2 border-b border-[#E4E7EC] pb-2">
+            <ChipEquipo team={seccion.team} admin />
+            <span className="text-xs text-[#667085]">{seccion.proyectos.length} {seccion.proyectos.length === 1 ? "proyecto" : "proyectos"}</span>
+          </header>
+          <div className="grid gap-4 md:grid-cols-2">
+            {seccion.proyectos.map((proyecto) => (
           <Link key={proyecto.id} href={`/proyectos/${proyecto.id}`} className="rounded-xl border border-border bg-card p-4">
             <p className="text-xs text-muted-foreground">{proyecto.empresa.name} · {ESTADO[proyecto.status]}</p>
             <h2 className="mt-1 flex flex-wrap items-center gap-2 font-heading text-2xl">{proyecto.name} <ChipEquipo team={proyecto.team} admin={esAdmin(actor)} /></h2>
@@ -58,8 +70,10 @@ export default async function ProyectosPage({
               {proyecto.vencidas ? ` · ${proyecto.vencidas} vencidas` : ""}
             </p>
           </Link>
-        ))}
-      </div>
+            ))}
+          </div>
+        </section>
+      ))}
       {puedeCrearProyecto(actor) ? (
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="rounded-xl border border-border bg-card p-4">

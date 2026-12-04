@@ -4,7 +4,7 @@ import { etiquetaArea, puedeEditarPlan } from "@/lib/plan-trabajo"
 import { esAdmin } from "@/lib/permissions"
 import { prisma } from "@/lib/prisma"
 import { listarProyectos, puedeCrearProyecto } from "@/server/proyectos"
-import { listarContenidos, listarEntregables, listarPlan, personasParaFiltro } from "@/server/plan-trabajo"
+import { listarContenidos, listarEntregables, listarOrdenEquipos, listarPlan, personasParaFiltro } from "@/server/plan-trabajo"
 import { horariosDe } from "@/server/horario"
 import { marcasEntre } from "@/server/fechas-especiales"
 import { requireActor } from "@/server/session"
@@ -12,7 +12,7 @@ import { requireActor } from "@/server/session"
 export default async function PlanPage({ searchParams }: { searchParams: Promise<{ q?: string; area?: string; persona?: string; estado?: string; proyecto?: string; sinAsignar?: string; bloqueadas?: string; vista?: string }> }) {
   const actor = await requireActor()
   const consulta = await searchParams
-  const [proyectos, filas, gente, empresas, entregables, contenidos, agendas, marcas] = await Promise.all([
+  const [proyectos, filas, gente, empresas, entregables, contenidos, agendas, marcas, ordenEquipos] = await Promise.all([
     listarProyectos(actor),
     listarPlan(actor),
     personasParaFiltro(),
@@ -21,6 +21,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     listarContenidos(actor),
     horariosDe(),
     marcasEntre("2026-01-01", "2028-12-31"),
+    listarOrdenEquipos(),
   ])
   const empresa = empresas.find((item) => esEspacio(item.name)) ?? empresas[0]
   const proyectoContenido = proyectos.find((item) => /contenido/i.test(item.name))
@@ -51,6 +52,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         equipoPropio={actor.memberships.find((item) => item.role === "LIDER" || item.role === "AGENTE")?.team ?? actor.team ?? "DESARROLLO"}
         equiposActor={actor.memberships.filter((item) => item.role === "LIDER" || item.role === "AGENTE").map((item) => item.team)}
         puedeCrear={puedeCrearProyecto(actor)}
+        ordenEquipos={ordenEquipos}
         empresaId={empresa?.id ?? ""}
         equipos={TEAMS.map((team) => ({ value: team, label: TEAM_LABEL[team] }))}
         actorId={actor.id}

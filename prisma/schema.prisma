@@ -248,6 +248,11 @@ model Proyecto {
   @@index([orden])
 }
 
+model OrdenEquipo {
+  team  Team @id
+  orden Int
+}
+
 model ProyectoEnlace {
   id          String   @id @default(cuid())
   proyectoId  String

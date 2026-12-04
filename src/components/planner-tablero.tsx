@@ -64,6 +64,8 @@ export type TareaPlanner = {
   subtareas: SubtareaVista[]
 }
 
+const SIN_ORDEN: string[] = []
+
 export function PlannerVista({
   empresas,
   proyectos,
@@ -73,6 +75,7 @@ export function PlannerVista({
   tareas,
   puede,
   puedeEliminar,
+  ordenEquipos = SIN_ORDEN,
 }: {
   empresas: { id: string; name: string }[]
   proyectos: { id: string; name: string; empresaId: string; team?: string | null }[]
@@ -82,6 +85,7 @@ export function PlannerVista({
   tareas: TareaPlanner[]
   puede: boolean
   puedeEliminar: boolean
+  ordenEquipos?: string[]
 }) {
   const router = useRouter()
   const [pending, start] = useTransition()
@@ -209,6 +213,7 @@ export function PlannerVista({
       <FiltrosPlanner
         empresas={empresas}
         proyectos={proyectos}
+        ordenEquipos={ordenEquipos}
         responsables={responsables.filter((item) => !area || item.grupo === "Líderes" || item.grupo === TEAM_LABEL[area as TeamName] || item.grupo === "Cualquier área" || !item.grupo)}
         empresaId={empresaId}
         proyectoId={proyectoId}
