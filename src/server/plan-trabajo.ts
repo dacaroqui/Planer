@@ -18,7 +18,7 @@ import { cabecerasEml, motivoEvidencia, nombreEvidencia, puedeBorrarEvidencia } 
 import { MENSAJE_SIN_ALMACEN, driverEvidencias, obtenerAlmacenEvidencias } from "@/lib/evidencias-almacen"
 import { diferenciasTarea, fotoTarea as fotoCampos } from "@/lib/tarea-historial"
 import { crearKpiEnObjetivo, guardarKpi } from "@/server/objetivos"
-import { guardarProyecto, guardarTarea, listarProyectos } from "@/server/proyectos"
+import { guardarProyecto, guardarTarea, listarProyectos, puedeVerProyecto } from "@/server/proyectos"
 import { randomUUID } from "node:crypto"
 
 async function anotarHistorial(tareaId: string, usuarioId: string, cambios: { campo: string; valorAnterior: string; valorNuevo: string }[]) {
@@ -121,7 +121,9 @@ async function proyectoVisible(actor: Actor, proyectoId: string) {
   const proyecto = visibles.find((item) => item.id === proyectoId)
   if (proyecto) return proyecto
   const propia = await prisma.tarea.findFirst({ where: { projectId: proyectoId, assigneeId: actor.id }, include: { project: true } })
-  if (!propia?.project) throw new PermisoDenegado("No puede ver este proyecto.")
+  if (!propia?.project || !puedeVerProyecto(actor, { team: propia.project.team, tasks: [{ assigneeId: actor.id }] })) {
+    throw new PermisoDenegado("No puede ver este proyecto.")
+  }
   return propia.project
 }
 

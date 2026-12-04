@@ -51,6 +51,24 @@ export function puedeGestionarTareas(actor: Actor, team: TeamName) {
   return rol === "AGENTE" || rol === "LIDER"
 }
 
+export function puedeVerProyecto(
+  actor: Actor,
+  proyecto: {
+    team: TeamName | null
+    requests?: { team: TeamName; requesterId: string }[]
+    tasks?: { assigneeId?: string | null }[]
+  },
+) {
+  if (!actor.active) return false
+  if (esAdmin(actor)) return true
+  const equipos = actor.memberships
+    .filter((item) => item.role === "AGENTE" || item.role === "LIDER")
+    .map((item) => item.team)
+  if (proyecto.team && equipos.includes(proyecto.team)) return true
+  if ((proyecto.requests ?? []).some((request) => puedeVer(actor, request))) return true
+  return (proyecto.tasks ?? []).some((tarea) => tarea.assigneeId === actor.id)
+}
+
 function fecha(value: string) {
   const parsed = DateTime.fromISO(value, { zone: ZONE })
   if (!parsed.isValid) throw new DomainError("La fecha no es válida.")
@@ -346,16 +364,12 @@ export async function listarProyectos(actor: Actor, empresaId?: string) {
       empresa: true,
       leader: true,
       requests: { select: { id: true, status: true, team: true, requesterId: true } },
-      tasks: { select: { id: true, status: true, dueDate: true, parentId: true } },
+      tasks: { select: { id: true, status: true, dueDate: true, parentId: true, assigneeId: true } },
     },
     orderBy: { name: "asc" },
   })
   return proyectos
-    .filter((proyecto) => {
-      if (esAdmin(actor) || puedeCrearProyecto(actor)) return true
-      if (actor.memberships.length > 0) return proyecto.requests.some((request) => puedeVer(actor, request)) || actor.memberships.some((item) => item.role === "LIDER")
-      return proyecto.requests.some((request) => request.requesterId === actor.id)
-    })
+    .filter((proyecto) => puedeVerProyecto(actor, proyecto))
     .map((proyecto) => {
       const requerimientos = proyecto.requests.filter((request) => puedeVer(actor, request))
       const raices = agruparTareas(proyecto.tasks)
@@ -390,10 +404,8 @@ export async function detalleProyecto(actor: Actor, id: string) {
       archivos: { orderBy: { createdAt: "asc" } },
     },
   })
-  if (!proyecto) return null
+  if (!proyecto || !puedeVerProyecto(actor, proyecto)) return null
   const requests = proyecto.requests.filter((request) => puedeVer(actor, request))
-  const visible = esAdmin(actor) || puedeCrearProyecto(actor) || requests.length > 0
-  if (!visible) return null
   const ids = new Set(requests.map((request) => request.id))
   const tareas = proyecto.tasks.filter((tarea) => !tarea.requestId || ids.has(tarea.requestId))
   return {
