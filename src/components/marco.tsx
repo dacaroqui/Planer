@@ -24,6 +24,7 @@ import {
   InboxIcon,
   SearchIcon,
   BookOpenIcon,
+  Trash2Icon,
   WorkflowIcon,
 } from "lucide-react"
 import { Atajos, BotonAtajos } from "@/components/atajos"
@@ -178,6 +179,7 @@ export function Marco({
               <Enlace href="/admin/areas" activo={path.startsWith("/admin/areas")} etiqueta="Áreas" icono={<WorkflowIcon className="size-4" />} compacta={!abierta} />
               <Enlace href="/admin/catalogos" activo={path.startsWith("/admin/catalogos")} etiqueta="Catálogos" icono={<BookOpenIcon className="size-4" />} compacta={!abierta} />
               <Enlace href="/admin/flujos" activo={path.startsWith("/admin/flujos")} etiqueta="Flujos y SLA" icono={<WorkflowIcon className="size-4" />} compacta={!abierta} />
+              <Enlace href="/admin/papelera" activo={path.startsWith("/admin/papelera")} etiqueta="Papelera" icono={<Trash2Icon className="size-4" />} compacta={!abierta} />
             </GrupoMenu>
           ) : null}
         </nav>

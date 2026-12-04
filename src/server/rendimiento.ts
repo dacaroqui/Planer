@@ -287,6 +287,8 @@ async function cargarTareas(
         UNION
         SELECT "tareaId" AS tid, "userId" AS uid FROM "TareaAsignacion"
       ) u ON u.tid = t.id
+      WHERE NOT EXISTS (SELECT 1 FROM "Proyecto" p WHERE p.id = t."projectId" AND p."deletedAt" IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM "Entregable" e WHERE e.id = t."entregableId" AND e."deletedAt" IS NOT NULL)
     ) t
     WHERE t."assigneeId" IN (${Prisma.join(ids)})
     ${extra}

@@ -27,6 +27,13 @@ vi.mock("@/server/tareas-texto-actions", () => ({
   proponerTareasTextoAction: vi.fn(),
   crearTareasTextoAction: vi.fn(),
 }))
+vi.mock("@/server/papelera-actions", () => ({
+  prepararBorradoAction: vi.fn(),
+  eliminarPapeleraAction: vi.fn(),
+  restaurarPapeleraAction: vi.fn(),
+  purgarPapeleraAction: vi.fn(),
+}))
+
 vi.mock("@/server/contenidos-acciones", () => ({
   crearPiezaContenidoAction: vi.fn(),
   renombrarPiezaAction: vi.fn(),

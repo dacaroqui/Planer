@@ -7,6 +7,12 @@ import { TareaDetalle, type TareaVista } from "@/components/tarea-detalle"
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock("@/server/papelera-actions", () => ({
+  prepararBorradoAction: vi.fn(),
+  eliminarPapeleraAction: vi.fn(),
+  restaurarPapeleraAction: vi.fn(),
+  purgarPapeleraAction: vi.fn(),
+}))
 vi.mock("@/server/plan-actions", () => ({
   guardarCeldaAction: vi.fn(),
   crearObservacionAction: vi.fn(),

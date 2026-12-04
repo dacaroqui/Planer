@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { ChipEquipo } from "@/components/chip-equipo"
+import { EliminarRecurso } from "@/components/eliminar-recurso"
 import { TEAMS } from "@/lib/domain"
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
 import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, ChevronsDownUpIcon, ChevronsUpDownIcon, ClockIcon, GripVerticalIcon, Link2Icon, MoveHorizontalIcon, SettingsIcon, TargetIcon, Trash2Icon, XIcon } from "lucide-react"
@@ -435,6 +436,7 @@ export function PlanCompacto({
                     {proyecto.puedeEditar ? <button type="button" role="menuitem" aria-label={`Subir ${proyecto.name}`} className="flex items-center gap-1 rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setMenuProyecto(null); subirProyecto(proyecto.id, -1) }}><ChevronUpIcon className="size-3.5" /> Subir</button> : null}
                     {proyecto.puedeEditar ? <button type="button" role="menuitem" aria-label={`Bajar ${proyecto.name}`} className="flex items-center gap-1 rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setMenuProyecto(null); subirProyecto(proyecto.id, 1) }}><ChevronDownIcon className="size-3.5" /> Bajar</button> : null}
                     {proyecto.puedeEditar ? <button type="button" role="menuitem" className="rounded px-2 py-1 text-left text-[#1658B0] hover:bg-[#E7F0FB]" onClick={() => { setMenuProyecto(null); setTextoProyecto(proyecto.id) }}>Crear tareas desde texto</button> : null}
+                    {esAdmin ? <EliminarRecurso tipo="proyecto" id={proyecto.id} nombre={proyecto.name} onHecho={() => { setMenuProyecto(null); setOrdenIds((ids) => ids.filter((item) => item !== proyecto.id)); setLocal((lista) => lista.filter((fila) => fila.proyectoId !== proyecto.id)); setListaEntregables((lista) => lista.filter((item) => item.proyectoId !== proyecto.id)) }} /> : null}
                     {esAdmin ? (
                       <span className="grid gap-1 border-t border-[#E4E7EC] px-2 py-1">
                         <span className="text-[10px] text-[#667085]">Equipo</span>
@@ -450,7 +452,7 @@ export function PlanCompacto({
             </CabezaProyecto>
             {pliegues.proyectos.includes(proyecto.id) ? null : <>
             {grupos.map((entregable) => (
-              <BloqueEntregable key={entregable.id} entregable={entregable} plegado={pliegues.entregables.includes(entregable.id)} onPlegar={() => cambiarPliegues({ ...pliegues, entregables: pliegues.entregables.includes(entregable.id) ? pliegues.entregables.filter((id) => id !== entregable.id) : [...pliegues.entregables, entregable.id] })} filas={raices.filter((fila) => fila.entregableId === entregable.id)} todas={todas} proyecto={proyecto} proyectos={proyectos} entregables={grupos} responsables={responsables} marcas={textoMarcas} sobre={sobre} altas={altas} onCrear={crear} onCambio={setLocal} onRenombrar={setListaEntregables} onMover={moverTeclado} actorId={actorId} />
+              <BloqueEntregable key={entregable.id} entregable={entregable} plegado={pliegues.entregables.includes(entregable.id)} onPlegar={() => cambiarPliegues({ ...pliegues, entregables: pliegues.entregables.includes(entregable.id) ? pliegues.entregables.filter((id) => id !== entregable.id) : [...pliegues.entregables, entregable.id] })} filas={raices.filter((fila) => fila.entregableId === entregable.id)} todas={todas} proyecto={proyecto} proyectos={proyectos} entregables={grupos} responsables={responsables} marcas={textoMarcas} sobre={sobre} altas={altas} onCrear={crear} onCambio={setLocal} onRenombrar={setListaEntregables} onMover={moverTeclado} actorId={actorId} esAdmin={esAdmin} />
             ))}
             {raices.some((fila) => !fila.entregableId) ? <BloqueEntregable entregable={null} plegado={false} onPlegar={() => undefined} filas={raices.filter((fila) => !fila.entregableId)} todas={todas} proyecto={proyecto} proyectos={proyectos} entregables={grupos} responsables={responsables} marcas={textoMarcas} sobre={sobre} altas={altas} onCrear={crear} onCambio={setLocal} onRenombrar={setListaEntregables} onMover={moverTeclado} actorId={actorId} /> : (
               <div className="px-3 py-1.5">
@@ -578,7 +580,7 @@ function Barra({ valor }: { valor: number }) {
 }
 
 function BloqueEntregable({
-  entregable, plegado, onPlegar, filas, todas, proyecto, proyectos, entregables, responsables, marcas = {}, sobre, altas, onCrear, onCambio, onRenombrar, onMover, actorId,
+  entregable, plegado, onPlegar, filas, todas, proyecto, proyectos, entregables, responsables, marcas = {}, sobre, altas, onCrear, onCambio, onRenombrar, onMover, actorId, esAdmin = false,
 }: {
   entregable: EntregableVista | null
   plegado: boolean
@@ -597,6 +599,7 @@ function BloqueEntregable({
   onRenombrar: Dispatch<SetStateAction<EntregableVista[]>>
   onMover: (id: string, delta: number) => void
   actorId: string
+  esAdmin?: boolean
 }) {
   const clave = `${proyecto.id}:${entregable?.id || "sin"}`
   const pct = porcentajeEntregable(filas.map((fila) => ({ hecha: fila.estado === "HECHA" })))
@@ -604,6 +607,7 @@ function BloqueEntregable({
   const [nombre, setNombre] = useState(entregable?.nombre || "")
   const [editando, setEditando] = useState(false)
   const [panelEntregable, setPanelEntregable] = useState(false)
+  const [menuEntregable, setMenuEntregable] = useState(false)
   const [fechaCampo, setFechaCampo] = useState<null | "inicio" | "fin">(null)
   const [borradorFechaEntregable, setBorradorFechaEntregable] = useState("")
   const [inicioEntregable, setInicioEntregable] = useState(entregable?.inicio ?? null)
@@ -640,6 +644,16 @@ function BloqueEntregable({
         ) : null}
         <Barra valor={pct} />
         <span className={`text-xs ${COLOR[marca]}`}>{pct}% · {CUMPLIMIENTO_LABEL[marca]}</span>
+        {esAdmin && entregable ? (
+          <span className="relative">
+            <button type="button" aria-label={`Más de ${entregable.nombre}`} aria-expanded={menuEntregable} className="inline-flex size-7 items-center justify-center rounded text-[#3d4a63]" onClick={() => setMenuEntregable((valor) => !valor)}>⋯</button>
+            {menuEntregable ? (
+              <span role="menu" className="absolute right-0 z-30 mt-1 grid w-40 rounded-md border border-[#E4E7EC] bg-white p-1 text-xs shadow">
+                <EliminarRecurso tipo="entregable" id={entregable.id} nombre={entregable.nombre} onHecho={() => { setMenuEntregable(false); onRenombrar((lista) => lista.filter((item) => item.id !== entregable.id)); onCambio((lista) => lista.filter((fila) => fila.entregableId !== entregable.id)) }} />
+              </span>
+            ) : null}
+          </span>
+        ) : null}
       </div>
       {entregable && panelEntregable && !plegado ? (
         <PanelActividad

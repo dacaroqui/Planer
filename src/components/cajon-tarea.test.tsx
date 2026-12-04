@@ -17,6 +17,12 @@ vi.mock("@/server/tareas-texto-actions", () => ({
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
+vi.mock("@/server/papelera-actions", () => ({
+  prepararBorradoAction: vi.fn(),
+  eliminarPapeleraAction: vi.fn(),
+  restaurarPapeleraAction: vi.fn(),
+  purgarPapeleraAction: vi.fn(),
+}))
 vi.mock("@/server/plan-actions", () => ({
   leerTareaAction: vi.fn(),
   guardarCeldaAction: vi.fn(),

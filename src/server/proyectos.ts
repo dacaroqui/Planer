@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma"
 import { agruparTareas, avanceProyecto, avanceRequerimiento, tareaVencida } from "@/lib/avance"
 import { DomainError, PermisoDenegado, esTeam, TERMINAL_STATUSES, type Actor, type TeamName } from "@/lib/domain"
 import { esAdmin, puedeAdministrar, puedeAsignar, puedeAutoasignarse, puedeRadicar, puedeVer, rolEn } from "@/lib/permissions"
+import { dondeTareaVisible } from "@/lib/borrados"
 import { tareaDeEquipo } from "@/lib/equipo-vista"
 import { sincronizarAsignados } from "@/server/asignados"
 import { idsDelEquipo } from "@/server/equipo"
@@ -378,7 +379,7 @@ export async function listarProyectos(actor: Actor, empresaId?: string, companer
       empresa: true,
       leader: true,
       requests: { select: { id: true, status: true, team: true, requesterId: true } },
-      tasks: { select: { id: true, status: true, dueDate: true, parentId: true, assigneeId: true, createdById: true, asignados: { select: { userId: true } } } },
+      tasks: { where: dondeTareaVisible, select: { id: true, status: true, dueDate: true, parentId: true, assigneeId: true, createdById: true, asignados: { select: { userId: true } } } },
     },
     orderBy: [{ orden: "asc" }, { name: "asc" }],
   })
@@ -405,6 +406,7 @@ export async function detalleProyecto(actor: Actor, id: string) {
       leader: true,
       requests: { include: { requester: true, assignee: true, type: true, tasks: true }, orderBy: { updatedAt: "desc" } },
       tasks: {
+        where: dondeTareaVisible,
         include: {
           assignee: true,
           asignados: { select: { userId: true } },

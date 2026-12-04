@@ -27,6 +27,7 @@ import { idsDelEquipo } from "@/server/equipo"
 import { sincronizarAsignados } from "@/server/asignados"
 import { proyectoDelEquipo, tareaDeEquipo } from "@/lib/equipo-vista"
 import { ordenDeEquipos } from "@/lib/equipo-seccion"
+import { dondeTareaVisible } from "@/lib/borrados"
 import { randomUUID } from "node:crypto"
 
 async function anotarHistorial(tareaId: string, usuarioId: string, cambios: { campo: string; valorAnterior: string; valorNuevo: string }[]) {
@@ -777,7 +778,7 @@ export async function listarContenidos(actor: Actor) {
   if (ids.length === 0) return []
   const [piezas, metas] = await Promise.all([
     prisma.contenidoPieza.findMany({
-      where: { archivada: false, tarea: { projectId: { in: ids } } },
+      where: { archivada: false, tarea: { projectId: { in: ids }, ...dondeTareaVisible } },
       include: {
         tarea: {
           include: {

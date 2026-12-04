@@ -9,6 +9,15 @@ const guardarCeldaAction = vi.fn()
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
+const prepararBorradoAction = vi.fn()
+const eliminarPapeleraAction = vi.fn()
+vi.mock("@/server/papelera-actions", () => ({
+  prepararBorradoAction: (...args: unknown[]) => prepararBorradoAction(...args),
+  eliminarPapeleraAction: (...args: unknown[]) => eliminarPapeleraAction(...args),
+  restaurarPapeleraAction: vi.fn(async () => ({ ok: true, message: "Restaurado." })),
+  purgarPapeleraAction: vi.fn(),
+}))
+
 const reordenarPlanAction = vi.fn()
 const crearKpiPlanAction = vi.fn()
 const eliminarActividadPlanAction = vi.fn()
@@ -90,6 +99,33 @@ function renderPlan(estado: FilaPlan["estado"]) {
     />,
   )
 }
+
+describe("eliminar un proyecto", () => {
+  it("pide confirmación y solo un administrador ve la papelera", async () => {
+    prepararBorradoAction.mockResolvedValue({ ok: true, nombre: "Escuela de ejemplo", tareas: 1, entregables: 0 })
+    eliminarPapeleraAction.mockResolvedValue({ ok: true, message: "Proyecto eliminado" })
+    render(
+      <PlanCompacto
+        filas={[fila("PENDIENTE")]}
+        proyectos={[{ id: "p1", name: "Escuela de ejemplo", team: "MARKETING", area: "Marketing", inicio: "2026-11-01", fin: "2026-12-31" }]}
+        entregables={[]}
+        enfocar={null}
+        onDetalles={() => undefined}
+        esAdmin
+      />,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Más de Escuela de ejemplo" }))
+    fireEvent.click(screen.getByRole("menuitem", { name: "Eliminar Escuela de ejemplo" }))
+    expect(await screen.findByRole("dialog")).toBeTruthy()
+    expect(screen.getByText(/1 tarea/)).toBeTruthy()
+    fireEvent.keyDown(document, { key: "Escape" })
+    expect(screen.queryByRole("dialog")).toBeNull()
+    fireEvent.click(screen.getByRole("menuitem", { name: "Eliminar Escuela de ejemplo" }))
+    fireEvent.click(await screen.findByRole("button", { name: /^Eliminar$/ }))
+    await waitFor(() => expect(eliminarPapeleraAction).toHaveBeenCalledWith({ tipo: "proyecto", id: "p1" }))
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Escuela de ejemplo" })).toBeNull())
+  })
+})
 
 describe("secciones del plan", () => {
   it("recuerda la sección cerrada para esa persona", () => {

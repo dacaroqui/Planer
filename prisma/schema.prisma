@@ -125,6 +125,8 @@ model User {
   enlacesProyecto    ProyectoEnlace[]    @relation("EnlaceProyectoCreador")
   adjuntosProyecto   ProyectoAdjunto[]   @relation("AdjuntoProyectoAutor")
   historialProyecto  ProyectoHistorial[] @relation("HistorialProyectoAutor")
+  proyectosBorrados  Proyecto[]          @relation("ProyectoBorradoPor")
+  entregablesBorrados Entregable[]       @relation("EntregableBorradoPor")
   metasContenido     MetaContenido[]
   horario            HorarioDia[]
 }
@@ -240,12 +242,16 @@ model Proyecto {
   archivos       ProyectoAdjunto[]
   historial      ProyectoHistorial[]
   orden       Int            @default(0)
+  deletedAt   DateTime?
+  deletedById String?
+  deletedBy   User?          @relation("ProyectoBorradoPor", fields: [deletedById], references: [id], onDelete: SetNull)
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
   @@index([empresaId])
   @@index([objetivoId])
   @@index([orden])
+  @@index([deletedAt])
 }
 
 model OrdenEquipo {
@@ -308,10 +314,14 @@ model Entregable {
   tareas          Tarea[]
   observaciones   EntregableObservacion[]
   enlaces         EntregableEnlace[]
+  deletedAt       DateTime?
+  deletedById     String?
+  deletedBy       User?     @relation("EntregableBorradoPor", fields: [deletedById], references: [id], onDelete: SetNull)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
   @@index([proyectoId, orden])
+  @@index([deletedAt])
 }
 
 model Tarea {

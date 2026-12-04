@@ -8,6 +8,7 @@ import { requireActor } from "@/server/session"
 import { listarProyectos } from "@/server/proyectos"
 import { prisma } from "@/lib/prisma"
 import { ChipEquipo } from "@/components/chip-equipo"
+import { EliminarRecurso } from "@/components/eliminar-recurso"
 import { esAdmin } from "@/lib/permissions"
 import { agruparPorEquipo } from "@/lib/equipo-seccion"
 import { listarOrdenEquipos } from "@/server/plan-trabajo"
@@ -56,7 +57,8 @@ export default async function ProyectosPage({
           </header>
           <div className="grid gap-4 md:grid-cols-2">
             {seccion.proyectos.map((proyecto) => (
-          <Link key={proyecto.id} href={`/proyectos/${proyecto.id}`} className="rounded-xl border border-border bg-card p-4">
+          <div key={proyecto.id} className="relative">
+          <Link href={`/proyectos/${proyecto.id}`} className="block rounded-xl border border-border bg-card p-4">
             <p className="text-xs text-muted-foreground">{proyecto.empresa.name} · {ESTADO[proyecto.status]}</p>
             <h2 className="mt-1 flex flex-wrap items-center gap-2 font-heading text-2xl">{proyecto.name} <ChipEquipo team={proyecto.team} admin={esAdmin(actor)} /></h2>
             <p className="mt-1 text-sm text-muted-foreground">Responsable: {proyecto.leader.name}</p>
@@ -70,6 +72,8 @@ export default async function ProyectosPage({
               {proyecto.vencidas ? ` · ${proyecto.vencidas} vencidas` : ""}
             </p>
           </Link>
+          {esAdmin(actor) ? <div className="absolute top-3 right-3"><EliminarRecurso tipo="proyecto" id={proyecto.id} nombre={proyecto.name} /></div> : null}
+          </div>
             ))}
           </div>
         </section>

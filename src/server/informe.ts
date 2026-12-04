@@ -51,8 +51,8 @@ export async function armarInforme(actor: Actor, filtros: { semana?: string; are
   const proyectos = await prisma.proyecto.findMany({
     where: { id: { in: ids } },
     include: {
-      entregables: { orderBy: { orden: "asc" } },
-      tasks: { include: { kpiEnlace: true } },
+      entregables: { where: { deletedAt: null }, orderBy: { orden: "asc" } },
+      tasks: { where: { OR: [{ entregableId: null }, { entregable: { deletedAt: null } }] }, include: { kpiEnlace: true } },
       objetivo: { include: { kpis: true } },
     },
   })
