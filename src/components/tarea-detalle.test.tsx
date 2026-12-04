@@ -93,11 +93,35 @@ describe("página de la tarea", () => {
 
   it("desactiva la subida cuando el almacén no está configurado", () => {
     render(<TareaDetalle tarea={{ ...tarea, almacen: "no configurado" }} actorId="u1" />)
-    expect(screen.getByTestId("aviso-almacen").textContent).toBe("La subida de archivos se activa pronto. Mientras tanto, pega el link en Enlaces o en Link del video.")
+    expect(screen.getByTestId("aviso-almacen").textContent).toBe("Adjuntos aún no configurados")
     expect(screen.queryByLabelText("Subir evidencia")).toBeNull()
     expect(screen.queryByRole("img", { name: "portada.png" })).toBeNull()
     expect(screen.getByText("portada.png")).toBeTruthy()
     expect(screen.getByText("Se ve el dato y la marca.")).toBeTruthy()
     expect(screen.getByText(/Cambió estado/)).toBeTruthy()
+  })
+
+  it("muestra miniatura, markdown y el enlace para abrir en OneDrive", async () => {
+    const original = globalThis.fetch
+    globalThis.fetch = vi.fn(async () => new Response("**Listo para revisar**")) as typeof fetch
+    try {
+      render(<TareaDetalle tarea={{
+        ...tarea,
+        almacen: "no configurado",
+        adjuntos: "onedrive",
+        evidencias: [
+          { id: "a1", nombre: "portada.png", mime: "image/png", size: 120, subidoPorId: "u1", subidoPor: "Ana Ejemplo", createdAt: "2026-11-30T20:00:00.000Z", eml: null, driveItemId: "item-1", webUrl: "https://cifes.sharepoint.com/portada" },
+          { id: "a4", nombre: "nota.md", mime: "text/markdown", size: 40, subidoPorId: "u1", subidoPor: "Ana Ejemplo", createdAt: "2026-11-30T20:00:00.000Z", eml: null, driveItemId: "item-md", webUrl: "https://cifes.sharepoint.com/nota" },
+        ],
+      }} actorId="u1" />)
+      expect(screen.getByRole("button", { name: "Adjuntar archivo" })).toBeTruthy()
+      expect(screen.getByTestId("zona-evidencias")).toBeTruthy()
+      expect(screen.getByRole("img", { name: "portada.png" }).getAttribute("src")).toBe("/api/plan/tareas/t1/evidencias/a1?vista=miniatura")
+      expect(screen.getAllByRole("link", { name: "Abrir en OneDrive" }).length).toBe(2)
+      expect(await screen.findByTestId("markdown-nota.md")).toBeTruthy()
+      expect(screen.getByText("Listo para revisar")).toBeTruthy()
+    } finally {
+      globalThis.fetch = original
+    }
   })
 })

@@ -471,6 +471,8 @@ model TareaAdjunto {
   mime        String
   size        Int
   path        String
+  driveItemId String?
+  webUrl      String?
   subidoPorId String
   subidoPor   User     @relation("AdjuntoAutor", fields: [subidoPorId], references: [id])
   createdAt   DateTime @default(now())

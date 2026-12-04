@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { ArrowLeftIcon, CheckIcon, ExternalLinkIcon, FileIcon, PaperclipIcon, SettingsIcon, TargetIcon, Trash2Icon, XIcon } from "lucide-react"
@@ -12,6 +12,9 @@ import { useCerrarPopover } from "@/components/use-cerrar-popover"
 import { dominioEnlace, urlPublica, type EnlaceVista, type ObservacionVista } from "@/lib/contenidos"
 import { CLASE_FECHA, colorFechaActividad } from "@/lib/entregables"
 import { claseEvidencia, type CabecerasEml } from "@/lib/evidencias"
+import { ATRIBUTO_ACCEPT, MENSAJE_SIN_ONEDRIVE, claseAdjunto, motivoAdjunto } from "@/lib/adjuntos-permitidos"
+import { subirAdjuntoConProgreso } from "@/lib/enviar-adjunto"
+import { renderMarkdown } from "@/lib/markdown"
 import { formatBytes, formatDateTime } from "@/lib/format"
 import { ESTADO_TAREA_LABEL, ESTADO_TAREA_PUNTO, ESTADOS_TAREA, type EstadoTareaPlan } from "@/lib/plan-trabajo"
 import { textoHistorial } from "@/lib/tarea-historial"
@@ -20,7 +23,7 @@ import { EVENTO_TAREA, hrefVolver, leerOrigen } from "@/lib/cajon-tarea"
 import { SeccionSegura } from "@/components/seccion-segura"
 import { SelectorAsignados } from "@/components/selector-asignados"
 import { ChipEquipo } from "@/components/chip-equipo"
-import { crearEnlaceAction, crearObservacionAction, eliminarEnlaceAction, eliminarEvidenciaAction, eliminarObservacionAction, guardarCeldaAction } from "@/server/plan-actions"
+import { crearEnlaceAction, crearObservacionAction, eliminarEnlaceAction, eliminarObservacionAction, guardarCeldaAction } from "@/server/plan-actions"
 
 export type EvidenciaVista = {
   id: string
@@ -30,6 +33,9 @@ export type EvidenciaVista = {
   subidoPorId: string
   subidoPor: string
   createdAt: string
+  webUrl?: string | null
+  driveItemId?: string | null
+  puedeBorrar?: boolean
   eml: CabecerasEml | null
 }
 
@@ -59,6 +65,8 @@ export type TareaVista = {
   observaciones: ObservacionVista[]
   enlaces: EnlaceVista[]
   evidencias: EvidenciaVista[]
+  adjuntos?: "onedrive" | "no configurado"
+  puedeModerarAdjuntos?: boolean
   linkVideo?: string
   kpiNombre?: string
   kpiMeta?: number | null
@@ -100,8 +108,13 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
   const [evidencias, setEvidencias] = useState(tarea.evidencias)
   const [errorArchivo, setErrorArchivo] = useState("")
   const [soltando, setSoltando] = useState(false)
+  const [progreso, setProgreso] = useState<number | null>(null)
+  const [nombreProgreso, setNombreProgreso] = useState("")
+  const [confirmar, setConfirmar] = useState<string | null>(null)
+  const entradaArchivo = useRef<HTMLInputElement>(null)
   const estadoPop = useCerrarPopover(estadoAbierto, () => setEstadoAbierto(false))
   const propia = tarea.puedeEditar
+  const configurado = tarea.adjuntos ? tarea.adjuntos === "onedrive" : tarea.almacen !== "no configurado"
   const marca = tarea.puedeMarcar ?? tarea.puedeEditar
   const comenta = tarea.puedeComentar ?? tarea.puedeEditar
   const [horasEstimadas, setHorasEstimadas] = useState(tarea.horasEstimadas == null ? "" : String(tarea.horasEstimadas))
@@ -115,6 +128,20 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
     }
   }, [presentacion, tarea.proyectoId])
 
+  useEffect(() => {
+    if (!configurado || !propia) return
+    function alPegar(event: ClipboardEvent) {
+      const destino = event.target
+      if (destino instanceof HTMLInputElement || destino instanceof HTMLTextAreaElement || (destino instanceof HTMLElement && destino.isContentEditable)) return
+      const archivos = Array.from(event.clipboardData?.files ?? []).filter((archivo) => archivo.type.startsWith("image/") || /\.(png|jpe?g|gif|webp|svg)$/i.test(archivo.name))
+      if (archivos.length === 0) return
+      event.preventDefault()
+      void subir(archivos)
+    }
+    window.addEventListener("paste", alPegar)
+    return () => window.removeEventListener("paste", alPegar)
+  })
+
   async function guardar(patch: Parameters<typeof guardarCeldaAction>[0], aviso?: Record<string, unknown>) {
     const resultado = await guardarCeldaAction(patch)
     if (!resultado.ok) { toast.error(resultado.error); return false }
@@ -126,14 +153,41 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
   async function subir(lista: FileList | File[]) {
     setErrorArchivo("")
     for (const archivo of Array.from(lista)) {
-      if (archivo.size > 10 * 1024 * 1024) { setErrorArchivo("El archivo supera el límite de 10 MB."); continue }
-      const data = new FormData()
-      data.set("archivo", archivo)
-      const respuesta = await fetch(`/api/plan/tareas/${tarea.id}/evidencias`, { method: "POST", body: data })
-      const json = await respuesta.json().catch(() => ({})) as { error?: string; evidencia?: EvidenciaVista }
-      if (!respuesta.ok || !json.evidencia) { setErrorArchivo(json.error || "No se pudo subir la evidencia."); continue }
-      setEvidencias((actual) => [...actual, json.evidencia as EvidenciaVista])
+      const motivo = motivoAdjunto(archivo.name, archivo.size, archivo.type)
+      if (motivo) { setErrorArchivo(motivo); continue }
+      setNombreProgreso(archivo.name)
+      setProgreso(0)
+      try {
+        const evidencia = await subirAdjuntoConProgreso({
+          url: `/api/plan/tareas/${tarea.id}/evidencias`,
+          archivo,
+          nombre: archivo.name,
+          mime: archivo.type,
+          onProgreso: setProgreso,
+        })
+        setEvidencias((actual) => [...actual, evidencia])
+      } catch (error) {
+        setErrorArchivo(error instanceof Error ? error.message : "No se pudo subir el archivo.")
+      } finally {
+        setProgreso(null)
+        setNombreProgreso("")
+      }
     }
+  }
+
+  function puedeQuitar(item: EvidenciaVista) {
+    if (item.puedeBorrar != null) return item.puedeBorrar
+    if (item.subidoPorId === actorId) return true
+    if (tarea.puedeModerarAdjuntos != null) return tarea.puedeModerarAdjuntos
+    return Boolean(tarea.puedeEditar)
+  }
+
+  async function quitar(idAdjunto: string) {
+    const respuesta = await fetch(`/api/plan/tareas/${tarea.id}/evidencias?id=${encodeURIComponent(idAdjunto)}`, { method: "DELETE" })
+    const json = await respuesta.json().catch(() => ({})) as { error?: string }
+    if (!respuesta.ok) { toast.error(json.error || "No se pudo eliminar el archivo."); return }
+    setEvidencias((lista) => lista.filter((item) => item.id !== idAdjunto))
+    setConfirmar(null)
   }
 
   return (
@@ -270,19 +324,35 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
       <SeccionSegura nombre="las evidencias">
       <section id="evidencias" className="scroll-mt-24 rounded-xl border border-[#E4E7EC] bg-white p-4">
         <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-[#15122A]"><PaperclipIcon className="size-4" /> Evidencias</h2>
-        {tarea.almacen === "no configurado" ? (
-          <p data-testid="aviso-almacen" className="mb-3 rounded-lg border border-dashed border-[#E4E7EC] bg-[#F8FAFD] px-3 py-4 text-center text-sm text-[#3d4a63]">La subida de archivos se activa pronto. Mientras tanto, pega el link en Enlaces o en Link del video.</p>
+        {!configurado ? (
+          <p data-testid="aviso-almacen" className="mb-3 rounded-lg border border-dashed border-[#E4E7EC] bg-[#F8FAFD] px-3 py-4 text-center text-sm text-[#3d4a63]">{MENSAJE_SIN_ONEDRIVE}</p>
         ) : propia ? (
-          <label
-            data-testid="zona-evidencias"
-            className={`mb-3 grid cursor-pointer gap-1 rounded-lg border border-dashed px-3 py-6 text-center text-sm ${soltando ? "border-[#1658B0] bg-[#F4F8FE]" : "border-[#E4E7EC]"}`}
-            onDragOver={(event) => { event.preventDefault(); setSoltando(true) }}
-            onDragLeave={() => setSoltando(false)}
-            onDrop={(event) => { event.preventDefault(); setSoltando(false); if (event.dataTransfer.files.length) void subir(event.dataTransfer.files) }}
-          >
-            Suelte imágenes, PDF, video corto, Office o correos (.eml, .msg). Máximo 10 MB.
-            <input type="file" className="sr-only" aria-label="Subir evidencia" onChange={(event) => { if (event.target.files?.length) void subir(event.target.files); event.target.value = "" }} />
-          </label>
+          <div className="mb-3 grid gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs text-[#3d4a63]">Imágenes, PDF, Markdown, Office, Figma, Photoshop, Illustrator o ZIP. Hasta 250 MB.</p>
+              <button type="button" aria-label="Adjuntar archivo" className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#1658B0] px-2.5 py-1.5 text-xs font-medium text-white" onClick={() => entradaArchivo.current?.click()}>
+                <PaperclipIcon className="size-3.5" /> Adjuntar
+              </button>
+            </div>
+            <label
+              data-testid="zona-evidencias"
+              className={`grid cursor-pointer gap-1 rounded-lg border border-dashed px-3 py-6 text-center text-sm text-[#3d4a63] ${soltando ? "border-[#1658B0] bg-[#F4F8FE]" : "border-[#E4E7EC] bg-[#F8FAFD]"}`}
+              onDragOver={(event) => { event.preventDefault(); setSoltando(true) }}
+              onDragLeave={() => setSoltando(false)}
+              onDrop={(event) => { event.preventDefault(); setSoltando(false); if (event.dataTransfer.files.length) void subir(event.dataTransfer.files) }}
+            >
+              Suelte el archivo aquí o péguelo con Ctrl+V.
+              <input ref={entradaArchivo} type="file" accept={ATRIBUTO_ACCEPT} className="sr-only" aria-label="Subir evidencia" onChange={(event) => { if (event.target.files?.length) void subir(event.target.files); event.target.value = "" }} />
+            </label>
+            {progreso != null ? (
+              <span className="grid gap-1">
+                <span className="truncate text-[11px] text-[#3d4a63]">{nombreProgreso}</span>
+                <span className="block h-1.5 overflow-hidden rounded-full bg-[#E7F0FB]" role="progressbar" aria-valuenow={Math.round(progreso * 100)} aria-valuemin={0} aria-valuemax={100} aria-label="Progreso de la subida">
+                  <span className="block h-full bg-[#1658B0]" style={{ width: `${Math.round(progreso * 100)}%` }} />
+                </span>
+              </span>
+            ) : null}
+          </div>
         ) : null}
         {errorArchivo ? <p className="mb-2 text-sm text-red-700" role="alert">{errorArchivo}</p> : null}
         {tarea.linkVideo ? (
@@ -292,22 +362,33 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
         ) : null}
         <ul className="grid gap-3">
           {evidencias.map((item) => {
-            const clase = claseEvidencia(item.nombre, item.mime)
-            const href = `/api/plan/evidencias/${item.id}`
+            const remoto = Boolean(item.driveItemId)
+            const claseRemota = claseAdjunto(item.nombre, item.mime)
+            const clase = remoto ? claseRemota : claseEvidencia(item.nombre, item.mime)
+            const href = remoto ? `/api/plan/tareas/${tarea.id}/evidencias/${item.id}` : `/api/plan/evidencias/${item.id}`
+            const verBinario = tarea.almacen !== "no configurado" || remoto
             return (
               <li key={item.id} data-testid={`evidencia-${item.nombre}`} className="rounded-lg border border-[#F0F2F5] p-2">
                 <span className="mb-1 flex items-center gap-2 text-sm">
                   <FileIcon className="size-4 shrink-0 text-[#1658B0]" />
-                  <a href={href} className="min-w-0 flex-1 truncate font-medium text-[#1658B0] hover:underline" target="_blank" rel="noreferrer">{item.nombre}</a>
+                  <a href={item.webUrl || href} className="min-w-0 flex-1 truncate font-medium text-[#1658B0] hover:underline" target="_blank" rel="noreferrer">{item.nombre}</a>
                   <span className="text-[11px] text-[#98A2B3]">{formatBytes(item.size)}</span>
-                  {(tarea.puedeEditar || item.subidoPorId === actorId) ? <button type="button" aria-label={`Eliminar ${item.nombre}`} className="text-[#98A2B3]" onClick={() => { void eliminarEvidenciaAction(item.id).then((resultado) => { if (!resultado.ok) toast.error(resultado.error); else setEvidencias((lista) => lista.filter((actual) => actual.id !== item.id)) }) }}><Trash2Icon className="size-3.5" /></button> : null}
+                  {item.webUrl ? <a href={item.webUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1658B0] hover:underline"><ExternalLinkIcon className="size-3.5" /> Abrir en OneDrive</a> : null}
+                  {puedeQuitar(item) ? confirmar === item.id ? (
+                    <span className="flex items-center gap-1 text-[11px]">
+                      <span className="text-[#3d4a63]">¿Eliminar?</span>
+                      <button type="button" className="font-medium text-red-700" onClick={() => { void quitar(item.id) }}>Sí</button>
+                      <button type="button" className="text-[#98A2B3]" onClick={() => setConfirmar(null)}>No</button>
+                    </span>
+                  ) : <button type="button" aria-label={`Eliminar ${item.nombre}`} className="text-[#98A2B3]" onClick={() => setConfirmar(item.id)}><Trash2Icon className="size-3.5" /></button> : null}
                 </span>
                 {/* Evidencia de la sesión: se muestra tal cual, sin el optimizador de imágenes. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                {tarea.almacen !== "no configurado" && clase === "imagen" ? <img src={href} alt={item.nombre} className="max-h-48 rounded" /> : null}
-                {tarea.almacen !== "no configurado" && clase === "pdf" ? <VistaPdf nombre={item.nombre} href={href} /> : null}
-                {tarea.almacen !== "no configurado" && clase === "video" ? <video controls src={href} className="max-h-48 w-full rounded" /> : null}
-                {tarea.almacen !== "no configurado" && clase === "eml" && item.eml ? (
+                {verBinario && clase === "imagen" ? <img src={remoto ? `${href}?vista=miniatura` : href} alt={item.nombre} className="max-h-48 rounded border border-[#E4E7EC]" onError={(event) => { event.currentTarget.style.display = "none" }} /> : null}
+                {verBinario && clase === "pdf" ? <VistaPdf nombre={item.nombre} href={href} /> : null}
+                {verBinario && clase === "video" ? <video controls src={href} className="max-h-48 w-full rounded" /> : null}
+                {verBinario && clase === "markdown" ? <VistaMarkdown nombre={item.nombre} href={`${href}?vista=texto`} /> : null}
+                {verBinario && clase === "eml" && item.eml ? (
                   <dl className="grid grid-cols-[auto_1fr] gap-x-2 text-sm">
                     <dt className="text-[#98A2B3]">De</dt><dd>{item.eml.de || "—"}</dd>
                     <dt className="text-[#98A2B3]">Asunto</dt><dd>{item.eml.asunto || "—"}</dd>
@@ -397,6 +478,21 @@ function KpiTarea({ etiqueta, nombre, actual, meta, unidad, discreto, editable =
       )}
     </div>
   )
+}
+
+function VistaMarkdown({ nombre, href }: { nombre: string; href: string }) {
+  const [html, setHtml] = useState("")
+  useEffect(() => {
+    let vivo = true
+    fetch(href).then(async (respuesta) => {
+      if (!respuesta.ok) return
+      const texto = await respuesta.text()
+      if (vivo) setHtml(renderMarkdown(texto))
+    }).catch(() => undefined)
+    return () => { vivo = false }
+  }, [href])
+  if (!html) return null
+  return <div data-testid={`markdown-${nombre}`} className="max-h-64 overflow-auto rounded-md bg-[#F8FAFD] px-3 py-2 text-sm text-[#15122A] [&_a]:text-[#1658B0]" dangerouslySetInnerHTML={{ __html: html }} />
 }
 
 function VistaPdf({ nombre, href }: { nombre: string; href: string }) {

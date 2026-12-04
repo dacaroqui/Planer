@@ -23,7 +23,10 @@ import {
   type FilaPlan,
 } from "@/lib/plan-trabajo"
 import { cabecerasEml, motivoEvidencia, nombreEvidencia, puedeBorrarEvidencia } from "@/lib/evidencias"
+import { puedeEliminarAdjunto } from "@/lib/adjuntos-permitidos"
 import { MENSAJE_SIN_ALMACEN, driverEvidencias, obtenerAlmacenEvidencias } from "@/lib/evidencias-almacen"
+import { AdjuntosNoConfigurados } from "@/lib/adjuntos-errores"
+import { borrarItemOneDrive, onedriveConfigurado } from "@/lib/onedrive-graph"
 import { diferenciasTarea, fotoTarea as fotoCampos } from "@/lib/tarea-historial"
 import { crearKpiEnObjetivo, guardarKpi } from "@/server/objetivos"
 import { guardarProyecto, guardarTarea, listarProyectos, puedeCrearProyecto, puedeVerProyecto } from "@/server/proyectos"
@@ -947,6 +950,7 @@ export async function obtenerTareaDetalle(actor: Actor, id: string) {
   const puedeComentar = puedeComentarTarea(actor, permiso, gente)
   const puedeCrear = puedeCrearEnPlan(actor, tarea.project.team)
   const puedeMarcar = puedeMarcarTarea(actor, permiso)
+  const puedeModerarAdjuntos = puedeEditarPlan(actor, tarea.project.team)
   const evidencias = tarea.adjuntos.map((adjunto) => ({
     id: adjunto.id,
     nombre: adjunto.nombre,
@@ -955,6 +959,9 @@ export async function obtenerTareaDetalle(actor: Actor, id: string) {
     subidoPorId: adjunto.subidoPorId,
     subidoPor: adjunto.subidoPor.name,
     createdAt: adjunto.createdAt.toISOString(),
+    webUrl: adjunto.webUrl,
+    driveItemId: adjunto.driveItemId,
+    puedeBorrar: puedeEliminarAdjunto(actor, permiso, adjunto.subidoPorId),
     eml: null,
   }))
   const responsables = await responsablesDeArea(tarea.project.team)
@@ -986,6 +993,8 @@ export async function obtenerTareaDetalle(actor: Actor, id: string) {
     enlaces: tarea.enlaces.map((enlace) => ({ id: enlace.id, url: enlace.url, titulo: enlace.titulo || "", creadoPorId: enlace.creadoPorId, createdAt: enlace.createdAt.toISOString() })),
     evidencias,
     almacen: driverEvidencias(),
+    adjuntos: onedriveConfigurado() ? "onedrive" as const : "no configurado" as const,
+    puedeModerarAdjuntos,
     linkVideo: tarea.contenido?.linkVideo || tarea.linkVideo || "",
     kpiNombre: tarea.kpiNombre || "",
     kpiMeta: tarea.kpiMeta == null ? null : Number(tarea.kpiMeta),
@@ -1054,7 +1063,12 @@ export async function eliminarEvidencia(actor: Actor, id: string) {
   await proyectoVisible(actor, adjunto.tarea.projectId)
   const edita = puedeEditarPlan(actor, adjunto.tarea.project.team)
   if (!puedeBorrarEvidencia(actor.id, adjunto.subidoPorId, edita)) throw new PermisoDenegado("Solo quien la subió, el líder o un administrador elimina la evidencia.")
-  await obtenerAlmacenEvidencias().borrar(adjunto.path)
+  if (adjunto.driveItemId) {
+    if (!onedriveConfigurado()) throw new AdjuntosNoConfigurados()
+    await borrarItemOneDrive(adjunto.driveItemId)
+  } else {
+    await obtenerAlmacenEvidencias().borrar(adjunto.path)
+  }
   await prisma.tareaAdjunto.delete({ where: { id } })
 }
 

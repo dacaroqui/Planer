@@ -23,7 +23,7 @@ test("la tarea responde 200 aunque Vercel no tenga almacén", async () => {
     await expect(page.getByTestId("pagina-tarea")).toBeVisible()
     await expect(page.getByText("Se ve el dato y la marca de CIFES.")).toBeVisible()
     await expect(page.getByRole("heading", { name: "Historial" })).toBeVisible()
-    await expect(page.getByTestId("aviso-almacen")).toHaveText("La subida de archivos se activa pronto. Mientras tanto, pega el link en Enlaces o en Link del video.")
+    await expect(page.getByTestId("aviso-almacen")).toHaveText("Adjuntos aún no configurados")
     await expect(page.getByText("portada.png")).toBeVisible()
     await expect(page.getByRole("img", { name: "portada.png" })).toHaveCount(0)
     await page.screenshot({ path: `${capturas}/round36-tarea-sin-almacen.png`, fullPage: false })
