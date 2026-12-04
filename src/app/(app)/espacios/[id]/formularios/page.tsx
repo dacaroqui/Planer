@@ -5,6 +5,7 @@ import { puedeRadicar } from "@/lib/permissions"
 import { prisma } from "@/lib/prisma"
 import { requireActor } from "@/server/session"
 import { asegurarCatalogo } from "@/server/semilla"
+import { avisosDeRuteo } from "@/server/ruteo-empresa"
 
 export default async function FormulariosEspacio({ params }: { params: Promise<{ id: string }> }) {
   const actor = await requireActor()
@@ -19,7 +20,7 @@ export default async function FormulariosEspacio({ params }: { params: Promise<{
     )
   }
   await asegurarCatalogo()
-  const [tipos, area, marcas, prioridades, proyectos, equipos, politicas, roster] = await Promise.all([
+  const [tipos, area, marcas, prioridades, proyectos, equipos, politicas, roster, ruteos] = await Promise.all([
     prisma.requestType.findMany({ where: { active: true }, orderBy: [{ team: "asc" }, { name: "asc" }] }),
     prisma.area.findUnique({ where: { id: actor.areaId } }),
     prisma.catalogItem.findMany({ where: { kind: "MARCA", active: true }, orderBy: { sortOrder: "asc" } }),
@@ -32,6 +33,7 @@ export default async function FormulariosEspacio({ params }: { params: Promise<{
       orderBy: { name: "asc" },
       select: { id: true, name: true, areaRoles: { select: { team: true, role: true } } },
     }),
+    avisosDeRuteo(),
   ])
   const personas = roster.flatMap((usuario) => usuario.areaRoles.flatMap((rol) => rol.role === "AGENTE" || rol.role === "LIDER" ? [{ id: usuario.id, name: usuario.name, team: rol.team, role: rol.role }] : []))
   return (
@@ -57,6 +59,7 @@ export default async function FormulariosEspacio({ params }: { params: Promise<{
         personas={personas}
         esAdministrador={actor.isAdmin}
         liderazgos={actor.memberships.filter((item) => item.role === "LIDER").map((item) => item.team)}
+        ruteos={ruteos.filter((item) => item.empresaId === empresa.id)}
       />
     </div>
   )

@@ -3,6 +3,7 @@ import { MARCAS, MARCA_LABEL, TEAMS, TEAM_LABEL, puedeVerMatriz } from "@/lib/ob
 import { guardarObjetivoAction } from "@/server/objetivos-actions"
 import { prisma } from "@/lib/prisma"
 import { requireActor } from "@/server/session"
+import { CampoFecha } from "@/components/campo-fecha"
 
 export default async function NuevoObjetivoPage() {
   const actor = await requireActor()
@@ -24,8 +25,8 @@ export default async function NuevoObjetivoPage() {
           <select name="duenoId" aria-label="Dueño" className="h-10 rounded-lg border border-[#E4E7EC] px-3">{personas.map((persona) => <option key={persona.id} value={persona.id}>{persona.name}</option>)}</select>
         </label>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="grid gap-1">Inicio<input name="periodoInicio" type="date" lang="es-CO" required className="h-10 rounded-lg border border-[#E4E7EC] px-3" /></label>
-          <label className="grid gap-1">Fin<input name="periodoFin" type="date" lang="es-CO" required className="h-10 rounded-lg border border-[#E4E7EC] px-3" /></label>
+          <label className="grid gap-1">Inicio<CampoFecha name="periodoInicio" required className="h-10 rounded-lg border border-[#E4E7EC] px-3" /></label>
+          <label className="grid gap-1">Fin<CampoFecha name="periodoFin" required className="h-10 rounded-lg border border-[#E4E7EC] px-3" /></label>
         </div>
         <label className="grid gap-1">Costo tope<input name="costoTope" inputMode="decimal" className="h-10 rounded-lg border border-[#E4E7EC] px-3" /></label>
         <label className="grid gap-1">Estado

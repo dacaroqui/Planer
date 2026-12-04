@@ -3,8 +3,12 @@ import { appBaseUrl, createEmailProvider } from "@/lib/email"
 import { correoAsignacionHabilitado } from "@/lib/correo-asignacion"
 import { prisma } from "@/lib/prisma"
 import { agruparTareas, avanceProyecto, avanceRequerimiento, tareaVencida } from "@/lib/avance"
-import { DomainError, PermisoDenegado, TERMINAL_STATUSES, type Actor, type TeamName } from "@/lib/domain"
+import { DomainError, PermisoDenegado, esTeam, TERMINAL_STATUSES, type Actor, type TeamName } from "@/lib/domain"
 import { esAdmin, puedeAdministrar, puedeAsignar, puedeAutoasignarse, puedeRadicar, puedeVer, rolEn } from "@/lib/permissions"
+import { dondeTareaVisible } from "@/lib/borrados"
+import { tareaDeEquipo } from "@/lib/equipo-vista"
+import { sincronizarAsignados } from "@/server/asignados"
+import { idsDelEquipo } from "@/server/equipo"
 import { transicionTareaValida } from "@/lib/plan-trabajo"
 import { ZONE } from "@/lib/time"
 
@@ -49,6 +53,25 @@ export function puedeGestionarTareas(actor: Actor, team: TeamName) {
   if (esAdmin(actor)) return true
   const rol = rolEn(actor, team)
   return rol === "AGENTE" || rol === "LIDER"
+}
+
+export function puedeVerProyecto(
+  actor: Actor,
+  proyecto: {
+    team: TeamName | null
+    requests?: { team: TeamName; requesterId: string }[]
+    tasks?: { assigneeId?: string | null; createdById?: string | null; asignados?: { userId: string }[] }[]
+  },
+  companeros: Set<string> = new Set([actor.id]),
+) {
+  if (!actor.active) return false
+  if (esAdmin(actor)) return true
+  const equipos = actor.memberships
+    .filter((item) => item.role === "AGENTE" || item.role === "LIDER")
+    .map((item) => item.team)
+  if (proyecto.team && equipos.includes(proyecto.team)) return true
+  if ((proyecto.requests ?? []).some((request) => puedeVer(actor, request))) return true
+  return (proyecto.tasks ?? []).some((tarea) => tarea.assigneeId === actor.id || tareaDeEquipo(tarea, companeros))
 }
 
 function fecha(value: string) {
@@ -115,6 +138,14 @@ export async function guardarProyecto(
   return prisma.proyecto.create({ data })
 }
 
+export async function cambiarEquipoProyecto(actor: Actor, id: string, team: string | null) {
+  if (!esAdmin(actor)) throw new PermisoDenegado("Solo un administrador cambia el equipo del proyecto.")
+  if (team !== null && !esTeam(team)) throw new DomainError("Elija un equipo.")
+  const proyecto = await prisma.proyecto.findUnique({ where: { id }, select: { id: true } })
+  if (!proyecto) throw new DomainError("El proyecto no existe.")
+  return prisma.proyecto.update({ where: { id }, data: { team } })
+}
+
 async function contextoTarea(input: { requestId?: string | null; projectId?: string | null; experimentoId?: string | null }) {
   const request = input.requestId
     ? await prisma.request.findUnique({ where: { id: input.requestId }, include: { empresa: true, area: true } })
@@ -149,6 +180,10 @@ export async function guardarTarea(
     kpiMeta?: string | null
     kpiUnidad?: string | null
     kpiActual?: string | null
+    kpiOperacion?: string | null
+    kpiOperacionMeta?: string | null
+    kpiOperacionUnidad?: string | null
+    kpiOperacionActual?: string | null
     participantes?: string | null
     bloqueo?: string | null
     desdePlan?: boolean
@@ -239,6 +274,10 @@ export async function guardarTarea(
     ...(input.kpiUnidad !== undefined ? { kpiUnidad: input.kpiUnidad?.trim() || null } : {}),
     ...(input.kpiMeta !== undefined ? { kpiMeta: input.kpiMeta && Number.isFinite(Number(input.kpiMeta)) ? Number(input.kpiMeta) : null } : {}),
     ...(input.kpiActual !== undefined ? { kpiActual: input.kpiActual && Number.isFinite(Number(input.kpiActual)) ? Number(input.kpiActual) : null } : {}),
+    ...(input.kpiOperacion !== undefined ? { kpiOperacion: input.kpiOperacion?.trim() || null } : {}),
+    ...(input.kpiOperacionUnidad !== undefined ? { kpiOperacionUnidad: input.kpiOperacionUnidad?.trim() || null } : {}),
+    ...(input.kpiOperacionMeta !== undefined ? { kpiOperacionMeta: input.kpiOperacionMeta && Number.isFinite(Number(input.kpiOperacionMeta)) ? Number(input.kpiOperacionMeta) : null } : {}),
+    ...(input.kpiOperacionActual !== undefined ? { kpiOperacionActual: input.kpiOperacionActual && Number.isFinite(Number(input.kpiOperacionActual)) ? Number(input.kpiOperacionActual) : null } : {}),
     ...(input.participantes !== undefined ? { participantes: input.participantes?.trim() || null } : {}),
     ...(input.bloqueo !== undefined ? { bloqueo: input.bloqueo?.trim() || null } : {}),
   }
@@ -303,6 +342,7 @@ export async function guardarTarea(
       },
     })
   }
+  if (!existente && tarea.assigneeId) await sincronizarAsignados(tarea.id, [tarea.assigneeId])
   return tarea
 }
 
@@ -328,7 +368,8 @@ export async function eliminarTarea(actor: Actor, id: string) {
   })
 }
 
-export async function listarProyectos(actor: Actor, empresaId?: string) {
+export async function listarProyectos(actor: Actor, empresaId?: string, companeros?: Set<string>) {
+  const gente = companeros ?? await idsDelEquipo(actor)
   const proyectos = await prisma.proyecto.findMany({
     where: {
       ...(empresaId ? { empresaId } : {}),
@@ -338,16 +379,12 @@ export async function listarProyectos(actor: Actor, empresaId?: string) {
       empresa: true,
       leader: true,
       requests: { select: { id: true, status: true, team: true, requesterId: true } },
-      tasks: { select: { id: true, status: true, dueDate: true, parentId: true } },
+      tasks: { where: dondeTareaVisible, select: { id: true, status: true, dueDate: true, parentId: true, assigneeId: true, createdById: true, asignados: { select: { userId: true } } } },
     },
-    orderBy: { name: "asc" },
+    orderBy: [{ orden: "asc" }, { name: "asc" }],
   })
   return proyectos
-    .filter((proyecto) => {
-      if (esAdmin(actor) || puedeCrearProyecto(actor)) return true
-      if (actor.memberships.length > 0) return proyecto.requests.some((request) => puedeVer(actor, request)) || actor.memberships.some((item) => item.role === "LIDER")
-      return proyecto.requests.some((request) => request.requesterId === actor.id)
-    })
+    .filter((proyecto) => puedeVerProyecto(actor, proyecto, gente))
     .map((proyecto) => {
       const requerimientos = proyecto.requests.filter((request) => puedeVer(actor, request))
       const raices = agruparTareas(proyecto.tasks)
@@ -368,15 +405,28 @@ export async function detalleProyecto(actor: Actor, id: string) {
       empresa: true,
       leader: true,
       requests: { include: { requester: true, assignee: true, type: true, tasks: true }, orderBy: { updatedAt: "desc" } },
-      tasks: { include: { assignee: true, request: true }, orderBy: [{ orden: "asc" }, { createdAt: "asc" }] },
+      tasks: {
+        where: dondeTareaVisible,
+        include: {
+          assignee: true,
+          asignados: { select: { userId: true } },
+          request: true,
+          enlaces: { orderBy: { createdAt: "asc" } },
+          adjuntos: { select: { id: true, nombre: true }, orderBy: { createdAt: "asc" } },
+          contenido: { select: { linkVideo: true } },
+        },
+        orderBy: [{ orden: "asc" }, { createdAt: "asc" }],
+      },
+      enlaces: { orderBy: { createdAt: "asc" } },
+      archivos: { orderBy: { createdAt: "asc" } },
     },
   })
-  if (!proyecto) return null
+  const gente = await idsDelEquipo(actor)
+  if (!proyecto || !puedeVerProyecto(actor, proyecto, gente)) return null
   const requests = proyecto.requests.filter((request) => puedeVer(actor, request))
-  const visible = esAdmin(actor) || puedeCrearProyecto(actor) || requests.length > 0
-  if (!visible) return null
   const ids = new Set(requests.map((request) => request.id))
-  const tareas = proyecto.tasks.filter((tarea) => !tarea.requestId || ids.has(tarea.requestId))
+  const completo = esAdmin(actor) || actor.memberships.some((item) => (item.role === "AGENTE" || item.role === "LIDER") && item.team === proyecto.team)
+  const tareas = proyecto.tasks.filter((tarea) => completo ? !tarea.requestId || ids.has(tarea.requestId) : tareaDeEquipo(tarea, gente))
   return {
     ...proyecto,
     requests,

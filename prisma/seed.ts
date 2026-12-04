@@ -3,6 +3,7 @@ import { DateTime } from "luxon"
 import { esSemillaDemo } from "../src/lib/semilla-modo"
 import { businessMinutesBetween } from "../src/lib/sla"
 import { asegurarCatalogo } from "../src/server/semilla"
+import { asegurarEscuela } from "../src/server/ruteo-empresa"
 import { toActor } from "../src/lib/actor"
 import { radicar, transicionar, asignar, editarCampos } from "../src/server/requests"
 import { MemoryEmailProvider } from "../src/lib/email"
@@ -393,6 +394,7 @@ async function variarRendimientoDemo() {
   })
   await prisma.codeSequence.update({ where: { prefix: "DES" }, data: { last: 13 } })
   await prisma.codeSequence.update({ where: { prefix: "MKT" }, data: { last: 9 } })
+  await asegurarEscuela(prisma)
 }
 
 const entrada = process.argv[1]?.replace(/\\/g, "/").endsWith("prisma/seed.ts")

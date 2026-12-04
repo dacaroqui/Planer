@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { cumplimientoFecha, porcentajeEntregable, porcentajeProyecto } from "@/lib/entregables"
+import { colorFechaActividad, cumplimientoFecha, porcentajeEntregable, porcentajeProyecto } from "@/lib/entregables"
 
 describe("entregables", () => {
   it("pondera el proyecto por actividades y no por el promedio de los porcentajes", () => {
@@ -19,6 +19,11 @@ describe("entregables", () => {
     expect(cumplimientoFecha("2026-12-20", 40, "2026-11-26")).toBe("a_tiempo")
     expect(cumplimientoFecha("2026-11-01", 100, "2026-11-26")).toBe("a_tiempo")
     expect(cumplimientoFecha(null, 10, "2026-11-26")).toBe("sin_fecha")
+    expect(colorFechaActividad(null, false, false, "2026-11-26")).toBe("vacia")
+    expect(colorFechaActividad("2026-12-16", false, false, "2026-11-26")).toBe("inicio")
+    expect(colorFechaActividad("2026-11-20", true, false, "2026-11-26")).toBe("fin")
+    expect(colorFechaActividad("2026-11-27", true, true, "2026-11-26")).toBe("fin")
+    expect(colorFechaActividad(null, true, false, "2026-11-26")).toBe("vacia")
   })
 
   it("agrega el entregable y deja nulos los vínculos, sin tocar filas", () => {

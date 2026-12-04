@@ -13,7 +13,7 @@ export async function asegurarLiderAdministracion(client: PrismaClient = prisma)
 }
 
 export async function asegurarCatalogo(client: PrismaClient = prisma) {
-  for (const name of ["CIFES", "Luvania", "Ambas/Transversal"]) {
+  for (const name of ["CIFES", "Luvania", "Ambas/Transversal", "Escuela"]) {
     await client.empresa.upsert({
       where: { name },
       update: { active: true },
@@ -70,6 +70,7 @@ export async function asegurarCatalogo(client: PrismaClient = prisma) {
     { key: "CIFES", name: "CIFES", sortOrder: 1 },
     { key: "LUVANIA", name: "Luvania", sortOrder: 2 },
     { key: "AMBAS", name: "Ambas/Transversal", sortOrder: 3 },
+    { key: "ESCUELA", name: "Escuela", sortOrder: 4 },
   ]
   const prioridades = [
     { key: "CRITICA", name: "Crítica", sortOrder: 1 },

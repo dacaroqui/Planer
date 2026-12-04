@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
@@ -8,6 +8,7 @@ import {
   HelpCircleIcon,
   ChartColumnIcon,
   ClipboardListIcon,
+  CalendarDaysIcon,
   GaugeIcon,
   LayoutDashboardIcon,
   TargetIcon,
@@ -23,6 +24,8 @@ import {
   InboxIcon,
   SearchIcon,
   BookOpenIcon,
+  Building2Icon,
+  Trash2Icon,
   WorkflowIcon,
 } from "lucide-react"
 import { Atajos, BotonAtajos } from "@/components/atajos"
@@ -41,6 +44,7 @@ import {
 import { ROLE_LABEL, esEspacio, type Actor } from "@/lib/domain"
 import { puedeVerMatriz } from "@/lib/objetivos"
 import { cn } from "@/lib/utils"
+import { CajonTarea, RestaurarScroll } from "@/components/cajon-tarea"
 
 export type EspacioNav = { id: string; name: string }
 
@@ -74,24 +78,39 @@ export function Marco({
   const path = usePathname()
   const inicio = actor.role === "SOLICITANTE" ? "/mis-solicitudes" : "/panel"
   const [abierta, setAbierta] = useState(true)
+  const [enCalendario, setEnCalendario] = useState(false)
   const [recientes, setRecientes] = useState<EspacioNav[]>([])
   const [espaciosAbiertos, setEspaciosAbiertos] = useState(true)
   useEffect(() => {
-    setAbierta(localStorage.getItem("planer-sidebar") !== "cerrada")
     try {
       setRecientes(JSON.parse(localStorage.getItem("planer-recientes") || "[]"))
     } catch {
       setRecientes([])
     }
   }, [])
+  useLayoutEffect(() => {
+    function aplicar() {
+      const calendario = document.body.dataset.calendario === "1"
+      setEnCalendario(calendario)
+      if (calendario) setAbierta(localStorage.getItem("contenidos-sidebar") === "abierta")
+      else setAbierta(localStorage.getItem("planer-sidebar") !== "cerrada")
+    }
+    aplicar()
+    const obs = new MutationObserver(aplicar)
+    obs.observe(document.body, { attributes: true, attributeFilter: ["data-calendario"] })
+    return () => obs.disconnect()
+  }, [])
   function alternar() {
     setAbierta((valor) => {
-      localStorage.setItem("planer-sidebar", valor ? "cerrada" : "abierta")
-      return !valor
+      const siguiente = !valor
+      const clave = document.body.dataset.calendario === "1" ? "contenidos-sidebar" : "planer-sidebar"
+      localStorage.setItem(clave, siguiente ? "abierta" : "cerrada")
+      return siguiente
     })
   }
   return (
-    <div className="min-h-screen bg-background text-foreground lg:grid" style={{ gridTemplateColumns: abierta ? "248px 1fr" : "64px 1fr" }}>
+    <CajonTarea actorId={actor.id}>
+    <div className="min-h-screen bg-background text-foreground lg:grid lg:h-screen lg:overflow-hidden" style={{ gridTemplateColumns: abierta ? "248px 1fr" : "64px 1fr" }}>
       <aside className={cn("hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex lg:flex-col", abierta ? "px-3" : "px-2")}>
         <div className="flex items-center justify-between py-4">
           {abierta ? (
@@ -117,6 +136,7 @@ export function Marco({
             {puedeBandeja ? <Enlace href="/bandeja" activo={path.startsWith("/bandeja")} etiqueta="Bandeja de respuesta" icono={<InboxIcon className="size-4" />} compacta={!abierta} /> : null}
             {puedeCola ? <Enlace href="/cola" activo={path.startsWith("/cola")} etiqueta="Cola de entrada" icono={<FilterIcon className="size-4" />} compacta={!abierta} /> : null}
             {rendimiento ? <Enlace href="/rendimiento" activo={path.startsWith("/rendimiento")} etiqueta={rendimiento === "propio" ? "Mi rendimiento" : "Rendimiento"} icono={<ChartColumnIcon className="size-4" />} compacta={!abierta} /> : null}
+            {puedePlanner ? <Enlace href="/fechas" activo={path.startsWith("/fechas")} etiqueta="Fechas especiales" icono={<CalendarDaysIcon className="size-4" />} compacta={!abierta} /> : null}
             <Enlace href="/mis-solicitudes" activo={path.startsWith("/mis-solicitudes")} etiqueta="Mis solicitudes" icono={<ClockIcon className="size-4" />} compacta={!abierta} />
           </GrupoMenu>
           {puedePlanner || puedeVerMatriz(actor) ? (
@@ -160,12 +180,14 @@ export function Marco({
               <Enlace href="/admin/areas" activo={path.startsWith("/admin/areas")} etiqueta="Áreas" icono={<WorkflowIcon className="size-4" />} compacta={!abierta} />
               <Enlace href="/admin/catalogos" activo={path.startsWith("/admin/catalogos")} etiqueta="Catálogos" icono={<BookOpenIcon className="size-4" />} compacta={!abierta} />
               <Enlace href="/admin/flujos" activo={path.startsWith("/admin/flujos")} etiqueta="Flujos y SLA" icono={<WorkflowIcon className="size-4" />} compacta={!abierta} />
+              <Enlace href="/admin/papelera" activo={path.startsWith("/admin/papelera")} etiqueta="Papelera" icono={<Trash2Icon className="size-4" />} compacta={!abierta} />
+              <Enlace href="/admin/ruteo" activo={path.startsWith("/admin/ruteo")} etiqueta="Ruteo" icono={<Building2Icon className="size-4" />} compacta={!abierta} />
             </GrupoMenu>
           ) : null}
         </nav>
       </aside>
-      <div className="min-w-0">
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-white px-3 py-2">
+      <div className="flex min-w-0 flex-col lg:h-screen">
+        <header className="z-40 flex shrink-0 items-center gap-3 border-b border-border bg-white px-3 py-2">
           <Link href={inicio} className="text-sm font-semibold text-[#1658B0] lg:hidden">Planer</Link>
           <form action="/requerimientos" className="relative mx-auto w-full max-w-xl">
             <SearchIcon className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" />
@@ -189,12 +211,14 @@ export function Marco({
           <Usuario actor={actor} />
         </header>
         <Atajos />
-        <main className="mx-auto w-full max-w-[1400px] px-4 pt-1 pb-5 md:px-6">
+        <main className={cn("mx-auto min-h-0 w-full max-w-[1400px] flex-1 overflow-y-auto pt-1 pb-5", enCalendario ? "px-2" : "px-4 md:px-6")}>
+          <RestaurarScroll />
           <PageHeader inicio={inicio} />
           {children}
         </main>
       </div>
     </div>
+    </CajonTarea>
   )
 }
 
@@ -247,7 +271,7 @@ function Usuario({ actor }: { actor: Actor }) {
 }
 
 const RUTAS_GRUPO: Record<string, string[]> = {
-  seguimiento: ["/panel", "/planner", "/paneles", "/gerencia", "/tablero", "/bandeja", "/cola", "/rendimiento", "/mis-solicitudes"],
+  seguimiento: ["/panel", "/planner", "/paneles", "/gerencia", "/tablero", "/bandeja", "/cola", "/rendimiento", "/fechas", "/mis-solicitudes"],
   objetivos: ["/objetivos", "/informes", "/kpis"],
   equipo: ["/personas"],
   configuracion: ["/admin"],

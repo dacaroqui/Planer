@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { editarCamposAction } from "@/server/actions"
 import { Button } from "@/components/ui/button"
+import { CampoFecha } from "@/components/campo-fecha"
 
 export function FormularioClasificar({
   code,
@@ -62,7 +63,7 @@ export function FormularioClasificar({
         {proyectos.map((proyecto) => <option key={proyecto.id} value={proyecto.id}>{proyecto.name}</option>)}
       </select>
       <input type="hidden" name="brand" value={brand} />
-      <input name="committedDate" type="date" lang="es-CO" defaultValue={committedDate} className="h-9 rounded-lg border border-input px-2" aria-label="Fecha comprometida" />
+      <CampoFecha name="committedDate" defaultValue={committedDate} className="h-9 rounded-lg border border-input px-2" aria-label="Fecha comprometida" />
       <Button type="submit" variant="secondary" disabled={pending}>{pending ? "Guardando…" : "Guardar clasificación"}</Button>
       {error ? <p className="text-sm text-red-800">{error}</p> : null}
     </form>

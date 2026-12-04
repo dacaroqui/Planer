@@ -4,7 +4,7 @@ import { evaluarSla } from "@/server/requests"
 
 export async function tareasAsignadas(actorId: string): Promise<PiezaParaTi[]> {
   const filas = await prisma.tarea.findMany({
-    where: { assigneeId: actorId, status: { not: "HECHA" } },
+    where: { status: { not: "HECHA" }, OR: [{ assigneeId: actorId }, { asignados: { some: { userId: actorId } } }] },
     orderBy: { updatedAt: "desc" },
     take: 40,
     select: {

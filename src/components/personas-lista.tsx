@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { EstadoBadge } from "@/components/insignias"
+import { HorarioEditor } from "@/components/horario-editor"
 import type { FilaPersona } from "@/server/personas"
 
 export function PersonasLista({ filas }: { filas: FilaPersona[] }) {
@@ -16,6 +17,7 @@ export function PersonasLista({ filas }: { filas: FilaPersona[] }) {
               <span>
                 <span className="flex items-center gap-2 font-medium">{fila.nombre}{fila.inactivo ? <span className="rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[11px] font-medium text-[#3d4a63]">Inactivo</span> : null}</span>
                 <span className="text-xs text-muted-foreground">{fila.area} · {fila.equipos}</span>
+                <HorarioEditor userId={fila.id} nombre={fila.nombre} dias={fila.horario} puedeEditar={fila.puedeEditarHorario} />
               </span>
               {vacia ? <span className="rounded-full bg-[#F3F4F6] px-2.5 py-1 text-xs text-[#3d4a63]">Sin tareas asignadas</span> : (
                 <span className="flex flex-wrap gap-2 text-xs">

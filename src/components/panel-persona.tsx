@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { KpiInline } from "@/components/kpi-inline"
+import { CampoFecha } from "@/components/campo-fecha"
 import { Chispa } from "@/components/objetivos-ui"
 import { aprobarMetaAction, medicionAction, proponerMetaAction } from "@/server/objetivos-actions"
 
@@ -33,7 +34,7 @@ export function PanelPersona({ kpis, puedeAprobar, propio, puedeEditar = propio 
           {propio ? (
             <form action={medicionAction} className="mt-3 flex flex-wrap gap-2">
               <input type="hidden" name="kpiId" value={kpi.id} />
-              <input name="fecha" type="date" lang="es-CO" aria-label="Fecha de la medición" className="h-10 rounded-lg border border-[#E4E7EC] px-2 text-sm" />
+              <CampoFecha name="fecha" aria-label="Fecha de la medición" className="h-10 rounded-lg border border-[#E4E7EC] px-2 text-sm" />
               <input name="valor" required inputMode="decimal" aria-label="Valor medido" placeholder="Valor" className="h-10 w-28 rounded-lg border border-[#E4E7EC] px-2 text-sm" />
               <input name="nota" aria-label="Nota" placeholder="Nota" className="h-10 rounded-lg border border-[#E4E7EC] px-2 text-sm" />
               <button className="h-10 rounded-lg border border-[#1658B0] px-3 text-sm text-[#1658B0]" type="submit">Registrar</button>
