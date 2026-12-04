@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { PermisoDenegado } from "@/lib/domain"
 import { toActor } from "@/lib/actor"
 import { guardarTarea } from "@/server/proyectos"
-import { crearActividadPlan, crearEnlaceEntregable, crearEnlacePlan, crearKpiPlan, crearObservacionPlan, editarFilaPlan, editarMasivo, eliminarActividadPlan, eliminarEvidencia, eliminarObservacionPlan, guardarEvidencia, guardarLinkVideo, guardarMetaContenido, listarContenidos, listarEntregables, listarPlan, moverActividad, obtenerTareaDetalle, reordenarActividades, restaurarActividadPlan } from "@/server/plan-trabajo"
+import { crearActividadPlan, crearEnlaceEntregable, crearEnlacePlan, crearKpiPlan, crearObservacionPlan, editarFilaPlan, editarMasivo, eliminarActividadPlan, eliminarEvidencia, eliminarObservacionPlan, guardarEvidencia, guardarLinkVideo, guardarMetaContenido, listarContenidos, listarEntregables, listarPlan, moverActividad, obtenerTareaDetalle, reordenarActividades, reordenarProyectos, restaurarActividadPlan } from "@/server/plan-trabajo"
 
 const SUFIJO = ".plan@cifes.edu.co"
 
@@ -97,7 +97,7 @@ describe("permisos del plan de trabajo", () => {
     const tarea = await prisma.tarea.create({
       data: { title: "Crear la pauta", projectId: proyecto.id, createdById: lider.id },
     })
-    expect(await listarPlan(ajeno.actor)).toEqual([])
+    expect((await listarPlan(ajeno.actor)).map((fila) => fila.id)).not.toContain(tarea.id)
     await expect(editarFilaPlan(ajeno.actor, { id: tarea.id, assigneeId: agente.id })).rejects.toBeInstanceOf(PermisoDenegado)
     await editarFilaPlan(lider.actor, { id: tarea.id, assigneeId: agente.id })
     const aviso = await prisma.notification.findFirst({ where: { userId: agente.id, subject: { contains: "se te asignó" } } })
@@ -145,7 +145,7 @@ describe("permisos del plan de trabajo", () => {
     await expect(editarFilaPlan(agente.actor, { id: creada.id, status: "EN_CURSO" })).rejects.toBeInstanceOf(PermisoDenegado)
   })
 
-  it("quien no lidera crea la actividad sin responsable y avisa al líder", async () => {
+  it("quien no lidera crea la actividad a su nombre", async () => {
     const lider = await persona("Líder Aviso Plan", "LIDER")
     const agente = await persona("Agente Aviso Plan", "AGENTE")
     const empresa = await prisma.empresa.create({ data: { name: `Empresa plan aviso ${Date.now()}` } })
@@ -186,9 +186,49 @@ describe("permisos del plan de trabajo", () => {
       assigneeId: lider.id,
     })
     const fila = await prisma.tarea.findUniqueOrThrow({ where: { id: creada.id } })
-    expect(fila.assigneeId).toBeNull()
-    const aviso = await prisma.notification.findFirst({ where: { userId: lider.id, subject: { contains: "sin responsable" } } })
-    expect(aviso?.subject).toContain("Grabar el aula")
+    expect(fila.assigneeId).toBe(agente.id)
+  })
+
+  it("asigna la persona del filtro cuando quien crea puede asignar", async () => {
+    const lider = await persona("Líder Filtro", "LIDER")
+    const agente = await persona("Agente Filtro", "AGENTE")
+    const empresa = await prisma.empresa.create({ data: { name: `Empresa plan filtro ${Date.now()}` } })
+    const proyecto = await prisma.proyecto.create({
+      data: { name: "Plan con filtro", team: "MARKETING", empresaId: empresa.id, leaderId: lider.id, startsAt: new Date("2026-11-01"), targetAt: new Date("2026-11-30") },
+    })
+    const creada = await crearActividadPlan(lider.actor, { proyectoId: proyecto.id, titulo: "Pieza del filtro", assigneeId: agente.id })
+    expect((await prisma.tarea.findUniqueOrThrow({ where: { id: creada.id } })).assigneeId).toBe(agente.id)
+    const propia = await crearActividadPlan(lider.actor, { proyectoId: proyecto.id, titulo: "Pieza propia" })
+    expect((await prisma.tarea.findUniqueOrThrow({ where: { id: propia.id } })).assigneeId).toBe(lider.id)
+  })
+
+  it("permite borrar al creador, niega a otro agente y deja auditoría", async () => {
+    const lider = await persona("Líder Borra", "LIDER")
+    const agente = await persona("Agente Borra", "AGENTE")
+    const otro = await persona("Otro Borra", "AGENTE")
+    const empresa = await prisma.empresa.create({ data: { name: `Empresa plan borra ${Date.now()}` } })
+    const proyecto = await prisma.proyecto.create({
+      data: { name: "Plan para borrar", team: "MARKETING", empresaId: empresa.id, leaderId: lider.id, startsAt: new Date("2026-11-01"), targetAt: new Date("2026-11-30") },
+    })
+    const creada = await crearActividadPlan(agente.actor, { proyectoId: proyecto.id, titulo: "Pieza borrable" })
+    await expect(eliminarActividadPlan(otro.actor, { id: creada.id, subtareas: "soltar" })).rejects.toBeInstanceOf(PermisoDenegado)
+    await eliminarActividadPlan(agente.actor, { id: creada.id, subtareas: "soltar" })
+    const auditoria = await prisma.auditLog.findFirst({ where: { entityId: creada.id, action: "ELIMINAR" } })
+    expect(auditoria?.actorId).toBe(agente.id)
+    expect(auditoria?.toValue).toContain("Pieza borrable")
+    expect(auditoria?.toValue).toContain("Plan para borrar")
+  })
+
+  it("guarda el orden global de los proyectos", async () => {
+    const lider = await persona("Líder Orden Proy", "LIDER")
+    const empresa = await prisma.empresa.create({ data: { name: `Empresa plan orden proy ${Date.now()}` } })
+    const base = { empresaId: empresa.id, leaderId: lider.id, team: "MARKETING" as const, startsAt: new Date("2026-11-01"), targetAt: new Date("2026-11-30") }
+    const primero = await prisma.proyecto.create({ data: { ...base, name: "Alfa orden", orden: 0 } })
+    const segundo = await prisma.proyecto.create({ data: { ...base, name: "Beta orden", orden: 1 } })
+    const tercero = await prisma.proyecto.create({ data: { ...base, name: "Gamma orden", orden: 2 } })
+    await reordenarProyectos(lider.actor, { ids: [segundo.id, primero.id, tercero.id], movidoId: segundo.id })
+    const orden = await prisma.proyecto.findMany({ where: { id: { in: [primero.id, segundo.id, tercero.id] } }, orderBy: { orden: "asc" } })
+    expect(orden.map((item) => item.name)).toEqual(["Beta orden", "Alfa orden", "Gamma orden"])
   })
 
   it("reordena y mueve actividades y respeta el permiso del líder", async () => {

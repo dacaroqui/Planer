@@ -73,6 +73,22 @@ export function puedeRegistrarAvance(actorId: string, responsableId: string | nu
   return Boolean(responsableId) && responsableId === actorId && !puedeEditar
 }
 
+export function puedeEliminarActividad(
+  actor: Pick<Actor, "active" | "isAdmin" | "role" | "memberships" | "id">,
+  team: string | null,
+  creadoPorId: string | null,
+) {
+  if (!actor.active) return false
+  if (esAdmin(actor as Actor)) return true
+  if (team && esTeam(team) && rolEn(actor as Actor, team) === "LIDER") return true
+  return Boolean(creadoPorId) && creadoPorId === actor.id
+}
+
+export function responsableInicial(actorId: string, puedeAsignar: boolean, personaId?: string | null) {
+  if (personaId && (puedeAsignar || personaId === actorId)) return personaId
+  return actorId
+}
+
 export function transicionTareaValida(desde: EstadoTareaPlan, hacia: EstadoTareaPlan) {
   if (desde === hacia) return true
   return SIGUIENTE[desde].includes(hacia)
@@ -122,6 +138,9 @@ export type FilaPlan = {
   orden: number
   puedeEditar: boolean
   puedeRegistrar: boolean
+  puedeEliminar?: boolean
+  createdById?: string | null
+  retenida?: boolean
   observaciones?: { id: string; autorId: string; autor: string; cuerpo: string; createdAt: string }[]
   enlaces?: { id: string; url: string; titulo: string; creadoPorId: string; createdAt: string }[]
   criterioAceptacion?: string
@@ -172,6 +191,8 @@ export function presentarTarea(input: {
   orden?: number
   puedeEditar: boolean
   puedeRegistrar: boolean
+  puedeEliminar?: boolean
+  createdById?: string | null
   observaciones?: FilaPlan["observaciones"]
   enlaces?: FilaPlan["enlaces"]
   criterioAceptacion?: string | null
@@ -219,6 +240,8 @@ export function presentarTarea(input: {
     orden: input.orden ?? 0,
     puedeEditar: input.puedeEditar,
     puedeRegistrar: input.puedeRegistrar,
+    puedeEliminar: input.puedeEliminar ?? false,
+    createdById: input.createdById ?? null,
     observaciones: input.observaciones ?? [],
     enlaces: input.enlaces ?? [],
     criterioAceptacion: input.criterioAceptacion ?? "",
@@ -296,9 +319,9 @@ export function filtrarPlan(filas: FilaPlan[], filtros: FiltrosPlan) {
     if (filtros.sinAsignar && (fila.responsableId || fila.invitacionPendiente)) return false
     if (filtros.bloqueadas && !fila.bloqueo) return false
     if (persona) {
-      const enResponsable = fila.responsable.toLowerCase().includes(persona)
-      const enParticipante = fila.participantes.some((item) => item.toLowerCase().includes(persona))
-      if (!enResponsable && !enParticipante) return false
+      const porId = fila.responsableId === filtros.persona
+      const porNombre = fila.responsable.toLowerCase() === persona || fila.participantes.some((item) => item.toLowerCase() === persona)
+      if (!porId && !porNombre) return false
     }
     if (q) {
       const texto = [fila.proyecto, fila.area, fila.actividad, fila.responsable, fila.bloqueo, fila.notaRol, ...fila.participantes].join(" ").toLowerCase()
@@ -306,6 +329,39 @@ export function filtrarPlan(filas: FilaPlan[], filtros: FiltrosPlan) {
     }
     return true
   })
+}
+
+export function avisoFiltro(fila: FilaPlan, filtros: FiltrosPlan, nombrePersona = "") {
+  if (filtrarPlan([fila], filtros).length > 0) return null
+  if (filtros.persona) return `Guardada. No coincide con el filtro de Persona: ${nombrePersona || fila.responsable}`
+  if (filtros.estado) return "Guardada. No coincide con el filtro de Estado."
+  if (filtros.q) return "Guardada. No coincide con la búsqueda."
+  if (filtros.area) return "Guardada. No coincide con el filtro de Área."
+  if (filtros.proyecto) return "Guardada. No coincide con el filtro de Proyecto."
+  if (filtros.sinAsignar) return "Guardada. No coincide con el filtro Solo sin asignar."
+  if (filtros.bloqueadas) return "Guardada. No coincide con el filtro Solo bloqueadas."
+  return "Guardada. No coincide con el filtro."
+}
+
+export function moverEnLista(ids: string[], id: string, delta: number) {
+  const desde = ids.indexOf(id)
+  const hacia = desde + delta
+  if (desde < 0 || hacia < 0 || hacia >= ids.length) return ids
+  const copia = [...ids]
+  const [item] = copia.splice(desde, 1)
+  copia.splice(hacia, 0, item)
+  return copia
+}
+
+export function etiquetaPersona(input: { name: string; active: boolean; deactivatedAt?: Date | null; tieneClave: boolean; tareas: number }) {
+  const inactivo = !input.active || Boolean(input.deactivatedAt)
+  if (inactivo && !input.tieneClave && input.tareas === 0) return null
+  if (inactivo && !input.tieneClave) return `${input.name} (sin activar)`
+  return input.name
+}
+
+export function deduplicarPersonas<T extends { id: string }>(personas: T[]) {
+  return [...new Map(personas.map((persona) => [persona.id, persona])).values()]
 }
 
 export function resumenEstados(filas: FilaPlan[]) {

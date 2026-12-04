@@ -238,11 +238,13 @@ model Proyecto {
   enlaces        ProyectoEnlace[]
   archivos       ProyectoAdjunto[]
   historial      ProyectoHistorial[]
+  orden       Int            @default(0)
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
   @@index([empresaId])
   @@index([objetivoId])
+  @@index([orden])
 }
 
 model ProyectoEnlace {

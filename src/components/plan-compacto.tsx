@@ -1,9 +1,9 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type KeyboardEvent, type MutableRefObject, type SetStateAction } from "react"
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type KeyboardEvent, type MutableRefObject, type ReactNode, type SetStateAction } from "react"
 import Link from "next/link"
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
-import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ClockIcon, GripVerticalIcon, Link2Icon, MoveHorizontalIcon, SettingsIcon, TargetIcon, Trash2Icon, XIcon } from "lucide-react"
+import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, ClockIcon, GripVerticalIcon, Link2Icon, MoveHorizontalIcon, SettingsIcon, TargetIcon, Trash2Icon, XIcon } from "lucide-react"
 import { PanelActividad } from "@/components/panel-actividad"
 import { toast } from "sonner"
 import { Avatar } from "@/components/iconos-planer"
@@ -14,7 +14,10 @@ import { esCalendarioNativo, useCerrarPopover } from "@/components/use-cerrar-po
 import { CrearTareasTexto } from "@/components/crear-tareas-texto"
 import { resumenHorario, trabajaEseDia, type DiaHorario } from "@/lib/horario"
 import type { MarcaFecha } from "@/lib/fechas-especiales"
-import { asignarEntregableAction, crearActividadAction, crearEntregableAction, crearKpiPlanAction, eliminarActividadPlanAction, guardarCeldaAction, moverActividadAction, renombrarEntregableAction, reordenarPlanAction, restaurarActividadPlanAction, vincularKpiAction } from "@/server/plan-actions"
+import { asignarEntregableAction, crearActividadAction, crearEntregableAction, crearKpiPlanAction, eliminarActividadPlanAction, guardarCeldaAction, moverActividadAction, renombrarEntregableAction, reordenarPlanAction, reordenarProyectosAction, restaurarActividadPlanAction, vincularKpiAction } from "@/server/plan-actions"
+import { moverEnLista, responsableInicial } from "@/lib/plan-trabajo"
+
+const ConservarFila = createContext<(fila: FilaPlan) => void>(() => undefined)
 import { EnlaceTarea, useCajon } from "@/components/enlace-tarea"
 import { EVENTO_TAREA, aplicarEnPlan } from "@/lib/cajon-tarea"
 
@@ -134,6 +137,9 @@ export function PlanCompacto({
   onDetalles,
   responsables = [],
   actorId = "",
+  actorNombre = "",
+  personaId = "",
+  alConservar,
   marcas = [],
 }: {
   filas: FilaPlan[]
@@ -143,6 +149,9 @@ export function PlanCompacto({
   onDetalles: (proyectoId: string) => void
   responsables?: ResponsablePlan[]
   actorId?: string
+  actorNombre?: string
+  personaId?: string
+  alConservar?: (fila: FilaPlan) => void
   marcas?: MarcaFecha[]
 }) {
   const [local, setLocal] = useState(filas)
@@ -167,6 +176,8 @@ export function PlanCompacto({
     localStorage.setItem(CLAVE_PLIEGUES, JSON.stringify(siguiente))
   }
   const [menuProyecto, setMenuProyecto] = useState<string | null>(null)
+  const [ordenIds, setOrdenIds] = useState(proyectos.map((item) => item.id))
+  useEffect(() => { setOrdenIds(proyectos.map((item) => item.id)) }, [proyectos])
   const [textoProyecto, setTextoProyecto] = useState<string | null>(null)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
   const textoMarcas = marcas.reduce<Record<string, string>>((mapa, marca) => {
@@ -185,15 +196,17 @@ export function PlanCompacto({
     if (!proyecto) return
     const padre = parentId ? local.find((item) => item.id === parentId) : null
     const temp = `tmp-${Date.now()}`
+    const elegido = responsableInicial(actorId, Boolean(proyecto.puedeEditar), personaId || null)
+    const persona = responsables.find((item) => item.id === elegido)
     const fila: FilaPlan = {
       id: temp, proyectoId, proyecto: proyecto.name, area: proyecto.area, team: proyecto.team,
-      actividad: titulo, responsableId: null, responsable: "Sin asignar", participantes: [],
+      actividad: titulo, responsableId: elegido || null, responsable: persona?.name || actorNombre || "Sin asignar", participantes: [],
       estado: "PENDIENTE", bloqueo: "", notaRol: "", inicio: null, fin: null,
       inicioProyecto: proyecto.inicio, finProyecto: proyecto.fin,
       horasEstimadas: null, horasReales: null, kpiNombre: "", kpiMeta: null, kpiUnidad: "", kpiActual: null,
       kpiOperacion: "", kpiOperacionMeta: null, kpiOperacionUnidad: "", kpiOperacionActual: null,
       kpisDisponibles: padre?.kpisDisponibles ?? [],
-      entregableId, parentId, orden: 9999, puedeEditar: true, puedeRegistrar: false,
+      entregableId, parentId, orden: 9999, puedeEditar: Boolean(proyecto.puedeEditar), puedeRegistrar: !proyecto.puedeEditar, puedeEliminar: true, createdById: actorId,
     }
     setLocal((lista) => [...lista, fila])
     campo.value = ""
@@ -203,6 +216,7 @@ export function PlanCompacto({
     data.set("titulo", titulo)
     if (entregableId) data.set("entregableId", entregableId)
     if (parentId) data.set("parentId", parentId)
+    if (elegido) data.set("assigneeId", elegido)
     const resultado = await crearActividadAction(data)
     if (!resultado.ok) {
       setLocal((lista) => lista.filter((item) => item.id !== temp))
@@ -210,7 +224,16 @@ export function PlanCompacto({
       campo.focus()
       return
     }
-    setLocal((lista) => lista.map((item) => (item.id === temp ? { ...item, id: resultado.id || item.id } : item)))
+    const creada = { ...fila, id: resultado.id || fila.id }
+    setLocal((lista) => lista.map((item) => (item.id === temp ? creada : item)))
+    alConservar?.(creada)
+  }
+
+  async function ordenarProyectos(ids: string[], movidoId: string) {
+    const previo = ordenIds
+    setOrdenIds(ids)
+    const resultado = await reordenarProyectosAction({ ids, movidoId })
+    if (!resultado.ok) { toast.error(resultado.error); setOrdenIds(previo) }
   }
 
   async function alSoltar(event: DragEndEvent) {
@@ -218,6 +241,17 @@ export function PlanCompacto({
     const over = event.over ? String(event.over.id) : ""
     setActivo(null)
     setSobre(null)
+    if (id.startsWith("proy:")) {
+      const origen = id.slice("proy:".length)
+      const destino = over.startsWith("destino-proy:") ? over.slice("destino-proy:".length) : ""
+      if (!destino || destino === origen) return
+      const desde = ordenIds.indexOf(origen)
+      const hacia = ordenIds.indexOf(destino)
+      if (desde < 0 || hacia < 0) return
+      const siguiente = moverEnLista(ordenIds, origen, hacia - desde)
+      void ordenarProyectos(siguiente, origen)
+      return
+    }
     if (!over || over === id) return
     const fila = local.find((item) => item.id === id)
     if (!fila) return
@@ -261,13 +295,14 @@ export function PlanCompacto({
   const arrastrada = local.find((item) => item.id === activo)
 
   return (
+    <ConservarFila.Provider value={alConservar ?? (() => undefined)}>
     <DndContext sensors={sensors} onDragStart={(event) => setActivo(String(event.active.id))} onDragOver={(event) => setSobre(event.over ? String(event.over.id) : null)} onDragEnd={(event) => { void alSoltar(event) }} onDragCancel={() => { setActivo(null); setSobre(null) }}>
     <div className="overflow-x-hidden">
       <div className="mb-2 flex justify-end gap-2">
         <button type="button" className="h-7 rounded-md px-2 text-xs text-[#1658B0]" onClick={() => cambiarPliegues({ proyectos: [], entregables: [] })}>Expandir todo</button>
         <button type="button" className="h-7 rounded-md px-2 text-xs text-[#3d4a63]" onClick={() => cambiarPliegues({ proyectos: proyectos.map((item) => item.id), entregables: listaEntregables.map((item) => item.id) })}>Contraer todo</button>
       </div>
-      {proyectos.map((proyecto) => {
+      {ordenIds.map((idProyecto) => proyectos.find((item) => item.id === idProyecto)).filter((item): item is ProyectoPlan => Boolean(item)).map((proyecto) => {
         const todas = local.filter((fila) => fila.proyectoId === proyecto.id)
         const raices = todas.filter((fila) => !fila.parentId)
         const grupos = listaEntregables.filter((item) => item.proyectoId === proyecto.id)
@@ -275,7 +310,8 @@ export function PlanCompacto({
         const estado = cumplimientoFecha(proyecto.fin, pct, hoyIso())
         return (
           <section key={proyecto.id} className="mb-3 rounded-xl border border-[#E4E7EC] bg-white">
-            <header className="flex items-center gap-3 border-b border-[#E4E7EC] bg-[#F4F8FE] px-3 py-2">
+            <CabezaProyecto id={proyecto.id}>
+              {proyecto.puedeEditar ? <AsaProyecto id={proyecto.id} nombre={proyecto.name} /> : null}
               <button type="button" aria-expanded={!pliegues.proyectos.includes(proyecto.id)} aria-label={pliegues.proyectos.includes(proyecto.id) ? `Mostrar ${proyecto.name}` : `Ocultar ${proyecto.name}`} className="inline-flex size-6 shrink-0 items-center justify-center text-[#3d4a63]" onClick={() => cambiarPliegues({ ...pliegues, proyectos: pliegues.proyectos.includes(proyecto.id) ? pliegues.proyectos.filter((id) => id !== proyecto.id) : [...pliegues.proyectos, proyecto.id] })}>
                 {pliegues.proyectos.includes(proyecto.id) ? <ChevronRightIcon className="size-4" /> : <ChevronDownIcon className="size-4" />}
               </button>
@@ -291,11 +327,13 @@ export function PlanCompacto({
                 {menuProyecto === proyecto.id ? (
                   <span role="menu" className="absolute right-0 z-30 mt-1 grid w-56 rounded-md border border-[#E4E7EC] bg-white p-1 text-xs shadow">
                     <button type="button" role="menuitem" className="rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setMenuProyecto(null); onDetalles(proyecto.id) }}>Más detalles</button>
+                    {proyecto.puedeEditar ? <button type="button" role="menuitem" aria-label={`Subir ${proyecto.name}`} className="flex items-center gap-1 rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setMenuProyecto(null); void ordenarProyectos(moverEnLista(ordenIds, proyecto.id, -1), proyecto.id) }}><ChevronUpIcon className="size-3.5" /> Subir</button> : null}
+                    {proyecto.puedeEditar ? <button type="button" role="menuitem" aria-label={`Bajar ${proyecto.name}`} className="flex items-center gap-1 rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setMenuProyecto(null); void ordenarProyectos(moverEnLista(ordenIds, proyecto.id, 1), proyecto.id) }}><ChevronDownIcon className="size-3.5" /> Bajar</button> : null}
                     {proyecto.puedeEditar ? <button type="button" role="menuitem" className="rounded px-2 py-1 text-left text-[#1658B0] hover:bg-[#E7F0FB]" onClick={() => { setMenuProyecto(null); setTextoProyecto(proyecto.id) }}>Crear tareas desde texto</button> : null}
                   </span>
                 ) : null}
               </span>
-            </header>
+            </CabezaProyecto>
             {pliegues.proyectos.includes(proyecto.id) ? null : <>
             {grupos.map((entregable) => (
               <BloqueEntregable key={entregable.id} entregable={entregable} plegado={pliegues.entregables.includes(entregable.id)} onPlegar={() => cambiarPliegues({ ...pliegues, entregables: pliegues.entregables.includes(entregable.id) ? pliegues.entregables.filter((id) => id !== entregable.id) : [...pliegues.entregables, entregable.id] })} filas={raices.filter((fila) => fila.entregableId === entregable.id)} todas={todas} proyecto={proyecto} proyectos={proyectos} entregables={grupos} responsables={responsables} marcas={textoMarcas} sobre={sobre} altas={altas} onCrear={crear} onCambio={setLocal} onRenombrar={setListaEntregables} onMover={moverTeclado} actorId={actorId} />
@@ -322,6 +360,7 @@ export function PlanCompacto({
     </DragOverlay>
     {textoProyecto ? <CrearTareasTexto abierto onCerrar={() => setTextoProyecto(null)} proyectoId={textoProyecto} inicio={proyectos.find((item) => item.id === textoProyecto)?.inicio || ""} fin={proyectos.find((item) => item.id === textoProyecto)?.fin || ""} personas={responsables.filter((persona) => { const equipo = proyectos.find((item) => item.id === textoProyecto)?.team; return !equipo || persona.teams.includes(equipo) }).map((persona) => ({ id: persona.id, name: persona.name }))} entregables={listaEntregables.filter((item) => item.proyectoId === textoProyecto).map((item) => item.nombre)} /> : null}
     </DndContext>
+    </ConservarFila.Provider>
   )
 }
 
@@ -561,10 +600,12 @@ function Fila({
   const avisoFin = fila.fin && horarioPersona.length && !trabajaEseDia(horarioPersona, fila.fin) ? "No trabaja este día" : ""
   const textoOperacion = medidaKpi({ kpiNombre: fila.kpiOperacion, kpiActual: fila.kpiOperacionActual, kpiMeta: fila.kpiOperacionMeta, kpiUnidad: fila.kpiOperacionUnidad })
   const grupos = ordenarKpisDisponibles(fila.kpisDisponibles ?? [], proyecto.name)
+  const conservar = useContext(ConservarFila)
   async function guardar(patch: Partial<FilaPlan>, envio: Parameters<typeof guardarCeldaAction>[0]) {
     onCambio((lista) => lista.map((item) => (item.id === fila.id ? { ...item, ...patch } : item)))
     const resultado = await guardarCeldaAction(envio)
-    if (!resultado.ok) { toast.error(resultado.error); onCambio((lista) => lista.map((item) => (item.id === fila.id ? fila : item))) }
+    if (!resultado.ok) { toast.error(resultado.error); onCambio((lista) => lista.map((item) => (item.id === fila.id ? fila : item))); return }
+    conservar({ ...fila, ...patch })
   }
   async function crearKpi() {
     const nombre = nombreKpi.trim()
@@ -619,7 +660,7 @@ function Fila({
   }
   return (
     <div>
-      <div ref={(nodo) => { arrastre.setNodeRef(nodo); suelta.setNodeRef(nodo) }} data-arrastre={fila.id} className={`group relative grid items-center gap-1 border-t px-2 py-1 text-sm hover:bg-[#F8FAFD] ${fecha ? "z-20" : ""} ${sobre === fila.id ? "border-t-2 border-[#1658B0]" : "border-[#F0F2F5]"} ${arrastre.isDragging ? "opacity-40" : ""}`} style={{ gridTemplateColumns: COLUMNAS_FILA, paddingLeft: nivel ? 28 : 8 }} {...arrastre.attributes}>
+      <div ref={(nodo) => { arrastre.setNodeRef(nodo); suelta.setNodeRef(nodo) }} data-arrastre={fila.id} data-retenida={fila.retenida ? "1" : undefined} className={`group relative grid items-center gap-1 border-t px-2 py-1 text-sm hover:bg-[#F8FAFD] ${fila.retenida ? "bg-[#FFF8E8]" : ""} ${fecha ? "z-20" : ""} ${sobre === fila.id ? "border-t-2 border-[#1658B0]" : "border-[#F0F2F5]"} ${arrastre.isDragging ? "opacity-40" : ""}`} style={{ gridTemplateColumns: COLUMNAS_FILA, paddingLeft: nivel ? 28 : 8 }} {...arrastre.attributes}>
         <button type="button" className="cursor-grab text-[#98A2B3] active:cursor-grabbing" aria-label={`Arrastrar ${fila.actividad}`} aria-keyshortcuts="ArrowUp ArrowDown" {...arrastre.listeners} onKeyDown={(event) => { if (event.key === "ArrowUp") { event.preventDefault(); onMover(fila.id, -1) } if (event.key === "ArrowDown") { event.preventDefault(); onMover(fila.id, 1) } }}><GripVerticalIcon className="size-3.5" /></button>
         <span className="flex min-w-0 items-center gap-1">
           {nivel === 0 ? (
@@ -741,7 +782,7 @@ function Fila({
               </span>
             </span>
           ) : null}
-          <button type="button" aria-label={`Eliminar ${fila.actividad}`} className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-[#98A2B3] opacity-0 group-hover:opacity-100 focus:opacity-100" onClick={() => setBorrar(true)}><Trash2Icon className="size-3.5" /></button>
+          {fila.puedeEliminar === false ? null : <button type="button" aria-label={`Eliminar ${fila.actividad}`} className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-[#98A2B3] opacity-0 group-hover:opacity-100 focus:opacity-100" onClick={() => setBorrar(true)}><Trash2Icon className="size-3.5" /></button>}
         </span>
       </div>
       {nivel === 0 && abierta ? (
@@ -825,4 +866,18 @@ function AltaEntregable({ proyectoId, onCreado }: { proyectoId: string; onCreado
       })
     }} />
   )
+}
+
+function AsaProyecto({ id, nombre }: { id: string; nombre: string }) {
+  const arrastre = useDraggable({ id: `proy:${id}` })
+  return (
+    <button type="button" ref={arrastre.setNodeRef} aria-label={`Arrastrar proyecto ${nombre}`} className="inline-flex size-6 cursor-grab items-center justify-center text-[#98A2B3] active:cursor-grabbing" {...arrastre.attributes} {...arrastre.listeners}>
+      <GripVerticalIcon className="size-4" />
+    </button>
+  )
+}
+
+function CabezaProyecto({ id, children }: { id: string; children: ReactNode }) {
+  const suelta = useDroppable({ id: `destino-proy:${id}` })
+  return <header ref={suelta.setNodeRef} className={`flex items-center gap-3 border-b border-[#E4E7EC] bg-[#F4F8FE] px-3 py-2 ${suelta.isOver ? "ring-2 ring-[#1658B0]" : ""}`}>{children}</header>
 }

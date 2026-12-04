@@ -3,8 +3,8 @@ import { esEspacio, TEAMS, TEAM_LABEL } from "@/lib/domain"
 import { etiquetaArea, puedeEditarPlan } from "@/lib/plan-trabajo"
 import { esAdmin } from "@/lib/permissions"
 import { prisma } from "@/lib/prisma"
-import { listarProyectos } from "@/server/proyectos"
-import { listarContenidos, listarEntregables, listarPlan, responsablesDeArea } from "@/server/plan-trabajo"
+import { listarProyectos, puedeCrearProyecto } from "@/server/proyectos"
+import { listarContenidos, listarEntregables, listarPlan, personasParaFiltro } from "@/server/plan-trabajo"
 import { horariosDe } from "@/server/horario"
 import { marcasEntre } from "@/server/fechas-especiales"
 import { requireActor } from "@/server/session"
@@ -15,7 +15,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const [proyectos, filas, gente, empresas, entregables, contenidos, agendas, marcas] = await Promise.all([
     listarProyectos(actor),
     listarPlan(actor),
-    responsablesDeArea(null),
+    personasParaFiltro(),
     prisma.empresa.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     listarEntregables(actor),
     listarContenidos(actor),
@@ -43,10 +43,13 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         responsables={gente.map((persona) => ({
           id: persona.id,
           name: persona.name,
-          teams: persona.areaRoles.map((rol) => rol.team),
+          teams: persona.teams,
           horario: agendas[persona.id] || [],
         }))}
         esAdmin={esAdmin(actor)}
+        actorNombre={actor.name}
+        equipoPropio={actor.memberships.find((item) => item.role === "LIDER" || item.role === "AGENTE")?.team ?? actor.team ?? "DESARROLLO"}
+        puedeCrear={puedeCrearProyecto(actor)}
         empresaId={empresa?.id ?? ""}
         equipos={TEAMS.map((team) => ({ value: team, label: TEAM_LABEL[team] }))}
         actorId={actor.id}

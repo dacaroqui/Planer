@@ -59,6 +59,7 @@ export function TareasPanel({
   proyectos = [],
   empresaId,
   equipo,
+  responsableInicial = "",
 }: {
   tareas: TareaVista[]
   porcentaje: number
@@ -71,13 +72,14 @@ export function TareasPanel({
   proyectos?: { id: string; name: string }[]
   empresaId?: string
   equipo?: string
+  responsableInicial?: string
 }) {
   const router = useRouter()
   const cajon = useCajon()
   useEffect(() => { if (projectId) cajon?.registrar(tareas.map((tarea) => tarea.id)) }, [cajon, projectId, tareas])
   const [pending, start] = useTransition()
   const [status, setStatus] = useState<"PENDIENTE" | "EN_CURSO" | "HECHA">("PENDIENTE")
-  const [assigneeId, setAssigneeId] = useState("")
+  const [assigneeId, setAssigneeId] = useState(responsableInicial)
   const [agregar, setAgregar] = useState(false)
 
   async function resolverProyecto(data: FormData) {

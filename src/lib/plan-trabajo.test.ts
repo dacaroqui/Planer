@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { alternarHecha, filtrarPlan, ordenarKpisDisponibles, parsearTituloPlan, presentarTarea, textoKpi, textoMedidaKpi, totalesPlan, transicionTareaValida, type FilaPlan } from "@/lib/plan-trabajo"
+import { alternarHecha, avisoFiltro, deduplicarPersonas, etiquetaPersona, filtrarPlan, moverEnLista, ordenarKpisDisponibles, parsearTituloPlan, presentarTarea, puedeEliminarActividad, responsableInicial, textoKpi, textoMedidaKpi, totalesPlan, transicionTareaValida, type FilaPlan } from "@/lib/plan-trabajo"
 import { filasExportables, libroXlsx } from "@/lib/xlsx-minimo"
 
 describe("plan de trabajo", () => {
@@ -58,6 +58,8 @@ describe("plan de trabajo", () => {
     ]
     expect(filtrarPlan(filas, { area: "MARKETING" }).map((item) => item.id)).toEqual(["a", "b"])
     expect(filtrarPlan(filas, { persona: "valeria" }).map((item) => item.id)).toEqual(["b"])
+    expect(filtrarPlan(filas, { persona: "Hugo" }).map((item) => item.id)).toEqual([])
+    expect(filtrarPlan([{ ...filas[1], responsable: "Hugo Pérez", responsableId: "hugo-1" }, { ...filas[0], id: "h2", responsable: "Hugo Gómez", responsableId: "hugo-2" }], { persona: "hugo-1" }).map((item) => item.id)).toEqual(["b"])
     expect(filtrarPlan(filas, { persona: "Sin asignar" }).map((item) => item.id)).toEqual(["a", "c"])
     expect(filtrarPlan(filas, { estado: "EN_CURSO" }).map((item) => item.id)).toEqual(["b"])
     expect(filtrarPlan(filas, { proyecto: "p-b" }).map((item) => item.id)).toEqual(["b"])
@@ -95,6 +97,29 @@ describe("plan de trabajo", () => {
     expect(texto).toContain("Participantes")
     expect(texto).toContain("Horas est.")
     expect(texto).toContain("1 / 4 piezas")
+  })
+
+  it("conserva la fila que deja de coincidir y describe el filtro de persona", () => {
+    const filaHugo = fila("b", "Escuela", "MARKETING", "Marketing", "Edición", "hugo", [], "PENDIENTE", "")
+    filaHugo.responsable = "Hugo Pérez"
+    expect(avisoFiltro(filaHugo, { persona: "otro" }, "Hugo Gómez")).toBe("Guardada. No coincide con el filtro de Persona: Hugo Gómez")
+    expect(avisoFiltro({ ...filaHugo, responsableId: "hugo" }, { persona: "hugo" }, "Hugo Pérez")).toBeNull()
+  })
+
+  it("calcula responsable, permiso de borrado, orden y personas sin activar", () => {
+    expect(responsableInicial("ana", false, "hugo")).toBe("ana")
+    expect(responsableInicial("ana", true, "hugo")).toBe("hugo")
+    expect(responsableInicial("ana", false, "ana")).toBe("ana")
+    const agente = { id: "ana", active: true, isAdmin: false, role: "AGENTE" as const, memberships: [{ team: "MARKETING" as const, role: "AGENTE" as const }] }
+    const lider = { ...agente, id: "lider", role: "LIDER" as const, memberships: [{ team: "MARKETING" as const, role: "LIDER" as const }] }
+    expect(puedeEliminarActividad(agente, "MARKETING", "ana")).toBe(true)
+    expect(puedeEliminarActividad(agente, "MARKETING", "otro")).toBe(false)
+    expect(puedeEliminarActividad(lider, "MARKETING", "otro")).toBe(true)
+    expect(moverEnLista(["a", "b", "c"], "b", -1)).toEqual(["b", "a", "c"])
+    expect(etiquetaPersona({ name: "Hugo", active: false, tieneClave: false, tareas: 0 })).toBeNull()
+    expect(etiquetaPersona({ name: "Hugo", active: false, tieneClave: false, tareas: 2 })).toBe("Hugo (sin activar)")
+    expect(etiquetaPersona({ name: "Hugo Pérez", active: true, tieneClave: true, tareas: 0 })).toBe("Hugo Pérez")
+    expect(deduplicarPersonas([{ id: "1", name: "Hugo" }, { id: "1", name: "Hugo" }, { id: "2", name: "Hugo" }])).toHaveLength(2)
   })
 })
 

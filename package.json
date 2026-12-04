@@ -11,6 +11,7 @@
     "seed:plan-demo": "tsx scripts/seed-plan-demo.ts",
     "seed:objetivos-demo": "tsx scripts/seed-objetivos-demo.ts",
     "seed:fechas": "tsx scripts/seed-fechas-especiales.ts",
+    "seed:orden-proyectos": "tsx scripts/ordenar-proyectos.ts",
     "plan:sufijos": "tsx scripts/mover-sufijos-tarea.ts",
     "start": "sh scripts/start.sh",
     "create-admin": "tsx scripts/create-admin.ts",

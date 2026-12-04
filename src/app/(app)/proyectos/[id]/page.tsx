@@ -93,6 +93,7 @@ export default async function ProyectoDetallePage({ params }: { params: Promise<
             puedeEliminar={actor.isAdmin}
             projectId={proyecto.id}
             agentes={agentes}
+            responsableInicial={actor.id}
             tareas={proyecto.tasks.map((tarea) => ({
               id: tarea.id,
               title: tarea.title,

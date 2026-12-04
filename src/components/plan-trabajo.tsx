@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState, useTransition } from "react"
+import { useEffect, useMemo, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { PlusIcon, SearchIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -11,7 +11,10 @@ import { PlanCompacto } from "@/components/plan-compacto"
 import type { FilaContenido } from "@/lib/contenidos"
 import {
   ESTADO_TAREA_LABEL,
+  avisoFiltro,
+  deduplicarPersonas,
   filtrarPlan,
+  responsableInicial,
   sumarHoras,
   type EstadoTareaPlan,
   type FilaPlan,
@@ -37,6 +40,9 @@ export function PlanTrabajo({
   proyectoContenidoId = "",
   puedeAgregar = false,
   consulta,
+  actorNombre = "",
+  equipoPropio = "DESARROLLO",
+  puedeCrear = false,
 }: {
   filas: FilaPlan[]
   proyectos: ProyectoPlan[]
@@ -51,6 +57,9 @@ export function PlanTrabajo({
   proyectoContenidoId?: string
   puedeAgregar?: boolean
   consulta?: { q?: string; area?: string; persona?: string; estado?: string; proyecto?: string; sinAsignar?: string; bloqueadas?: string; vista?: string }
+  actorNombre?: string
+  equipoPropio?: string
+  puedeCrear?: boolean
 }) {
   const [vista, setVista] = useState<"plan" | "contenidos">(consulta?.vista === "contenidos" ? "contenidos" : "plan")
   const [q, setQ] = useState(consulta?.q ?? "")
@@ -76,13 +85,24 @@ export function PlanTrabajo({
   }, [q, area, persona, estado, proyecto, sinAsignar, bloqueadas, vista])
   const [agregar, setAgregar] = useState<string | null>(null)
   const [nuevo, setNuevo] = useState(false)
-  const [enfocar, setEnfocar] = useState<string | null>(null)
-  const [elegir, setElegir] = useState(false)
+  const enfocar = null
+  const [ancladas, setAncladas] = useState<string[]>([])
   const areasMenu = [...new Map(proyectos.filter((item) => item.team).map((item) => [item.team, item.area])).entries()].map(([team, etiqueta]) => ({ team: String(team), area: etiqueta }))
-  const visibles = useMemo(
-    () => filtrarPlan(filas, { q, area, persona, estado, proyecto, sinAsignar, bloqueadas }),
-    [filas, q, area, persona, estado, proyecto, sinAsignar, bloqueadas],
-  )
+  const opcionesPersona = deduplicarPersonas(responsables)
+  const filtros = useMemo(() => ({ q, area, persona, estado, proyecto, sinAsignar, bloqueadas }), [q, area, persona, estado, proyecto, sinAsignar, bloqueadas])
+  useEffect(() => { setAncladas([]) }, [q, area, persona, estado, proyecto, sinAsignar, bloqueadas])
+  const visibles = useMemo(() => {
+    const base = filtrarPlan(filas, filtros)
+    const extra = filas.filter((fila) => ancladas.includes(fila.id) && !base.some((item) => item.id === fila.id)).map((fila) => ({ ...fila, retenida: true }))
+    return [...base, ...extra]
+  }, [filas, filtros, ancladas])
+  function conservar(fila: FilaPlan) {
+    const nombre = opcionesPersona.find((item) => item.id === persona)?.name || persona
+    const aviso = avisoFiltro(fila, filtros, nombre)
+    if (!aviso) return
+    setAncladas((lista) => lista.includes(fila.id) ? lista : [...lista, fila.id])
+    toast(aviso, { action: { label: "Quitar filtro", onClick: () => { setQ(""); setArea(""); setPersona(""); setEstado(""); setProyecto(""); setSinAsignar(false); setBloqueadas(false) } } })
+  }
   const dePlan = visibles.filter((fila) => !fila.esContenido)
   const resumen = resumenDe(dePlan)
   const horas = sumarHoras(dePlan)
@@ -93,7 +113,7 @@ export function PlanTrabajo({
     ...(sinAsignar ? { sinAsignar: "1" } : {}),
     ...(bloqueadas ? { bloqueadas: "1" } : {}),
   }).toString()}`
-  const personas = [...new Set(filas.flatMap((fila) => [fila.responsable, ...fila.participantes]).filter((nombre) => nombre && nombre !== "Sin asignar"))].sort()
+  const personaElegida = responsableInicial(actorId, true, persona || null)
 
   if (proyectos.length === 0) {
     return (
@@ -124,17 +144,10 @@ export function PlanTrabajo({
         <div className="flex items-center gap-2">
           <a href={exportar} className="inline-flex h-9 items-center rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm text-[#1658B0]">Exportar</a>
           {esAdmin ? <button type="button" className="inline-flex h-9 items-center rounded-lg border border-[#1658B0] px-3 text-sm font-medium text-[#1658B0]" onClick={() => setNuevo(true)}>Nuevo proyecto</button> : null}
-          <button type="button" className="inline-flex h-9 items-center rounded-lg bg-[#1658B0] px-3 text-sm font-medium text-white" onClick={() => setElegir((valor) => !valor)}>Agregar actividad</button>
         </div>
       </div>
-      {elegir ? (
-        <form className="ml-auto flex w-full max-w-xl flex-wrap items-center justify-end gap-2 rounded-lg border border-[#E4E7EC] bg-white p-2" onSubmit={(event) => { event.preventDefault(); const id = String(new FormData(event.currentTarget).get("proyecto") || ""); if (id) { setEnfocar(id); setElegir(false) } }}>
-          <select name="proyecto" required aria-label="Proyecto de la actividad" className="h-9 min-w-48 rounded-lg border border-[#E4E7EC] px-2 text-sm"><option value="">Elija un proyecto</option>{proyectos.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-          <button type="submit" className="h-9 rounded-lg bg-[#1658B0] px-3 text-sm text-white">Escribir actividad</button>
-          {esAdmin ? <button type="button" className="h-9 rounded-lg border border-[#E4E7EC] px-3 text-sm" onClick={() => { setNuevo(true); setElegir(false) }}>Crear proyecto nuevo</button> : null}
-        </form>
-      ) : null}
-      {agregar ? <FormularioActividad proyectos={proyectos} proyectoId={agregar === "global" ? undefined : agregar} responsables={responsables} onClose={() => setAgregar(null)} /> : null}
+      {vista === "plan" ? <AltaRapida proyectos={proyectos} empresaId={empresaId} equipo={equipoPropio} puedeCrear={puedeCrear} assigneeId={personaElegida} onCreada={(fila) => conservar(fila)} /> : null}
+      {agregar ? <FormularioActividad proyectos={proyectos} proyectoId={agregar === "global" ? undefined : agregar} responsables={responsables} responsableInicial={personaElegida} onClose={() => setAgregar(null)} /> : null}
       {nuevo ? <ProyectoNuevo empresaId={empresaId} equipos={equipos} onClose={() => setNuevo(false)} /> : null}
       {vista === "contenidos" ? <ContenidosVista filas={contenidos} responsables={responsables} actorId={actorId} proyectoId={proyectoContenidoId} puedeAgregar={puedeAgregar} marcas={marcas} /> : (
         <>
@@ -149,7 +162,7 @@ export function PlanTrabajo({
             </select>
             <select aria-label="Persona" value={persona} onChange={(event) => setPersona(event.target.value)} className="h-10 rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm">
               <option value="">Persona</option>
-              {personas.map((nombre) => <option key={nombre} value={nombre}>{nombre}</option>)}
+              {opcionesPersona.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
             <select aria-label="Estado" value={estado} onChange={(event) => setEstado(event.target.value)} className="h-10 rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm">
               <option value="">Estado</option>
@@ -165,7 +178,7 @@ export function PlanTrabajo({
           {grupos.length === 0 ? (
             <EstadoVacio compacto titulo="Ninguna actividad coincide" texto="Quite un filtro o busque con otras palabras." />
           ) : (
-            <PlanCompacto filas={visibles} proyectos={grupos.map((grupo) => grupo.proyecto)} entregables={entregables} enfocar={enfocar} responsables={responsables} actorId={actorId} marcas={marcas} onDetalles={(proyectoId) => setAgregar(proyectoId)} />
+            <PlanCompacto filas={visibles} proyectos={grupos.map((grupo) => grupo.proyecto)} entregables={entregables} enfocar={enfocar} responsables={responsables} actorId={actorId} actorNombre={actorNombre} personaId={persona} alConservar={conservar} marcas={marcas} onDetalles={(proyectoId) => setAgregar(proyectoId)} />
           )}
         </>
       )}
@@ -194,11 +207,13 @@ function FormularioActividad({
   proyectos,
   proyectoId,
   responsables,
+  responsableInicial: inicial = "",
   onClose,
 }: {
   proyectos: ProyectoPlan[]
   proyectoId?: string
   responsables: ResponsablePlan[]
+  responsableInicial?: string
   onClose: () => void
 }) {
   const router = useRouter()
@@ -232,7 +247,7 @@ function FormularioActividad({
         <input name="titulo" required minLength={3} aria-label="Título de la actividad" className="h-10 w-full rounded-lg border border-[#E4E7EC] bg-white px-2 text-sm" />
       </label>
       <label className="grid gap-1 text-xs font-medium text-[#3d4a63]">Responsable
-        <select name="assigneeId" aria-label="Responsable de la actividad" className="h-10 w-full rounded-lg border border-[#E4E7EC] bg-white px-2 text-sm">
+        <select name="assigneeId" defaultValue={inicial} aria-label="Responsable de la actividad" className="h-10 w-full rounded-lg border border-[#E4E7EC] bg-white px-2 text-sm">
           <option value="">Sin asignar</option>
           {gente.map((persona) => <option key={persona.id} value={persona.id}>{persona.name}</option>)}
         </select>
@@ -269,6 +284,97 @@ function FormularioActividad({
         <button type="button" onClick={onClose} className="h-10 rounded-lg border border-[#E4E7EC] px-3 text-sm">Cerrar</button>
       </div>
     </form>
+  )
+}
+
+function AltaRapida({
+  proyectos,
+  empresaId,
+  equipo,
+  puedeCrear,
+  assigneeId,
+  onCreada,
+}: {
+  proyectos: ProyectoPlan[]
+  empresaId: string
+  equipo: string
+  puedeCrear: boolean
+  assigneeId: string
+  onCreada: (fila: FilaPlan) => void
+}) {
+  const router = useRouter()
+  const actividad = useRef<HTMLInputElement>(null)
+  const [texto, setTexto] = useState("")
+  const [abierto, setAbierto] = useState(false)
+  const [proyectoId, setProyectoId] = useState(proyectos[0]?.id ?? "")
+  const [extra, setExtra] = useState<ProyectoPlan[]>([])
+  const lista = [...proyectos, ...extra.filter((item) => !proyectos.some((proyecto) => proyecto.id === item.id))]
+  const elegido = lista.find((item) => item.id === proyectoId) ?? lista[0]
+  const coinciden = lista.filter((item) => item.name.toLowerCase().includes(texto.trim().toLowerCase()))
+  const exacto = lista.some((item) => item.name.toLowerCase() === texto.trim().toLowerCase())
+  async function crearProyecto(nombre: string) {
+    const hoy = new Date()
+    const fin = new Date(hoy.getTime() + 90 * 24 * 60 * 60 * 1000)
+    const data = new FormData()
+    data.set("name", nombre)
+    data.set("team", equipo)
+    data.set("empresaId", empresaId)
+    data.set("startsAt", hoy.toISOString().slice(0, 10))
+    data.set("targetAt", fin.toISOString().slice(0, 10))
+    const resultado = await crearProyectoPlanAction(data)
+    if (!resultado.ok || !resultado.id) { toast.error(resultado.ok ? "No se pudo crear el proyecto." : resultado.error); return }
+    const proyecto: ProyectoPlan = { id: resultado.id, name: nombre, team: equipo, area: equipo, inicio: data.get("startsAt") as string, fin: data.get("targetAt") as string, puedeEditar: true }
+    setExtra((actual) => [...actual, proyecto])
+    setProyectoId(resultado.id)
+    setTexto("")
+    setAbierto(false)
+    actividad.current?.focus()
+    router.refresh()
+  }
+  async function crearActividad() {
+    const titulo = actividad.current?.value.trim() ?? ""
+    if (!elegido) { toast.error("Elija un proyecto."); return }
+    if (titulo.length < 3) { toast.error("Escriba al menos 3 caracteres."); return }
+    const data = new FormData()
+    data.set("proyectoId", elegido.id)
+    data.set("titulo", titulo)
+    if (assigneeId) data.set("assigneeId", assigneeId)
+    const resultado = await crearActividadAction(data)
+    if (!resultado.ok || !resultado.id) { toast.error(resultado.ok ? "No se pudo crear." : resultado.error); return }
+    if (actividad.current) actividad.current.value = ""
+    actividad.current?.focus()
+    onCreada({
+      id: resultado.id, proyectoId: elegido.id, proyecto: elegido.name, area: elegido.area, team: elegido.team,
+      actividad: titulo, responsableId: assigneeId || null, responsable: "", participantes: [], estado: "PENDIENTE",
+      bloqueo: "", notaRol: "", inicio: null, fin: null, inicioProyecto: elegido.inicio, finProyecto: elegido.fin,
+      horasEstimadas: null, horasReales: null, kpiNombre: "", kpiMeta: null, kpiUnidad: "", kpiActual: null,
+      kpiOperacion: "", kpiOperacionMeta: null, kpiOperacionUnidad: "", kpiOperacionActual: null,
+      parentId: null, orden: 0, puedeEditar: true, puedeRegistrar: false,
+    })
+    router.refresh()
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="relative min-w-56 flex-1">
+        <input aria-label="Proyecto" value={abierto ? texto : (elegido?.name ?? "")} placeholder="Proyecto" className="h-9 w-full rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm" onFocus={() => { setAbierto(true); setTexto(elegido?.name ?? "") }} onChange={(event) => { setTexto(event.target.value); setAbierto(true) }} onKeyDown={(event) => {
+          if (event.key === "Escape") setAbierto(false)
+          if (event.key === "Enter") {
+            event.preventDefault()
+            const nombre = texto.trim()
+            const unico = coinciden[0]
+            if (unico && (coinciden.length === 1 || unico.name.toLowerCase() === nombre.toLowerCase())) { setProyectoId(unico.id); setAbierto(false); actividad.current?.focus(); return }
+            if (puedeCrear && nombre.length >= 3 && !exacto) void crearProyecto(nombre)
+          }
+        }} />
+        {abierto ? (
+          <span role="listbox" aria-label="Proyectos" className="absolute z-30 mt-1 grid max-h-56 w-full overflow-auto rounded-lg border border-[#E4E7EC] bg-white p-1 text-sm shadow">
+            {coinciden.map((item) => <button type="button" role="option" aria-selected={item.id === proyectoId} key={item.id} className="rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onMouseDown={(event) => event.preventDefault()} onClick={() => { setProyectoId(item.id); setTexto(""); setAbierto(false); actividad.current?.focus() }}>{item.name}</button>)}
+            {puedeCrear && texto.trim().length >= 3 && !exacto ? <button type="button" className="rounded px-2 py-1 text-left font-medium text-[#1658B0] hover:bg-[#E7F0FB]" onMouseDown={(event) => event.preventDefault()} onClick={() => { void crearProyecto(texto.trim()) }}>+ Nuevo proyecto «{texto.trim()}»</button> : null}
+          </span>
+        ) : null}
+      </span>
+      <input ref={actividad} aria-label="Nueva actividad" placeholder="Actividad y Enter" className="h-9 min-w-56 flex-[2] rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm" onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void crearActividad() } }} />
+    </div>
   )
 }
 

@@ -366,7 +366,7 @@ export async function listarProyectos(actor: Actor, empresaId?: string) {
       requests: { select: { id: true, status: true, team: true, requesterId: true } },
       tasks: { select: { id: true, status: true, dueDate: true, parentId: true, assigneeId: true } },
     },
-    orderBy: { name: "asc" },
+    orderBy: [{ orden: "asc" }, { name: "asc" }],
   })
   return proyectos
     .filter((proyecto) => puedeVerProyecto(actor, proyecto))

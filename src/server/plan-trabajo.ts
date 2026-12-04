@@ -6,9 +6,13 @@ import { DomainError, PermisoDenegado, esTeam, type Actor, type TeamName } from 
 import { MENSAJE_LINK_VIDEO, linkVideoValido, urlPublica, VIDEOS_POR_DIA } from "@/lib/contenidos"
 import { esAdmin } from "@/lib/permissions"
 import {
+  deduplicarPersonas,
+  etiquetaPersona,
   presentarTarea,
   puedeEditarPlan,
+  puedeEliminarActividad,
   puedeRegistrarAvance,
+  responsableInicial,
   textoKpi,
   transicionTareaValida,
   type EstadoTareaPlan,
@@ -18,7 +22,7 @@ import { cabecerasEml, motivoEvidencia, nombreEvidencia, puedeBorrarEvidencia } 
 import { MENSAJE_SIN_ALMACEN, driverEvidencias, obtenerAlmacenEvidencias } from "@/lib/evidencias-almacen"
 import { diferenciasTarea, fotoTarea as fotoCampos } from "@/lib/tarea-historial"
 import { crearKpiEnObjetivo, guardarKpi } from "@/server/objetivos"
-import { guardarProyecto, guardarTarea, listarProyectos, puedeVerProyecto } from "@/server/proyectos"
+import { guardarProyecto, guardarTarea, listarProyectos, puedeCrearProyecto, puedeVerProyecto } from "@/server/proyectos"
 import { randomUUID } from "node:crypto"
 
 async function anotarHistorial(tareaId: string, usuarioId: string, cambios: { campo: string; valorAnterior: string; valorNuevo: string }[]) {
@@ -52,7 +56,7 @@ export async function listarPlan(actor: Actor): Promise<FilaPlan[]> {
       kpiEnlace: { select: { id: true, nombre: true, actual: true, meta: true, unidad: true } },
       project: { include: { objetivo: { include: { kpis: { select: { id: true, nombre: true, actual: true, meta: true, unidad: true } } } } } },
     },
-    orderBy: [{ project: { name: "asc" } }, { orden: "asc" }, { createdAt: "asc" }],
+    orderBy: [{ project: { orden: "asc" } }, { project: { name: "asc" } }, { orden: "asc" }, { createdAt: "asc" }],
   })
   const deArea = await prisma.kpi.findMany({
     where: { area: { not: null } },
@@ -105,6 +109,8 @@ export async function listarPlan(actor: Actor): Promise<FilaPlan[]> {
       orden: tarea.orden,
       puedeEditar: puedeEditarPlan(actor, tarea.project.team),
       puedeRegistrar: puedeRegistrarAvance(actor.id, tarea.assigneeId, puedeEditarPlan(actor, tarea.project.team)),
+      puedeEliminar: puedeEliminarActividad(actor, tarea.project.team, tarea.createdById),
+      createdById: tarea.createdById,
       observaciones: tarea.observaciones.map((nota) => ({ id: nota.id, autorId: nota.autorId, autor: nota.autor.name, cuerpo: nota.cuerpo, createdAt: nota.createdAt.toISOString() })),
       enlaces: tarea.enlaces.map((enlace) => ({ id: enlace.id, url: enlace.url, titulo: enlace.titulo || "", creadoPorId: enlace.creadoPorId, createdAt: enlace.createdAt.toISOString() })),
       criterioAceptacion: tarea.criterioAceptacion || "",
@@ -168,7 +174,7 @@ export async function crearActividadPlan(actor: Actor, input: {
 }) {
   const proyecto = await proyectoVisible(actor, input.proyectoId)
   const asigna = puedeEditarPlan(actor, proyecto.team)
-  const responsable = asigna ? (input.assigneeId || null) : null
+  const responsable = responsableInicial(actor.id, asigna, input.assigneeId)
   const tope = await prisma.tarea.aggregate({ where: { projectId: proyecto.id, parentId: input.parentId || null }, _max: { orden: true } })
   const tarea = await guardarTarea(actor, {
     title: input.titulo,
@@ -192,7 +198,7 @@ export async function crearActividadPlan(actor: Actor, input: {
   })
   await prisma.tarea.update({ where: { id: tarea.id }, data: { orden: (tope._max.orden ?? -1) + 1, ...(input.entregableId ? { entregableId: input.entregableId } : {}), ...(input.parentId ? { parentId: input.parentId } : {}) } })
   await anotarHistorial(tarea.id, actor.id, [{ campo: "creacion", valorAnterior: "", valorNuevo: input.titulo.trim() }])
-  if (!asigna && proyecto.team) {
+  if (!responsable && proyecto.team) {
     const lideres = await prisma.areaRole.findMany({
       where: { team: proyecto.team, role: "LIDER", user: { active: true, deactivatedAt: null } },
       select: { userId: true },
@@ -204,9 +210,10 @@ export async function crearActividadPlan(actor: Actor, input: {
 }
 
 export async function crearProyectoPlan(actor: Actor, input: { name: string; team: string; startsAt: string; targetAt: string; empresaId: string }) {
-  if (!esAdmin(actor)) throw new PermisoDenegado("Solo un administrador crea proyectos desde el plan.")
+  if (!puedeCrearProyecto(actor)) throw new PermisoDenegado("Solo un líder o un administrador crea proyectos desde el plan.")
   if (!esTeam(input.team)) throw new DomainError("Elija el área.")
-  return guardarProyecto(actor, {
+  const tope = await prisma.proyecto.aggregate({ _max: { orden: true } })
+  const creado = await guardarProyecto(actor, {
     empresaId: input.empresaId,
     name: input.name,
     description: "",
@@ -216,6 +223,38 @@ export async function crearProyectoPlan(actor: Actor, input: { name: string; tea
     status: "EN_CURSO",
     team: input.team,
   })
+  await prisma.proyecto.update({ where: { id: creado.id }, data: { orden: (tope._max.orden ?? -1) + 1 } })
+  return creado
+}
+
+export async function reordenarProyectos(actor: Actor, input: { ids: string[]; movidoId: string }) {
+  const movido = await prisma.proyecto.findUnique({ where: { id: input.movidoId } })
+  if (!movido) throw new DomainError("El proyecto no existe.")
+  if (!puedeEditarPlan(actor, movido.team)) throw new PermisoDenegado("Solo el líder del área o un administrador ordena los proyectos.")
+  const todos = await prisma.proyecto.findMany({ orderBy: [{ orden: "asc" }, { name: "asc" }], select: { id: true } })
+  const visibles = new Set(input.ids)
+  const cola = input.ids.filter((id) => todos.some((item) => item.id === id))
+  const mezcla = todos.map((item) => (visibles.has(item.id) ? cola.shift() || item.id : item.id))
+  await prisma.$transaction(mezcla.map((id, orden) => prisma.proyecto.update({ where: { id }, data: { orden } })))
+  return mezcla
+}
+
+export async function personasParaFiltro() {
+  const usuarios = await prisma.user.findMany({
+    where: {
+      OR: [
+        { active: true, deactivatedAt: null, OR: [{ role: "ADMINISTRADOR" }, { areaRoles: { some: { role: { in: ["AGENTE", "LIDER"] } } } }] },
+        { passwordHash: null, assignedTasks: { some: {} }, OR: [{ active: false }, { deactivatedAt: { not: null } }] },
+      ],
+    },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, active: true, deactivatedAt: true, passwordHash: true, areaRoles: { select: { team: true } }, _count: { select: { assignedTasks: true } } },
+  })
+  return deduplicarPersonas(usuarios.flatMap((usuario) => {
+    const nombre = etiquetaPersona({ name: usuario.name, active: usuario.active, deactivatedAt: usuario.deactivatedAt, tieneClave: Boolean(usuario.passwordHash), tareas: usuario._count.assignedTasks })
+    if (!nombre) return []
+    return [{ id: usuario.id, name: nombre, teams: usuario.areaRoles.map((rol) => rol.team), sinActivar: nombre.endsWith("(sin activar)") }]
+  }))
 }
 
 export async function responsablesDeArea(team: TeamName | null) {
@@ -603,13 +642,27 @@ export type FotoActividad = ReturnType<typeof fotoTarea>
 export async function eliminarActividadPlan(actor: Actor, input: { id: string; subtareas: "borrar" | "soltar" }) {
   const tarea = await prisma.tarea.findUnique({ where: { id: input.id }, include: { project: true, children: true } })
   if (!tarea?.projectId || !tarea.project) throw new DomainError("La actividad no está en un proyecto.")
-  await exigirEditor(actor, tarea.projectId)
+  if (!puedeEliminarActividad(actor, tarea.project.team, tarea.createdById)) {
+    throw new PermisoDenegado("Solo quien la creó, el líder del área o un administrador elimina la actividad.")
+  }
   const foto = fotoTarea(tarea)
   const hijas = tarea.children.map(fotoTarea)
-  if (input.subtareas === "soltar" && hijas.length > 0) {
-    await prisma.tarea.updateMany({ where: { parentId: tarea.id }, data: { parentId: null } })
-  }
-  await prisma.tarea.delete({ where: { id: tarea.id } })
+  const borradas = [tarea, ...(input.subtareas === "borrar" ? tarea.children : [])]
+  await prisma.$transaction(async (tx) => {
+    await tx.auditLog.createMany({
+      data: borradas.map((item) => ({
+        actorId: actor.id,
+        action: "ELIMINAR",
+        entity: "Tarea",
+        entityId: item.id,
+        toValue: `${item.title} · ${tarea.project?.name ?? ""}`,
+      })),
+    })
+    if (input.subtareas === "soltar" && hijas.length > 0) {
+      await tx.tarea.updateMany({ where: { parentId: tarea.id }, data: { parentId: null } })
+    }
+    await tx.tarea.delete({ where: { id: tarea.id } })
+  })
   return { foto, hijas: input.subtareas === "borrar" ? hijas : [] }
 }
 
