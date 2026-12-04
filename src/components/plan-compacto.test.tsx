@@ -147,6 +147,28 @@ describe("secciones del plan", () => {
 })
 
 describe("estado de la actividad", () => {
+  it("deja en solo lectura la tarea de un compañero y muestra el alta del equipo", () => {
+    render(
+      <PlanCompacto
+        filas={[{ ...fila("PENDIENTE"), puedeEditar: false, puedeMarcar: false, puedeComentar: true }]}
+        proyectos={[{ id: "p1", name: "Escuela de ejemplo", team: "MARKETING", area: "Marketing", inicio: "2026-11-01", fin: "2026-12-31", puedeEditar: false, puedeCrear: true }]}
+        entregables={[]}
+        enfocar={null}
+        onDetalles={() => undefined}
+      />,
+    )
+    const marca = screen.getByRole("button", { name: "Marcar hecha Parrilla" })
+    expect(marca.hasAttribute("disabled")).toBe(true)
+    fireEvent.click(marca)
+    fireEvent.click(screen.getByRole("button", { name: "Pendiente" }))
+    expect(guardarCeldaAction).not.toHaveBeenCalled()
+    expect(screen.queryByRole("button", { name: "Arrastrar Parrilla" })).toBeNull()
+    expect(screen.getByPlaceholderText("Escriba y pulse Enter")).toBeTruthy()
+    expect(screen.getByPlaceholderText("+ Entregable y Enter")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Más de Escuela de ejemplo" }))
+    expect(screen.getByRole("menuitem", { name: "Crear tareas desde texto" })).toBeTruthy()
+  })
+
   it("abre el popover y marca hecha desde pendiente en un clic", async () => {
     guardarCeldaAction.mockResolvedValue({ ok: true })
     renderPlan("PENDIENTE")

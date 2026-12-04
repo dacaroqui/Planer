@@ -129,6 +129,7 @@ model User {
   entregablesBorrados Entregable[]       @relation("EntregableBorradoPor")
   metasContenido     MetaContenido[]
   horario            HorarioDia[]
+  ruteos             RuteoEmpresa[]
 }
 
 model HorarioDia {
@@ -151,7 +152,20 @@ model Empresa {
   projects                     Proyecto[]
   requests                     Request[]
   usuarios                     UsuarioEmpresa[]
+  ruteos                       RuteoEmpresa[]
   createdAt                    DateTime   @default(now())
+}
+
+model RuteoEmpresa {
+  id        String  @id @default(cuid())
+  empresaId String
+  empresa   Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orden     Int     @default(0)
+
+  @@unique([empresaId, userId])
+  @@index([empresaId, orden])
 }
 
 model UsuarioEmpresa {

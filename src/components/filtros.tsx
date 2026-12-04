@@ -117,6 +117,7 @@ export function Filtros({
             { value: "CIFES", label: "CIFES" },
             { value: "LUVANIA", label: "Luvania" },
             { value: "AMBAS", label: "Ambas" },
+            { value: "ESCUELA", label: "Escuela" },
           ]}
         />
       </div>

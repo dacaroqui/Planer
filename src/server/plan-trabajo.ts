@@ -9,8 +9,12 @@ import {
   deduplicarPersonas,
   etiquetaPersona,
   presentarTarea,
+  puedeComentarTarea,
+  puedeCrearEnPlan,
   puedeEditarPlan,
+  puedeEditarTareaPropia,
   puedeEliminarActividad,
+  puedeMarcarTarea,
   puedeRegistrarAvance,
   responsableInicial,
   textoKpi,
@@ -29,6 +33,14 @@ import { proyectoDelEquipo, tareaDeEquipo } from "@/lib/equipo-vista"
 import { ordenDeEquipos } from "@/lib/equipo-seccion"
 import { dondeTareaVisible } from "@/lib/borrados"
 import { randomUUID } from "node:crypto"
+
+function permisoDe(team: string | null, asignados: { userId: string }[], assigneeId: string | null, createdById: string | null) {
+  return {
+    team,
+    assigneeIds: [...new Set(asignados.map((item) => item.userId).concat(assigneeId ? [assigneeId] : []))],
+    createdById,
+  }
+}
 
 async function anotarHistorial(tareaId: string, usuarioId: string, cambios: { campo: string; valorAnterior: string; valorNuevo: string }[]) {
   if (cambios.length === 0) return
@@ -120,7 +132,10 @@ export async function listarPlan(actor: Actor): Promise<FilaPlan[]> {
       entregableId: tarea.entregableId,
       parentId: tarea.parentId,
       orden: tarea.orden,
-      puedeEditar: puedeEditarPlan(actor, tarea.project.team),
+      puedeEditar: puedeEditarTareaPropia(actor, permisoDe(tarea.project.team, tarea.asignados, tarea.assigneeId, tarea.createdById)),
+      puedeComentar: puedeComentarTarea(actor, permisoDe(tarea.project.team, tarea.asignados, tarea.assigneeId, tarea.createdById), gente),
+      puedeCrear: puedeCrearEnPlan(actor, tarea.project.team),
+      puedeMarcar: puedeMarcarTarea(actor, permisoDe(tarea.project.team, tarea.asignados, tarea.assigneeId, tarea.createdById)),
       puedeRegistrar: puedeRegistrarAvance(actor.id, tarea.asignados.map((item) => item.userId).concat(tarea.assigneeId ? [tarea.assigneeId] : []), puedeEditarPlan(actor, tarea.project.team)),
       puedeEliminar: puedeEliminarActividad(actor, tarea.project.team, tarea.createdById),
       createdById: tarea.createdById,
@@ -190,6 +205,7 @@ export async function crearActividadPlan(actor: Actor, input: {
   parentId?: string | null
 }) {
   const proyecto = await proyectoVisible(actor, input.proyectoId)
+  if (!puedeCrearEnPlan(actor, proyecto.team)) throw new PermisoDenegado("No puede crear tareas en este proyecto.")
   const asigna = puedeEditarPlan(actor, proyecto.team)
   const responsable = responsableInicial(actor.id, asigna, input.assigneeId)
   const tope = await prisma.tarea.aggregate({ where: { projectId: proyecto.id, parentId: input.parentId || null }, _max: { orden: true } })
@@ -345,30 +361,16 @@ export async function editarFilaPlan(
     if (!puedeEditarPlan(actor, destino.team)) throw new PermisoDenegado("Solo el líder del área de destino mueve la actividad.")
     projectId = destino.id
   }
-  const edita = puedeEditarPlan(actor, tarea.project.team)
-  const registra = puedeRegistrarAvance(actor.id, tarea.asignados.map((item) => item.userId).concat(tarea.assigneeId ? [tarea.assigneeId] : []), edita)
-  if (!edita) {
-    if (!registra) throw new PermisoDenegado("Solo el líder del área o un administrador edita el plan.")
-    const pideMas = input.status || input.assigneeId !== undefined || input.assigneeIds !== undefined || input.bloqueo !== undefined || input.participantes !== undefined || input.fechaInicio !== undefined || input.fechaFin !== undefined || input.horasEstimadas !== undefined || input.kpiNombre !== undefined || input.kpiMeta !== undefined || input.kpiUnidad !== undefined || input.kpiOperacion !== undefined || input.kpiOperacionMeta !== undefined || input.kpiOperacionUnidad !== undefined || input.title !== undefined || input.projectId !== undefined || input.parentId !== undefined || input.criterioAceptacion !== undefined
-    if (pideMas) throw new PermisoDenegado("Solo el responsable registra horas reales y el valor actual del KPI.")
-    const antesAvance = textoKpi({ kpiNombre: tarea.kpiOperacion || "", kpiActual: tarea.kpiOperacionActual == null ? null : Number(tarea.kpiOperacionActual), kpiMeta: tarea.kpiOperacionMeta == null ? null : Number(tarea.kpiOperacionMeta), kpiUnidad: tarea.kpiOperacionUnidad || "" })
-    const antesExito = textoKpi({ kpiNombre: tarea.kpiNombre || "", kpiActual: tarea.kpiActual == null ? null : Number(tarea.kpiActual), kpiMeta: tarea.kpiMeta == null ? null : Number(tarea.kpiMeta), kpiUnidad: tarea.kpiUnidad || "" })
-    await prisma.tarea.update({
-      where: { id: tarea.id },
-      data: {
-        ...(input.horasReales !== undefined ? { horasReales: input.horasReales?.trim() ? Number(input.horasReales) : null } : {}),
-        ...(input.kpiActual !== undefined ? { kpiActual: input.kpiActual?.trim() ? Number(input.kpiActual) : null } : {}),
-        ...(input.kpiOperacionActual !== undefined ? { kpiOperacionActual: input.kpiOperacionActual?.trim() ? Number(input.kpiOperacionActual) : null } : {}),
-      },
-    })
-    const luegoAvance = await prisma.tarea.findUniqueOrThrow({ where: { id: tarea.id } })
-    const exito = textoKpi({ kpiNombre: luegoAvance.kpiNombre || "", kpiActual: luegoAvance.kpiActual == null ? null : Number(luegoAvance.kpiActual), kpiMeta: luegoAvance.kpiMeta == null ? null : Number(luegoAvance.kpiMeta), kpiUnidad: luegoAvance.kpiUnidad || "" })
-    const operacion = textoKpi({ kpiNombre: luegoAvance.kpiOperacion || "", kpiActual: luegoAvance.kpiOperacionActual == null ? null : Number(luegoAvance.kpiOperacionActual), kpiMeta: luegoAvance.kpiOperacionMeta == null ? null : Number(luegoAvance.kpiOperacionMeta), kpiUnidad: luegoAvance.kpiOperacionUnidad || "" })
-    await anotarHistorial(tarea.id, actor.id, [
-      ...(antesExito !== exito ? [{ campo: "kpiExito", valorAnterior: antesExito, valorNuevo: exito }] : []),
-      ...(antesAvance !== operacion ? [{ campo: "kpiOperacion", valorAnterior: antesAvance, valorNuevo: operacion }] : []),
-    ])
-    return
+  const permiso = permisoDe(tarea.project.team, tarea.asignados, tarea.assigneeId, tarea.createdById)
+  const lider = puedeEditarPlan(actor, tarea.project.team)
+  const propia = puedeEditarTareaPropia(actor, permiso)
+  if (!lider && !propia) throw new PermisoDenegado("Solo el líder del área, un administrador o quien tiene la tarea edita el plan.")
+  if (!lider) {
+    const mueveProyecto = input.projectId !== undefined && input.projectId !== tarea.projectId
+    const muevePadre = input.parentId !== undefined && (input.parentId || null) !== (tarea.parentId || null)
+    if (input.bloqueo !== undefined || input.participantes !== undefined || mueveProyecto || muevePadre) {
+      throw new PermisoDenegado("Solo el líder del área o un administrador mueve la actividad.")
+    }
   }
   if (input.status && !transicionTareaValida(tarea.status, input.status)) {
     throw new DomainError("Ese cambio de estado no está permitido.")
@@ -522,7 +524,8 @@ export async function listarEntregables(actor: Actor) {
 }
 
 export async function crearEntregable(actor: Actor, input: { proyectoId: string; nombre: string; fecha?: string | null }) {
-  await exigirEditor(actor, input.proyectoId)
+  const proyecto = await proyectoVisible(actor, input.proyectoId)
+  if (!puedeCrearEnPlan(actor, proyecto.team)) throw new PermisoDenegado("No puede crear entregables en este proyecto.")
   if (input.nombre.trim().length < 3) throw new DomainError("Escriba al menos 3 caracteres.")
   const tope = await prisma.entregable.aggregate({ where: { proyectoId: input.proyectoId }, _max: { orden: true } })
   return prisma.entregable.create({
@@ -727,15 +730,22 @@ export async function restaurarActividadPlan(actor: Actor, input: { foto: FotoAc
   for (const hija of input.hijas) await prisma.tarea.create({ data: datos(hija) })
 }
 
-async function tareaEditable(actor: Actor, tareaId: string) {
-  const tarea = await prisma.tarea.findUnique({ where: { id: tareaId }, include: { project: true } })
+async function tareaComentable(actor: Actor, tareaId: string) {
+  const tarea = await prisma.tarea.findUnique({ where: { id: tareaId }, include: { project: true, asignados: { select: { userId: true } } } })
   if (!tarea?.projectId || !tarea.project) throw new DomainError("La actividad no está en un proyecto.")
-  await exigirEditor(actor, tarea.projectId)
+  const gente = await idsDelEquipo(actor)
+  await proyectoVisible(actor, tarea.projectId, gente)
+  if (!proyectoDelEquipo(actor, tarea.project.team) && !tareaDeEquipo(tarea, gente)) {
+    throw new PermisoDenegado("No puede ver esta tarea.")
+  }
+  if (!puedeComentarTarea(actor, permisoDe(tarea.project.team, tarea.asignados, tarea.assigneeId, tarea.createdById), gente)) {
+    throw new PermisoDenegado("No puede comentar esta tarea.")
+  }
   return tarea
 }
 
 export async function crearObservacionPlan(actor: Actor, input: { tareaId: string; cuerpo: string; revisado?: boolean }) {
-  const tarea = await tareaEditable(actor, input.tareaId)
+  const tarea = await tareaComentable(actor, input.tareaId)
   const cuerpo = input.cuerpo.trim()
   if (cuerpo.length < 2) throw new DomainError("Escriba la observación.")
   if (pareceDatoPersonal(cuerpo) && !input.revisado) throw new DatoPersonalError()
@@ -747,15 +757,17 @@ export async function crearObservacionPlan(actor: Actor, input: { tareaId: strin
 }
 
 export async function eliminarObservacionPlan(actor: Actor, id: string) {
-  const nota = await prisma.tareaObservacion.findUnique({ where: { id }, include: { tarea: true } })
-  if (!nota?.tarea.projectId) throw new DomainError("La observación no existe.")
-  await exigirEditor(actor, nota.tarea.projectId)
-  if (nota.autorId !== actor.id && !esAdmin(actor)) throw new PermisoDenegado("Solo el autor elimina su observación.")
+  const nota = await prisma.tareaObservacion.findUnique({ where: { id }, include: { tarea: { include: { project: true } } } })
+  if (!nota?.tarea.projectId || !nota.tarea.project) throw new DomainError("La observación no existe.")
+  await proyectoVisible(actor, nota.tarea.projectId)
+  if (nota.autorId !== actor.id && !puedeEditarPlan(actor, nota.tarea.project.team) && !esAdmin(actor)) {
+    throw new PermisoDenegado("Solo el autor elimina su observación.")
+  }
   await prisma.tareaObservacion.delete({ where: { id } })
 }
 
 export async function crearEnlacePlan(actor: Actor, input: { tareaId: string; url: string; titulo?: string }) {
-  const tarea = await tareaEditable(actor, input.tareaId)
+  const tarea = await tareaComentable(actor, input.tareaId)
   const url = urlPublica(input.url)
   if (!url) throw new DomainError("El enlace debe empezar por http:// o https://.")
   const enlace = await prisma.tareaEnlace.create({
@@ -930,7 +942,11 @@ export async function obtenerTareaDetalle(actor: Actor, id: string) {
   if (!proyectoDelEquipo(actor, tarea.project.team) && !tareaDeEquipo(tarea, gente)) {
     throw new PermisoDenegado("No puede ver esta tarea.")
   }
-  const puedeEditar = puedeEditarPlan(actor, tarea.project.team)
+  const permiso = permisoDe(tarea.project.team, tarea.asignados, tarea.assigneeId, tarea.createdById)
+  const puedeEditar = puedeEditarTareaPropia(actor, permiso)
+  const puedeComentar = puedeComentarTarea(actor, permiso, gente)
+  const puedeCrear = puedeCrearEnPlan(actor, tarea.project.team)
+  const puedeMarcar = puedeMarcarTarea(actor, permiso)
   const evidencias = tarea.adjuntos.map((adjunto) => ({
     id: adjunto.id,
     nombre: adjunto.nombre,
@@ -958,7 +974,12 @@ export async function obtenerTareaDetalle(actor: Actor, id: string) {
     inicio: tarea.fechaInicio ? tarea.fechaInicio.toISOString().slice(0, 10) : null,
     fin: tarea.dueDate ? tarea.dueDate.toISOString().slice(0, 10) : null,
     criterio: tarea.criterioAceptacion || "",
+    horasEstimadas: tarea.horasEstimadas == null ? null : Number(tarea.horasEstimadas),
+    horasReales: tarea.horasReales == null ? null : Number(tarea.horasReales),
     puedeEditar,
+    puedeComentar,
+    puedeCrear,
+    puedeMarcar,
     creadaEl: tarea.createdAt.toISOString(),
     creadaPor: tarea.createdBy?.name || null,
     observaciones: tarea.observaciones.map((nota) => ({ id: nota.id, autorId: nota.autorId, autor: nota.autor.name, cuerpo: nota.cuerpo, createdAt: nota.createdAt.toISOString() })),
@@ -999,10 +1020,12 @@ export async function guardarLinkVideo(actor: Actor, input: { tareaId: string; u
 export async function guardarEvidencia(actor: Actor, input: { tareaId: string; nombre: string; mime: string; bytes: Buffer }) {
   const motivo = motivoEvidencia(input.nombre, input.bytes.length, input.mime)
   if (motivo) throw new DomainError(motivo)
-  const tarea = await prisma.tarea.findUnique({ where: { id: input.tareaId }, include: { project: true } })
+  const tarea = await prisma.tarea.findUnique({ where: { id: input.tareaId }, include: { project: true, asignados: { select: { userId: true } } } })
   if (!tarea?.projectId || !tarea.project) throw new DomainError("La actividad no está en un proyecto.")
   await proyectoVisible(actor, tarea.projectId)
-  if (!puedeEditarPlan(actor, tarea.project.team)) throw new PermisoDenegado("Solo el líder del área o un administrador adjunta evidencia.")
+  if (!puedeEditarTareaPropia(actor, permisoDe(tarea.project.team, tarea.asignados, tarea.assigneeId, tarea.createdById))) {
+    throw new PermisoDenegado("Solo quien tiene la tarea, el líder del área o un administrador adjunta evidencia.")
+  }
   const nombre = nombreEvidencia(input.nombre)
   const ruta = `${tarea.id}/${randomUUID()}-${nombre}`
   const almacen = obtenerAlmacenEvidencias()

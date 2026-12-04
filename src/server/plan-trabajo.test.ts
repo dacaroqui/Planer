@@ -3,7 +3,10 @@ import { prisma } from "@/lib/prisma"
 import { PermisoDenegado } from "@/lib/domain"
 import { toActor } from "@/lib/actor"
 import { guardarTarea } from "@/server/proyectos"
-import { crearActividadPlan, crearEnlaceEntregable, crearEnlacePlan, crearKpiPlan, crearObservacionPlan, editarFilaPlan, editarMasivo, eliminarActividadPlan, eliminarEvidencia, eliminarObservacionPlan, guardarEvidencia, guardarLinkVideo, guardarMetaContenido, listarContenidos, listarEntregables, listarPlan, moverActividad, obtenerTareaDetalle, reordenarActividades, reordenarProyectos, restaurarActividadPlan } from "@/server/plan-trabajo"
+import { puedeAdministrar } from "@/lib/permissions"
+import { crearActividadPlan, crearEnlaceEntregable, crearEnlacePlan, crearEntregable, crearKpiPlan, crearObservacionPlan, editarFilaPlan, editarMasivo, eliminarActividadPlan, eliminarEvidencia, eliminarObservacionPlan, guardarEvidencia, guardarLinkVideo, guardarMetaContenido, listarContenidos, listarEntregables, listarPlan, moverActividad, obtenerTareaDetalle, reordenarActividades, reordenarProyectos, restaurarActividadPlan } from "@/server/plan-trabajo"
+import { cambiarEquipoProyecto } from "@/server/proyectos"
+import { eliminarEnPapelera } from "@/server/papelera"
 
 const SUFIJO = ".plan@cifes.edu.co"
 
@@ -66,9 +69,16 @@ describe("permisos del plan de trabajo", () => {
     expect(visto.map((fila) => fila.actividad)).toContain("Parrilla mensual")
     expect(visto.find((fila) => fila.id === tarea.id)?.bloqueo).toBe("Aviso")
     expect(visto.find((fila) => fila.id === tarea.id)?.puedeEditar).toBe(true)
+    expect(visto.find((fila) => fila.id === tarea.id)?.puedeMarcar).toBe(true)
     const delAgente = await listarPlan(agente.actor)
-    expect(delAgente.find((fila) => fila.id === tarea.id)?.puedeEditar ?? false).toBe(false)
+    const filaAgente = delAgente.find((fila) => fila.id === tarea.id)
+    expect(filaAgente?.puedeEditar ?? false).toBe(false)
+    expect(filaAgente?.puedeMarcar ?? false).toBe(false)
+    expect(filaAgente?.puedeComentar).toBe(true)
+    expect(filaAgente?.puedeCrear).toBe(true)
     await expect(editarFilaPlan(agente.actor, { id: tarea.id, bloqueo: "Otro" })).rejects.toBeInstanceOf(PermisoDenegado)
+    await expect(editarFilaPlan(agente.actor, { id: tarea.id, status: "EN_CURSO" })).rejects.toBeInstanceOf(PermisoDenegado)
+    expect((await crearObservacionPlan(agente.actor, { tareaId: tarea.id, cuerpo: "Lo vi" })).cuerpo).toBe("Lo vi")
     await editarFilaPlan(lider.actor, { id: tarea.id, status: "HECHA" })
     const hecha = await prisma.tarea.findUniqueOrThrow({ where: { id: tarea.id } })
     expect(hecha.status).toBe("HECHA")
@@ -142,7 +152,8 @@ describe("permisos del plan de trabajo", () => {
     const avance = await prisma.tarea.findUniqueOrThrow({ where: { id: creada.id } })
     expect(Number(avance.horasReales)).toBe(2)
     expect(Number(avance.kpiActual)).toBe(3)
-    await expect(editarFilaPlan(agente.actor, { id: creada.id, status: "EN_CURSO" })).rejects.toBeInstanceOf(PermisoDenegado)
+    await editarFilaPlan(agente.actor, { id: creada.id, status: "EN_CURSO" })
+    expect((await prisma.tarea.findUniqueOrThrow({ where: { id: creada.id } })).status).toBe("EN_CURSO")
   })
 
   it("quien no lidera crea la actividad a su nombre", async () => {
@@ -289,7 +300,8 @@ describe("permisos del plan de trabajo", () => {
       data: { name: "Notas de prueba", description: "Área: Marketing", team: "MARKETING", empresaId: empresa.id, leaderId: lider.id, startsAt: new Date("2026-11-01"), targetAt: new Date("2026-12-31") },
     })
     const tarea = await prisma.tarea.create({ data: { title: "Pieza con notas", projectId: proyecto.id, createdById: lider.id, assigneeId: lider.id } })
-    await expect(crearObservacionPlan(agente.actor, { tareaId: tarea.id, cuerpo: "No puedo" })).rejects.toBeInstanceOf(PermisoDenegado)
+    expect((await crearObservacionPlan(agente.actor, { tareaId: tarea.id, cuerpo: "Lo vi en el equipo" })).autor).toBe("Agente Notas")
+    await expect(guardarEvidencia(agente.actor, { tareaId: tarea.id, nombre: "nota.eml", mime: "message/rfc822", bytes: Buffer.from("From: Ana Ejemplo <ana.ejemplo@cifes.edu.co>\nSubject: Nota\nDate: Mon, 30 Nov 2026 15:00:00 -0500\n\nHola.\n") })).rejects.toBeInstanceOf(PermisoDenegado)
     await expect(crearObservacionPlan(lider.actor, { tareaId: tarea.id, cuerpo: "Llamar al 3104567890" })).rejects.toThrow(/datos personales/)
     const nota = await crearObservacionPlan(lider.actor, { tareaId: tarea.id, cuerpo: "Llamar al 3104567890", revisado: true })
     expect(nota.autor).toBe("Líder Notas")
@@ -297,7 +309,7 @@ describe("permisos del plan de trabajo", () => {
     expect(enlace.url).toMatch(/^https:\/\/figma.com/)
     await expect(crearEnlacePlan(lider.actor, { tareaId: tarea.id, url: "ftp://archivos.local/a" })).rejects.toThrow(/http/)
     const visto = await listarPlan(lider.actor)
-    expect(visto.find((fila) => fila.id === tarea.id)?.observaciones).toHaveLength(1)
+    expect(visto.find((fila) => fila.id === tarea.id)?.observaciones).toHaveLength(2)
     expect(visto.find((fila) => fila.id === tarea.id)?.enlaces).toHaveLength(1)
     await expect(eliminarObservacionPlan(agente.actor, nota.id)).rejects.toBeInstanceOf(PermisoDenegado)
     await eliminarObservacionPlan(lider.actor, nota.id)
@@ -388,5 +400,67 @@ describe("permisos del plan de trabajo", () => {
     expect(detalle?.linkVideo).toMatch(/drive\.google/)
     expect(detalle?.estado).toBe("HECHA")
     expect(detalle?.historial.some((evento) => evento.campo === "linkVideo" && evento.usuario === "Líder Link")).toBe(true)
+  })
+
+  it("el agente crea en su equipo y solo edita las tareas propias", async () => {
+    const lider = await persona("Líder Propia", "LIDER")
+    const agente = await persona("Agente Propia", "AGENTE")
+    const secundario = await persona("Secundario Propia", "AGENTE")
+    const companero = await persona("Compañero Propia", "AGENTE")
+    const admin = await persona("Admin Propia", "ADMIN")
+    const empresa = await prisma.empresa.create({ data: { name: `Empresa plan propia ${Date.now()}` } })
+    const proyecto = await prisma.proyecto.create({
+      data: { name: "Plan del agente propio", team: "MARKETING", empresaId: empresa.id, leaderId: lider.id, startsAt: new Date("2026-11-01"), targetAt: new Date("2026-12-31") },
+    })
+    const otro = await prisma.proyecto.create({
+      data: { name: "Plan de producto", team: "DESARROLLO", empresaId: empresa.id, leaderId: admin.id, startsAt: new Date("2026-11-01"), targetAt: new Date("2026-12-31") },
+    })
+    await expect(crearActividadPlan(agente.actor, { proyectoId: otro.id, titulo: "No es mi equipo" })).rejects.toBeInstanceOf(PermisoDenegado)
+    await expect(crearEntregable(agente.actor, { proyectoId: otro.id, nombre: "Entregable ajeno" })).rejects.toBeInstanceOf(PermisoDenegado)
+    const creada = await crearActividadPlan(agente.actor, { proyectoId: proyecto.id, titulo: "Grabar la clase" })
+    const entregable = await crearEntregable(agente.actor, { proyectoId: proyecto.id, nombre: "Semana propia" })
+    expect(entregable.proyectoId).toBe(proyecto.id)
+    expect((await prisma.tarea.findUniqueOrThrow({ where: { id: creada.id } })).createdById).toBe(agente.id)
+    await editarFilaPlan(lider.actor, { id: creada.id, assigneeIds: [agente.id, secundario.id] })
+    for (const actor of [agente.actor, secundario.actor]) {
+      await editarFilaPlan(actor, { id: creada.id, title: `Grabar la clase ${actor.id.slice(0, 4)}`, status: "EN_CURSO", fechaInicio: "2026-11-03", fechaFin: "2026-11-20", horasEstimadas: "4", horasReales: "1", kpiNombre: "Vistas", kpiMeta: "10", kpiUnidad: "clips", kpiActual: "2", assigneeIds: [agente.id, secundario.id] })
+    }
+    await editarFilaPlan(lider.actor, { id: creada.id, assigneeIds: [secundario.id] })
+    await editarFilaPlan(agente.actor, { id: creada.id, title: "Grabar la clase del creador" })
+    await editarFilaPlan(lider.actor, { id: creada.id, assigneeIds: [agente.id, secundario.id] })
+    const propia = await prisma.tarea.findUniqueOrThrow({ where: { id: creada.id } })
+    expect(propia.status).toBe("EN_CURSO")
+    expect(propia.title).toContain("Grabar la clase")
+    expect(Number(propia.horasReales)).toBe(1)
+    expect(propia.kpiNombre).toBe("Vistas")
+    expect((await prisma.tareaAsignacion.findMany({ where: { tareaId: creada.id } })).map((item) => item.userId).sort()).toEqual([agente.id, secundario.id].sort())
+    const correo = Buffer.from("From: Ana Ejemplo <ana.ejemplo@cifes.edu.co>\nSubject: Clase lista\nDate: Mon, 30 Nov 2026 15:00:00 -0500\n\nHola.\n")
+    await guardarEvidencia(agente.actor, { tareaId: creada.id, nombre: "clase.eml", mime: "message/rfc822", bytes: correo })
+    expect((await crearObservacionPlan(agente.actor, { tareaId: creada.id, cuerpo: "Quedó grabada" })).cuerpo).toBe("Quedó grabada")
+    const vista = (await listarPlan(companero.actor)).find((fila) => fila.id === creada.id)
+    expect(vista?.puedeEditar).toBe(false)
+    expect(vista?.puedeMarcar).toBe(false)
+    expect(vista?.puedeComentar).toBe(true)
+    expect((await crearObservacionPlan(companero.actor, { tareaId: creada.id, cuerpo: "La vi" })).autor).toBe("Compañero Propia")
+    await expect(editarFilaPlan(companero.actor, { id: creada.id, status: "HECHA" })).rejects.toBeInstanceOf(PermisoDenegado)
+    await expect(editarFilaPlan(companero.actor, { id: creada.id, title: "Otro título" })).rejects.toBeInstanceOf(PermisoDenegado)
+    await expect(editarFilaPlan(companero.actor, { id: creada.id, assigneeIds: [companero.id] })).rejects.toBeInstanceOf(PermisoDenegado)
+    await expect(guardarEvidencia(companero.actor, { tareaId: creada.id, nombre: "ajena.eml", mime: "message/rfc822", bytes: correo })).rejects.toBeInstanceOf(PermisoDenegado)
+    expect(puedeAdministrar(agente.actor)).toBe(false)
+    await expect(cambiarEquipoProyecto(agente.actor, proyecto.id, "GROWTH")).rejects.toBeInstanceOf(PermisoDenegado)
+    await expect(eliminarEnPapelera(agente.actor, "proyecto", proyecto.id)).rejects.toBeInstanceOf(PermisoDenegado)
+    await expect(eliminarEnPapelera(agente.actor, "entregable", entregable.id)).rejects.toBeInstanceOf(PermisoDenegado)
+    await editarFilaPlan(lider.actor, { id: creada.id, bloqueo: "Guion" })
+    expect((await prisma.tarea.findUniqueOrThrow({ where: { id: creada.id } })).bloqueo).toBe("Guion")
+    await editarFilaPlan(admin.actor, { id: creada.id, status: "PENDIENTE" })
+    const detalle = await obtenerTareaDetalle(agente.actor, creada.id)
+    expect(detalle?.puedeEditar).toBe(true)
+    expect(detalle?.puedeComentar).toBe(true)
+    expect(detalle?.puedeCrear).toBe(true)
+    expect(detalle?.puedeMarcar).toBe(true)
+    const ajenoDetalle = await obtenerTareaDetalle(companero.actor, creada.id)
+    expect(ajenoDetalle?.puedeEditar).toBe(false)
+    expect(ajenoDetalle?.puedeMarcar).toBe(false)
+    expect(ajenoDetalle?.puedeComentar).toBe(true)
   })
 })

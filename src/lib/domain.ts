@@ -1,6 +1,6 @@
 export const ROLES = ["SOLICITANTE", "AGENTE", "LIDER", "ADMINISTRADOR", "OBSERVADOR"] as const
 export const TEAMS = ["DESARROLLO", "MARKETING", "COMERCIAL", "INNOVACION", "ADMINISTRACION", "GROWTH"] as const
-export const BRANDS = ["CIFES", "LUVANIA", "AMBAS"] as const
+export const BRANDS = ["CIFES", "LUVANIA", "AMBAS", "ESCUELA"] as const
 export const PRIORITIES = ["BAJA", "MEDIA", "ALTA", "CRITICA"] as const
 
 export type RoleName = (typeof ROLES)[number]
@@ -65,6 +65,22 @@ export const BRAND_LABEL: Record<BrandName, string> = {
   CIFES: "CIFES",
   LUVANIA: "Luvania",
   AMBAS: "Ambas/Transversal",
+  ESCUELA: "Escuela",
+}
+
+export function marcaDeNombre(nombre: string): BrandName {
+  const texto = nombre.trim().toLowerCase()
+  if (texto.includes("escuela")) return "ESCUELA"
+  if (texto.includes("luvania")) return "LUVANIA"
+  if (texto.includes("ambas") || texto.includes("transversal")) return "AMBAS"
+  return "CIFES"
+}
+
+export function nombreDeMarca(marca: string) {
+  if (marca === "LUVANIA") return "Luvania"
+  if (marca === "AMBAS") return "Ambas/Transversal"
+  if (marca === "ESCUELA") return "Escuela"
+  return "CIFES"
 }
 
 export const PRIORITY_LABEL: Record<PriorityName, string> = {

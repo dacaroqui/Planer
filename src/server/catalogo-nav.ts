@@ -12,7 +12,7 @@ const tablas = unstable_cache(async () => {
     prisma.requestType.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ])
   return { empresas, areas, proyectos, tipos }
-}, ["planer-catalogo-tablas-equipo"], { revalidate: 60 })
+}, ["planer-catalogo-tablas-escuela"], { revalidate: 60 })
 
 export const catalogoPara = cache(async (actor: Actor) => {
   const base = await tablas()

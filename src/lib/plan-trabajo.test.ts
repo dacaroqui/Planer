@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { alternarHecha, avisoFiltro, deduplicarPersonas, etiquetaPersona, filtrarPlan, moverEnLista, ordenarKpisDisponibles, parsearTituloPlan, presentarTarea, puedeEliminarActividad, responsableInicial, textoKpi, textoMedidaKpi, totalesPlan, transicionTareaValida, type FilaPlan } from "@/lib/plan-trabajo"
+import { alternarHecha, avisoFiltro, deduplicarPersonas, etiquetaPersona, filtrarPlan, moverEnLista, ordenarKpisDisponibles, parsearTituloPlan, presentarTarea, puedeComentarTarea, puedeCrearEnPlan, puedeEditarTareaPropia, puedeEliminarActividad, responsableInicial, textoKpi, textoMedidaKpi, totalesPlan, transicionTareaValida, type FilaPlan } from "@/lib/plan-trabajo"
 import { filasExportables, libroXlsx } from "@/lib/xlsx-minimo"
 
 describe("plan de trabajo", () => {
@@ -238,5 +238,34 @@ describe("migración de fechas y KPI", () => {
     expect(sql).toContain("createdAt")
     expect(sql.toLowerCase()).not.toContain("drop ")
     expect(sql.toLowerCase()).not.toContain("delete ")
+  })
+})
+
+describe("permisos del agente en el plan", () => {
+  const base = { active: true, isAdmin: false, role: "SOLICITANTE" as const, memberships: [{ team: "MARKETING" as const, role: "AGENTE" as const }] }
+  const agente = { ...base, id: "ana" }
+  const companero = { ...base, id: "hugo" }
+  const lider = { ...base, id: "lider", role: "SOLICITANTE" as const, memberships: [{ team: "MARKETING" as const, role: "LIDER" as const }] }
+  const admin = { ...base, id: "admin", isAdmin: true, role: "ADMINISTRADOR" as const, memberships: [] }
+  const tarea = { team: "MARKETING", assigneeIds: ["ana", "camila"], createdById: "david" }
+
+  it("deja crear al agente de su equipo y no al de otro", () => {
+    expect(puedeCrearEnPlan(agente, "MARKETING")).toBe(true)
+    expect(puedeCrearEnPlan(agente, "DESARROLLO")).toBe(false)
+    expect(puedeCrearEnPlan(lider, "MARKETING")).toBe(true)
+    expect(puedeCrearEnPlan(admin, "DESARROLLO")).toBe(true)
+    expect(puedeCrearEnPlan({ ...agente, active: false }, "MARKETING")).toBe(false)
+  })
+
+  it("edita la propia y comenta la del compañero", () => {
+    expect(puedeEditarTareaPropia(agente, tarea)).toBe(true)
+    expect(puedeEditarTareaPropia({ ...agente, id: "camila" }, tarea)).toBe(true)
+    expect(puedeEditarTareaPropia({ ...agente, id: "david" }, tarea)).toBe(true)
+    expect(puedeEditarTareaPropia(companero, tarea)).toBe(false)
+    expect(puedeEditarTareaPropia(lider, tarea)).toBe(true)
+    expect(puedeEditarTareaPropia(admin, { team: "DESARROLLO", assigneeIds: [], createdById: "otro" })).toBe(true)
+    expect(puedeComentarTarea(companero, tarea)).toBe(true)
+    expect(puedeComentarTarea({ ...agente, id: "ajeno", memberships: [{ team: "DESARROLLO", role: "AGENTE" }] }, { team: "MARKETING", assigneeIds: ["ana"], createdById: "ana" }, ["ana", "hugo"])).toBe(true)
+    expect(puedeComentarTarea({ ...agente, id: "ajeno", memberships: [{ team: "DESARROLLO", role: "AGENTE" }] }, { team: "MARKETING", assigneeIds: ["sara"], createdById: "sara" })).toBe(false)
   })
 })

@@ -48,7 +48,12 @@ export type TareaVista = {
   inicio: string | null
   fin: string | null
   criterio: string
+  horasEstimadas?: number | null
+  horasReales?: number | null
   puedeEditar: boolean
+  puedeComentar?: boolean
+  puedeCrear?: boolean
+  puedeMarcar?: boolean
   creadaEl: string
   creadaPor: string | null
   observaciones: ObservacionVista[]
@@ -96,6 +101,11 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
   const [errorArchivo, setErrorArchivo] = useState("")
   const [soltando, setSoltando] = useState(false)
   const estadoPop = useCerrarPopover(estadoAbierto, () => setEstadoAbierto(false))
+  const propia = tarea.puedeEditar
+  const marca = tarea.puedeMarcar ?? tarea.puedeEditar
+  const comenta = tarea.puedeComentar ?? tarea.puedeEditar
+  const [horasEstimadas, setHorasEstimadas] = useState(tarea.horasEstimadas == null ? "" : String(tarea.horasEstimadas))
+  const [horasReales, setHorasReales] = useState(tarea.horasReales == null ? "" : String(tarea.horasReales))
   useEffect(() => {
     const ancla = window.location.hash.replace("#", "")
     if (ancla) document.getElementById(ancla)?.scrollIntoView({ block: "start" })
@@ -147,12 +157,12 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
             <button type="button" aria-label="Cancelar título" className="inline-flex size-8 items-center justify-center rounded border border-[#E4E7EC]" onClick={() => { setBorradorTitulo(titulo); setEditandoTitulo(false) }}><XIcon className="size-4" /></button>
           </span>
         ) : (
-          <button type="button" className="text-left font-heading text-3xl text-[#15122A]" onClick={() => { if (!tarea.puedeEditar) return; setBorradorTitulo(titulo); setEditandoTitulo(true) }}>{titulo}</button>
+          <button type="button" disabled={!propia} className="text-left font-heading text-3xl text-[#15122A] disabled:cursor-default" onClick={() => { if (!propia) return; setBorradorTitulo(titulo); setEditandoTitulo(true) }}>{titulo}</button>
         )}
         <p className="text-sm text-[#3d4a63]">Creada el {formatDateTime(new Date(tarea.creadaEl))}{tarea.creadaPor ? ` por ${tarea.creadaPor}` : ""}</p>
         <div className="flex flex-wrap items-center gap-3">
           <span ref={(nodo) => { estadoPop.caja.current = nodo }} className="relative">
-            <button ref={estadoPop.disparador} type="button" aria-label="Estado" className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${estado === "HECHA" ? "bg-emerald-50 text-[#16A34A]" : estado === "EN_CURSO" ? "bg-[#E7F0FB] text-[#1658B0]" : "bg-[#F3F4F6] text-[#3d4a63]"}`} onClick={() => tarea.puedeEditar && setEstadoAbierto((valor) => !valor)}>
+            <button ref={estadoPop.disparador} type="button" disabled={!marca} aria-label="Estado" className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium disabled:cursor-default ${estado === "HECHA" ? "bg-emerald-50 text-[#16A34A]" : estado === "EN_CURSO" ? "bg-[#E7F0FB] text-[#1658B0]" : "bg-[#F3F4F6] text-[#3d4a63]"}`} onClick={() => marca && setEstadoAbierto((valor) => !valor)}>
               <span className={`size-2 rounded-full ${ESTADO_TAREA_PUNTO[estado]}`} /> {ESTADO_TAREA_LABEL[estado]}
             </button>
             {estadoAbierto ? (
@@ -166,6 +176,7 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
             ) : null}
           </span>
           <SelectorAsignados
+            soloLectura={!propia}
             etiqueta={`Responsables de ${titulo}`}
             asignados={tarea.asignados?.length ? tarea.asignados : responsableId ? [{ id: responsableId, name: responsable }] : []}
             opciones={tarea.responsables}
@@ -176,8 +187,8 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
               })
             }}
           />
-          <EditorFecha campo="inicio" etiqueta="Inicio" abierta={fecha === "inicio"} valor={inicio} color={CLASE_FECHA[colorFechaActividad(inicio, false)]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(inicio ?? ""); setFecha("inicio") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ id: tarea.id, fechaInicio: valor }).then((ok) => { if (ok) setInicio(valor) }) }} />
-          <EditorFecha campo="fin" etiqueta="Fin" abierta={fecha === "fin"} valor={fin} color={CLASE_FECHA[colorFechaActividad(fin, true)]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(fin ?? ""); setFecha("fin") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ id: tarea.id, fechaFin: valor }).then((ok) => { if (ok) setFin(valor) }) }} />
+          <EditorFecha campo="inicio" soloLectura={!propia} etiqueta="Inicio" abierta={fecha === "inicio"} valor={inicio} color={CLASE_FECHA[colorFechaActividad(inicio, false)]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { if (!propia) return; setBorradorFecha(inicio ?? ""); setFecha("inicio") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ id: tarea.id, fechaInicio: valor }).then((ok) => { if (ok) setInicio(valor) }) }} />
+          <EditorFecha campo="fin" soloLectura={!propia} etiqueta="Fin" abierta={fecha === "fin"} valor={fin} color={CLASE_FECHA[colorFechaActividad(fin, true)]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { if (!propia) return; setBorradorFecha(fin ?? ""); setFecha("fin") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ id: tarea.id, fechaFin: valor }).then((ok) => { if (ok) setFin(valor) }) }} />
         </div>
       </header>
 
@@ -185,8 +196,16 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
       <section id="kpis" className="scroll-mt-24 rounded-xl border border-[#E4E7EC] bg-white p-4">
         <h2 className="mb-2 text-sm font-semibold text-[#15122A]">KPIs</h2>
         <div className="grid gap-2">
-          <KpiTarea etiqueta="KPI de éxito" nombre={tarea.kpiNombre || ""} actual={tarea.kpiActual ?? null} meta={tarea.kpiMeta ?? null} unidad={tarea.kpiUnidad || ""} discreto={false} onGuardar={(valor) => guardar({ id: tarea.id, kpiNombre: valor.nombre, kpiMeta: valor.meta, kpiUnidad: valor.unidad, kpiActual: valor.actual })} />
-          <KpiTarea etiqueta="KPI de operación" nombre={tarea.kpiOperacion || ""} actual={tarea.kpiOperacionActual ?? null} meta={tarea.kpiOperacionMeta ?? null} unidad={tarea.kpiOperacionUnidad || ""} discreto onGuardar={(valor) => guardar({ id: tarea.id, kpiOperacion: valor.nombre, kpiOperacionMeta: valor.meta, kpiOperacionUnidad: valor.unidad, kpiOperacionActual: valor.actual })} />
+          <KpiTarea editable={propia} etiqueta="KPI de éxito" nombre={tarea.kpiNombre || ""} actual={tarea.kpiActual ?? null} meta={tarea.kpiMeta ?? null} unidad={tarea.kpiUnidad || ""} discreto={false} onGuardar={(valor) => guardar({ id: tarea.id, kpiNombre: valor.nombre, kpiMeta: valor.meta, kpiUnidad: valor.unidad, kpiActual: valor.actual })} />
+          <KpiTarea editable={propia} etiqueta="KPI de operación" nombre={tarea.kpiOperacion || ""} actual={tarea.kpiOperacionActual ?? null} meta={tarea.kpiOperacionMeta ?? null} unidad={tarea.kpiOperacionUnidad || ""} discreto onGuardar={(valor) => guardar({ id: tarea.id, kpiOperacion: valor.nombre, kpiOperacionMeta: valor.meta, kpiOperacionUnidad: valor.unidad, kpiOperacionActual: valor.actual })} />
+          <span className="mt-2 flex flex-wrap gap-3 text-sm">
+            <label className="grid gap-1 text-xs text-[#3d4a63]">Horas estimadas
+              <input aria-label="Horas estimadas" disabled={!propia} value={horasEstimadas} onChange={(event) => setHorasEstimadas(event.target.value)} onBlur={() => { if (propia) void guardar({ id: tarea.id, horasEstimadas: horasEstimadas.trim() }) }} className="h-8 w-24 rounded border border-[#E4E7EC] px-2 text-sm disabled:bg-[#F8FAFD]" />
+            </label>
+            <label className="grid gap-1 text-xs text-[#3d4a63]">Horas reales
+              <input aria-label="Horas reales" disabled={!propia} value={horasReales} onChange={(event) => setHorasReales(event.target.value)} onBlur={() => { if (propia) void guardar({ id: tarea.id, horasReales: horasReales.trim() }) }} className="h-8 w-24 rounded border border-[#E4E7EC] px-2 text-sm disabled:bg-[#F8FAFD]" />
+            </label>
+          </span>
         </div>
       </section>
       </SeccionSegura>
@@ -203,7 +222,7 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
             </span>
           </span>
         ) : (
-          <button type="button" className="text-left text-sm" onClick={() => { if (!tarea.puedeEditar) return; setBorradorCriterio(criterio); setEditandoCriterio(true) }}>{criterio.trim() || "Sin criterio. Pulse para escribir."}</button>
+          <button type="button" disabled={!propia} className="text-left text-sm disabled:cursor-default" onClick={() => { if (!propia) return; setBorradorCriterio(criterio); setEditandoCriterio(true) }}>{criterio.trim() || "Sin criterio. Pulse para escribir."}</button>
         )}
       </section>
       </SeccionSegura>
@@ -220,11 +239,11 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
                 <span className="ml-2 text-[11px] text-[#98A2B3]">{tiempoRelativo(new Date(nota.createdAt))}</span>
                 <span className="block whitespace-pre-wrap">{nota.cuerpo}</span>
               </span>
-              {tarea.puedeEditar && nota.autorId === actorId ? <button type="button" aria-label="Eliminar observación" className="text-[#98A2B3]" onClick={() => { void eliminarObservacionAction(nota.id).then((resultado) => { if (!resultado.ok) toast.error(resultado.error); else setNotas((lista) => lista.filter((item) => item.id !== nota.id)) }) }}><Trash2Icon className="size-3.5" /></button> : null}
+              {comenta && nota.autorId === actorId ? <button type="button" aria-label="Eliminar observación" className="text-[#98A2B3]" onClick={() => { void eliminarObservacionAction(nota.id).then((resultado) => { if (!resultado.ok) toast.error(resultado.error); else setNotas((lista) => lista.filter((item) => item.id !== nota.id)) }) }}><Trash2Icon className="size-3.5" /></button> : null}
             </li>
           ))}
         </ol>
-        {tarea.puedeEditar ? (
+        {comenta ? (
           <span className="mt-2 flex flex-wrap items-center gap-1">
             <input data-testid="nueva-observacion" aria-label="Nueva observación" value={textoNota} placeholder="Escriba y pulse Enter" className="h-8 min-w-40 flex-1 rounded border border-[#E4E7EC] px-2 text-sm" onChange={(event) => { setTextoNota(event.target.value); setRevisado(false) }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void guardarNota() } if (event.key === "Escape") setTextoNota("") }} />
             <button type="button" aria-label="Guardar observación" className="inline-flex size-7 items-center justify-center rounded bg-[#1658B0] text-white" onClick={() => { void guardarNota() }}><CheckIcon className="size-3.5" /></button>
@@ -237,8 +256,8 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
       <SeccionSegura nombre="los enlaces">
       <section id="enlaces" className="scroll-mt-24 rounded-xl border border-[#E4E7EC] bg-white p-4">
         <h2 className="mb-2 text-sm font-semibold text-[#15122A]">Enlaces</h2>
-        <ListaEnlaces enlaces={enlaces} puedeEditar={tarea.puedeEditar} onQuitar={(idEnlace) => setEnlaces((lista) => lista.filter((item) => item.id !== idEnlace))} />
-        {tarea.puedeEditar ? (
+        <ListaEnlaces enlaces={enlaces} puedeEditar={comenta} onQuitar={(idEnlace) => setEnlaces((lista) => lista.filter((item) => item.id !== idEnlace))} />
+        {comenta ? (
           <span className="mt-2 flex flex-wrap items-center gap-1">
             <input aria-label="URL del enlace" value={url} placeholder="https://" className="h-8 min-w-36 flex-1 rounded border border-[#E4E7EC] px-2 text-sm" onChange={(event) => setUrl(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void guardarEnlace() } if (event.key === "Escape") { setUrl(""); setTituloEnlace("") } }} />
             <input aria-label="Título del enlace" value={tituloEnlace} placeholder="Título" className="h-8 w-28 rounded border border-[#E4E7EC] px-2 text-sm" onChange={(event) => setTituloEnlace(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void guardarEnlace() } }} />
@@ -253,7 +272,7 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
         <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-[#15122A]"><PaperclipIcon className="size-4" /> Evidencias</h2>
         {tarea.almacen === "no configurado" ? (
           <p data-testid="aviso-almacen" className="mb-3 rounded-lg border border-dashed border-[#E4E7EC] bg-[#F8FAFD] px-3 py-4 text-center text-sm text-[#3d4a63]">La subida de archivos se activa pronto. Mientras tanto, pega el link en Enlaces o en Link del video.</p>
-        ) : tarea.puedeEditar ? (
+        ) : propia ? (
           <label
             data-testid="zona-evidencias"
             className={`mb-3 grid cursor-pointer gap-1 rounded-lg border border-dashed px-3 py-6 text-center text-sm ${soltando ? "border-[#1658B0] bg-[#F4F8FE]" : "border-[#E4E7EC]"}`}
@@ -351,7 +370,7 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
   }
 }
 
-function KpiTarea({ etiqueta, nombre, actual, meta, unidad, discreto, onGuardar }: { etiqueta: string; nombre: string; actual: number | null; meta: number | null; unidad: string; discreto?: boolean; onGuardar: (valor: { nombre: string; actual: string; meta: string; unidad: string }) => Promise<boolean | void> }) {
+function KpiTarea({ etiqueta, nombre, actual, meta, unidad, discreto, editable = true, onGuardar }: { etiqueta: string; nombre: string; actual: number | null; meta: number | null; unidad: string; discreto?: boolean; editable?: boolean; onGuardar: (valor: { nombre: string; actual: string; meta: string; unidad: string }) => Promise<boolean | void> }) {
   const [editando, setEditando] = useState(false)
   const [texto, setTexto] = useState(nombre)
   const [avance, setAvance] = useState(actual == null ? "" : String(actual))
@@ -374,7 +393,7 @@ function KpiTarea({ etiqueta, nombre, actual, meta, unidad, discreto, onGuardar 
           <button type="button" aria-label={`Guardar ${etiqueta}`} className="inline-flex size-8 items-center justify-center rounded bg-[#1658B0] text-white" onClick={guardar}><CheckIcon className="size-3.5" /></button>
         </span>
       ) : (
-        <button type="button" className={`text-left ${discreto ? "text-[#667085]" : "text-[#15122A]"}`} title={resumen || etiqueta} onClick={() => { setTexto(nombre); setAvance(actual == null ? "" : String(actual)); setObjetivo(meta == null ? "" : String(meta)); setMedida(unidad); setEditando(true) }}>{resumen || "Sin definir"}</button>
+        <button type="button" disabled={!editable} className={`text-left disabled:cursor-default ${discreto ? "text-[#667085]" : "text-[#15122A]"}`} title={resumen || etiqueta} onClick={() => { if (!editable) return; setTexto(nombre); setAvance(actual == null ? "" : String(actual)); setObjetivo(meta == null ? "" : String(meta)); setMedida(unidad); setEditando(true) }}>{resumen || "Sin definir"}</button>
       )}
     </div>
   )

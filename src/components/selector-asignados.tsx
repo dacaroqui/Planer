@@ -26,10 +26,12 @@ export function SelectorAsignados({
   opciones,
   etiqueta,
   onGuardar,
+  soloLectura = false,
 }: {
   asignados: PersonaAsignada[]
   opciones: PersonaAsignada[]
   etiqueta?: string
+  soloLectura?: boolean
   onGuardar: (ids: string[]) => void
 }) {
   const [abierto, setAbierto] = useState(false)
@@ -43,7 +45,7 @@ export function SelectorAsignados({
   }
   return (
     <span ref={(nodo) => { pop.caja.current = nodo }} className="relative inline-flex items-center">
-      <button ref={pop.disparador} type="button" aria-label={etiqueta || `Responsables: ${nombres}`} title={nombres} className="inline-flex items-center gap-1" onClick={() => { setElegidos(asignados.map((persona) => persona.id)); setBusca(""); setAbierto((valor) => !valor) }}>
+      <button ref={pop.disparador} type="button" disabled={soloLectura} aria-label={etiqueta || `Responsables: ${nombres}`} title={nombres} className="inline-flex items-center gap-1 disabled:cursor-default" onClick={() => { if (soloLectura) return; setElegidos(asignados.map((persona) => persona.id)); setBusca(""); setAbierto((valor) => !valor) }}>
         <ChipsAsignados personas={asignados} />
       </button>
       {abierto ? (

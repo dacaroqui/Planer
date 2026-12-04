@@ -26,7 +26,7 @@ import type { MarcaFecha } from "@/lib/fechas-especiales"
 
 const SIN_ORDEN: string[] = []
 
-type ProyectoPlan = { id: string; name: string; team: string | null; area: string; inicio: string; fin: string; puedeEditar?: boolean }
+type ProyectoPlan = { id: string; name: string; team: string | null; area: string; inicio: string; fin: string; puedeEditar?: boolean; puedeCrear?: boolean }
 type ResponsablePlan = { id: string; name: string; teams: string[]; horario?: DiaHorario[] }
 
 export function PlanTrabajo({

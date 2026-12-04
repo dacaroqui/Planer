@@ -1,6 +1,6 @@
 import { PlanTrabajo } from "@/components/plan-trabajo"
 import { esEspacio, TEAMS, TEAM_LABEL } from "@/lib/domain"
-import { etiquetaArea, puedeEditarPlan } from "@/lib/plan-trabajo"
+import { etiquetaArea, puedeCrearEnPlan, puedeEditarPlan } from "@/lib/plan-trabajo"
 import { esAdmin } from "@/lib/permissions"
 import { prisma } from "@/lib/prisma"
 import { listarProyectos, puedeCrearProyecto } from "@/server/proyectos"
@@ -40,6 +40,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           inicio: item.startsAt.toISOString().slice(0, 10),
           fin: item.targetAt.toISOString().slice(0, 10),
           puedeEditar: puedeEditarPlan(actor, item.team),
+          puedeCrear: puedeCrearEnPlan(actor, item.team),
         }))}
         responsables={gente.map((persona) => ({
           id: persona.id,

@@ -69,6 +69,45 @@ export function puedeEditarPlan(actor: Pick<Actor, "active" | "isAdmin" | "role"
   return rolEn(actor as Actor, team) === "LIDER"
 }
 
+type ActorPlan = Pick<Actor, "id" | "active" | "isAdmin" | "role" | "memberships">
+
+export type TareaPermiso = {
+  team: string | null
+  assigneeIds: string[]
+  createdById: string | null
+}
+
+export function puedeCrearEnPlan(actor: Pick<Actor, "active" | "isAdmin" | "role" | "memberships">, team: string | null) {
+  if (!actor.active) return false
+  if (esAdmin(actor as Actor)) return true
+  if (!team || !esTeam(team)) return false
+  const rol = rolEn(actor as Actor, team)
+  return rol === "LIDER" || rol === "AGENTE"
+}
+
+export function puedeEditarTareaPropia(actor: ActorPlan, tarea: TareaPermiso) {
+  if (!actor.active) return false
+  if (esAdmin(actor as Actor)) return true
+  if (tarea.team && esTeam(tarea.team) && rolEn(actor as Actor, tarea.team) === "LIDER") return true
+  if (tarea.createdById && tarea.createdById === actor.id) return true
+  return tarea.assigneeIds.includes(actor.id)
+}
+
+export function puedeComentarTarea(actor: ActorPlan, tarea: TareaPermiso, companeros: Iterable<string> = []) {
+  if (puedeEditarTareaPropia(actor, tarea)) return true
+  if (!actor.active) return false
+  if (tarea.team && esTeam(tarea.team)) {
+    const rol = rolEn(actor as Actor, tarea.team)
+    if (rol === "AGENTE" || rol === "LIDER") return true
+  }
+  const ids = companeros instanceof Set ? companeros : new Set(companeros)
+  return [tarea.createdById, ...tarea.assigneeIds].some((id) => Boolean(id) && id !== actor.id && ids.has(id))
+}
+
+export function puedeMarcarTarea(actor: ActorPlan, tarea: TareaPermiso) {
+  return puedeEditarTareaPropia(actor, tarea)
+}
+
 export function puedeRegistrarAvance(actorId: string, responsableId: string | null | string[], puedeEditar: boolean) {
   const ids = Array.isArray(responsableId) ? responsableId : responsableId ? [responsableId] : []
   return ids.includes(actorId) && !puedeEditar
@@ -140,6 +179,9 @@ export type FilaPlan = {
   orden: number
   puedeEditar: boolean
   puedeRegistrar: boolean
+  puedeComentar?: boolean
+  puedeCrear?: boolean
+  puedeMarcar?: boolean
   puedeEliminar?: boolean
   createdById?: string | null
   retenida?: boolean
@@ -194,6 +236,9 @@ export function presentarTarea(input: {
   orden?: number
   puedeEditar: boolean
   puedeRegistrar: boolean
+  puedeComentar?: boolean
+  puedeCrear?: boolean
+  puedeMarcar?: boolean
   puedeEliminar?: boolean
   createdById?: string | null
   observaciones?: FilaPlan["observaciones"]
@@ -244,6 +289,9 @@ export function presentarTarea(input: {
     orden: input.orden ?? 0,
     puedeEditar: input.puedeEditar,
     puedeRegistrar: input.puedeRegistrar,
+    puedeComentar: input.puedeComentar ?? input.puedeEditar,
+    puedeCrear: input.puedeCrear ?? false,
+    puedeMarcar: input.puedeMarcar ?? input.puedeEditar,
     puedeEliminar: input.puedeEliminar ?? false,
     createdById: input.createdById ?? null,
     observaciones: input.observaciones ?? [],

@@ -7,6 +7,7 @@ const ENLACES = [
   { href: "/admin/catalogos", titulo: "Catálogos", texto: "Empresas, áreas, tipos y marcas." },
   { href: "/admin/flujos", titulo: "Flujos y SLA", texto: "Estados, transiciones y tiempos de respuesta." },
   { href: "/admin/papelera", titulo: "Papelera", texto: "Proyectos y entregables eliminados." },
+  { href: "/admin/ruteo", titulo: "Ruteo", texto: "A quién llega cada empresa al radicar." },
 ]
 
 export default async function AdminPage() {

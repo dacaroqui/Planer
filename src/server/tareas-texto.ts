@@ -1,5 +1,5 @@
 import { DomainError, PermisoDenegado, type Actor } from "@/lib/domain"
-import { puedeEditarPlan } from "@/lib/plan-trabajo"
+import { puedeCrearEnPlan } from "@/lib/plan-trabajo"
 import { prisma } from "@/lib/prisma"
 import {
   LIMITE_TEXTO,
@@ -20,7 +20,7 @@ async function contextoProyecto(actor: Actor, proyectoId: string) {
     select: { id: true, name: true, team: true, leaderId: true, startsAt: true, targetAt: true },
   })
   if (!proyecto) throw new PermisoDenegado("No puede ver este proyecto.")
-  if (!puedeEditarPlan(actor, proyecto.team)) throw new PermisoDenegado("No puede crear tareas en este proyecto.")
+  if (!puedeCrearEnPlan(actor, proyecto.team)) throw new PermisoDenegado("No puede crear tareas en este proyecto.")
   const delEquipo = proyecto.team
     ? await prisma.user.findMany({
       where: { active: true, deactivatedAt: null, areaRoles: { some: { team: proyecto.team, role: { in: ["AGENTE", "LIDER"] } } } },
