@@ -20,6 +20,7 @@ import { moverEnLista, responsableInicial } from "@/lib/plan-trabajo"
 const ConservarFila = createContext<(fila: FilaPlan) => void>(() => undefined)
 const EquiposActor = createContext<string[]>([])
 import { EnlaceTarea, useCajon } from "@/components/enlace-tarea"
+import { SelectorAsignados } from "@/components/selector-asignados"
 import { EVENTO_TAREA, aplicarEnPlan } from "@/lib/cajon-tarea"
 
 type ProyectoPlan = { id: string; name: string; team: string | null; area: string; inicio: string; fin: string; puedeEditar?: boolean }
@@ -101,7 +102,7 @@ function fechaVisible(iso: string | null) {
   return anio === new Date().getFullYear() ? base : `${base} ${anio}`
 }
 
-const COLUMNAS_FILA = "20px minmax(140px,1fr) 42px 64px 68px 68px minmax(240px,1.6fr) 24px 32px 28px"
+const COLUMNAS_FILA = "20px minmax(140px,1fr) 76px 64px 68px 68px minmax(240px,1.6fr) 24px 32px 28px"
 const CLAVE_PLIEGUES = "planer-pliegues-v1"
 type Pliegues = { proyectos: string[]; entregables: string[] }
 
@@ -203,7 +204,7 @@ export function PlanCompacto({
     const persona = responsables.find((item) => item.id === elegido)
     const fila: FilaPlan = {
       id: temp, proyectoId, proyecto: proyecto.name, area: proyecto.area, team: proyecto.team,
-      actividad: titulo, responsableId: elegido || null, responsable: persona?.name || actorNombre || "Sin asignar", participantes: [],
+      actividad: titulo, responsableId: elegido || null, responsable: persona?.name || actorNombre || "Sin asignar", asignados: elegido ? [{ id: elegido, name: persona?.name || actorNombre || "Sin asignar" }] : [], participantes: [],
       estado: "PENDIENTE", bloqueo: "", notaRol: "", inicio: null, fin: null,
       inicioProyecto: proyecto.inicio, finProyecto: proyecto.fin,
       horasEstimadas: null, horasReales: null, kpiNombre: "", kpiMeta: null, kpiUnidad: "", kpiActual: null,
@@ -591,18 +592,22 @@ function Fila({
   const [nombreKpi, setNombreKpi] = useState("")
   const [metaKpi, setMetaKpi] = useState("")
   const [unidadKpi, setUnidadKpi] = useState("")
-  const [gente, setGente] = useState(false)
-  const [busca, setBusca] = useState("")
   const [borrar, setBorrar] = useState(false)
   const [estadoAbierto, setEstadoAbierto] = useState(false)
   const estadoPop = useCerrarPopover(estadoAbierto, () => setEstadoAbierto(false))
   const kpiPop = useCerrarPopover(kpi, () => { setKpi(false); setNuevoKpi(false) })
-  const gentePop = useCerrarPopover(gente, () => setGente(false))
   const [abierta, setAbierta] = useState(hijas.length > 0)
   const texto = etiquetaKpi(fila)
-  const horarioPersona = responsables.find((persona) => persona.id === fila.responsableId)?.horario || []
-  const resumenPersona = horarioPersona.length ? resumenHorario(horarioPersona) : ""
-  const avisoFin = fila.fin && horarioPersona.length && !trabajaEseDia(horarioPersona, fila.fin) ? "No trabaja este día" : ""
+  const personasFila = fila.asignados?.length ? fila.asignados : fila.responsableId ? [{ id: fila.responsableId, name: fila.responsable }] : []
+  const horarioPersona = personasFila.flatMap((persona) => responsables.find((item) => item.id === persona.id)?.horario || [])
+  const resumenPersona = personasFila.map((persona) => {
+    const horario = responsables.find((item) => item.id === persona.id)?.horario || []
+    return horario.length ? `${persona.name}: ${resumenHorario(horario)}` : ""
+  }).filter(Boolean).join(" · ")
+  const avisoFin = fila.fin && personasFila.some((persona) => {
+    const horario = responsables.find((item) => item.id === persona.id)?.horario || []
+    return horario.length > 0 && !trabajaEseDia(horario, fila.fin || "")
+  }) ? "No trabaja este día" : ""
   const textoOperacion = medidaKpi({ kpiNombre: fila.kpiOperacion, kpiActual: fila.kpiOperacionActual, kpiMeta: fila.kpiOperacionMeta, kpiUnidad: fila.kpiOperacionUnidad })
   const grupos = ordenarKpisDisponibles(fila.kpisDisponibles ?? [], proyecto.name)
   const conservar = useContext(ConservarFila)
@@ -681,25 +686,20 @@ function Fila({
           {fila.bloqueo ? <span title={fila.bloqueo} className="size-1.5 shrink-0 rounded-full bg-red-700" /> : null}
           {fila.invitacionPendiente ? <span data-testid="invitacion-pendiente" className="shrink-0 rounded bg-amber-50 px-1 text-[10px] font-medium text-amber-800">invitación pendiente</span> : null}
         </span>
-        <span ref={(nodo) => { gentePop.caja.current = nodo }} className="relative">
-          <span className="flex items-center">
-            <button ref={gentePop.disparador} type="button" aria-label={`Responsable ${fila.responsable}${fila.invitacionPendiente ? ", invitación pendiente" : ""}`} title={fila.invitacionPendiente ? `${fila.responsable} · invitación pendiente` : fila.responsable} onClick={() => setGente((valor) => !valor)}><Avatar nombre={fila.responsableId || fila.invitacionPendiente ? fila.responsable : "?"} /></button>
-            {horarioPersona.length ? (
-              <span className="group/hora relative flex h-full items-center">
-                <span tabIndex={0} title={resumenPersona} aria-label={`Horario de ${fila.responsable}`} className="inline-flex text-[#667085]"><ClockIcon className="size-3" /></span>
-                <span className="pointer-events-none absolute bottom-full left-0 z-30 mb-1 hidden whitespace-nowrap rounded bg-[#15122A] px-2 py-1 text-[10px] text-white group-hover/hora:block group-focus-within/hora:block">{resumenPersona}</span>
-              </span>
-            ) : null}
-          </span>
-          {gente ? (
-            <span className="absolute left-0 z-30 mt-1 grid w-52 rounded-md border border-[#E4E7EC] bg-white p-1 text-xs shadow">
-              <input autoFocus aria-label="Buscar responsable" value={busca} onChange={(event) => setBusca(event.target.value)} placeholder="Buscar" className="mb-1 h-7 rounded border border-[#E4E7EC] px-2" />
-              <button type="button" className="rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setGente(false); void guardar({ responsableId: null, responsable: "Sin asignar" }, { id: fila.id, assigneeId: null }) }}>Sin asignar</button>
-              {responsables.filter((persona) => !proyecto.team || persona.teams.includes(proyecto.team) || persona.teams.some((equipo) => equiposActor.includes(equipo)) || persona.id === fila.responsableId).filter((persona) => persona.name.toLowerCase().includes(busca.trim().toLowerCase())).map((persona) => (
-                <button type="button" key={persona.id} className="flex items-center gap-2 rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setGente(false); void guardar({ responsableId: persona.id, responsable: persona.name }, { id: fila.id, assigneeId: persona.id }) }}>
-                  <Avatar nombre={persona.name} /> {persona.name}
-                </button>
-              ))}
+        <span className="flex items-center">
+          <SelectorAsignados
+            etiqueta={`Responsables: ${personasFila.map((persona) => persona.name).join(", ") || "Sin asignar"}`}
+            asignados={personasFila}
+            opciones={responsables.filter((persona) => !proyecto.team || persona.teams.includes(proyecto.team) || persona.teams.some((equipo) => equiposActor.includes(equipo)) || personasFila.some((actual) => actual.id === persona.id)).map((persona) => ({ id: persona.id, name: persona.name }))}
+            onGuardar={(ids) => {
+              const personas = ids.map((id) => responsables.find((persona) => persona.id === id)).filter((persona): persona is ResponsablePlan => Boolean(persona)).map((persona) => ({ id: persona.id, name: persona.name }))
+              void guardar({ responsableId: personas[0]?.id ?? null, responsable: personas.map((persona) => persona.name).join(", ") || "Sin asignar", asignados: personas }, { id: fila.id, assigneeIds: ids })
+            }}
+          />
+          {horarioPersona.length ? (
+            <span className="group/hora relative flex h-full items-center">
+              <span tabIndex={0} title={resumenPersona} aria-label={`Horario de ${fila.responsable}`} className="inline-flex text-[#667085]"><ClockIcon className="size-3" /></span>
+              <span className="pointer-events-none absolute bottom-full left-0 z-30 mb-1 hidden whitespace-nowrap rounded bg-[#15122A] px-2 py-1 text-[10px] text-white group-hover/hora:block group-focus-within/hora:block">{resumenPersona}</span>
             </span>
           ) : null}
         </span>

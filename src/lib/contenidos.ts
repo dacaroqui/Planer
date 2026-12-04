@@ -17,6 +17,7 @@ export type FilaContenido = {
   estado: EstadoTareaPlan
   responsableId: string | null
   responsable: string
+  asignados?: { id: string; name: string }[]
   invitacionPendiente?: boolean
   responsablePendienteEmail?: string | null
   puedeEditar: boolean

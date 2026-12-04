@@ -60,7 +60,7 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId, proye
     const fecha = fechaDe(fila)
     if (fecha < lunes || fecha > domingo) return false
     if (frente && fila.frente !== frente) return false
-    if (persona && fila.responsableId !== persona) return false
+    if (persona && fila.responsableId !== persona && !(fila.asignados ?? []).some((item) => item.id === persona)) return false
     if (tipo && fila.tipo !== tipo) return false
     if (canal && fila.canal !== canal) return false
     if (estado === "hecho" && fila.estado !== "HECHA") return false
@@ -106,7 +106,7 @@ export function ContenidosVista({ filas: iniciales, responsables, actorId, proye
     void guardarCeldaAction({ id: fila.tareaId, status: siguiente }).then((resultado) => { if (!resultado.ok) { toast.error(resultado.error); actualizar(fila.tareaId, { estado: fila.estado }) } })
   }
   const enSemana = filas.filter((fila) => { const fecha = fechaDe(fila); return fecha >= lunes && fecha <= domingo })
-  const dePersona = persona ? enSemana.filter((fila) => fila.responsableId === persona) : enSemana
+  const dePersona = persona ? enSemana.filter((fila) => fila.responsableId === persona || (fila.asignados ?? []).some((item) => item.id === persona)) : enSemana
   const referencia = enSemana.map((fila) => fila.fechaEntrega).sort().at(-1) || lunes
   const mes = new Intl.DateTimeFormat("es-CO", { month: "long", timeZone: "America/Bogota" }).format(new Date(`${referencia}T12:00:00Z`))
   const tarjetas = tarjetasPersona(dePersona, hoy, habiles)
@@ -313,8 +313,10 @@ function semanaInicial(filas: FilaContenido[]) {
 function tarjetasPersona(filas: FilaContenido[], hoy: string, habiles: number) {
   const mapa = new Map<string, { clave: string; nombre: string; hoyHechos: number; hoyMeta: number; semanaHechos: number; semanaMeta: number; publicadas: number; pendiente: boolean }>()
   for (const fila of filas) {
-    const clave = fila.responsableId || fila.responsablePendienteEmail || fila.responsable
-    const actual = mapa.get(clave) || { clave, nombre: fila.responsable, hoyHechos: 0, hoyMeta: fila.videosPorDia || 3, semanaHechos: 0, semanaMeta: (fila.videosPorDia || 3) * habiles, publicadas: 0, pendiente: Boolean(fila.invitacionPendiente) }
+    const personas = fila.asignados?.length ? fila.asignados : [{ id: fila.responsableId || fila.responsablePendienteEmail || fila.responsable, name: fila.responsable }]
+    for (const persona of personas) {
+    const clave = persona.id
+    const actual = mapa.get(clave) || { clave, nombre: persona.name, hoyHechos: 0, hoyMeta: fila.videosPorDia || 3, semanaHechos: 0, semanaMeta: (fila.videosPorDia || 3) * habiles, publicadas: 0, pendiente: Boolean(fila.invitacionPendiente) }
     if (fila.tipo === "Video" && fila.estado === "HECHA") {
       actual.semanaHechos += 1
       if (fila.fechaEntrega === hoy) actual.hoyHechos += 1
@@ -324,6 +326,7 @@ function tarjetasPersona(filas: FilaContenido[], hoy: string, habiles: number) {
     actual.semanaMeta = (fila.videosPorDia || 3) * habiles
     actual.pendiente = actual.pendiente || Boolean(fila.invitacionPendiente)
     mapa.set(clave, actual)
+    }
   }
   return [...mapa.values()]
 }

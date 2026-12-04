@@ -107,6 +107,7 @@ model User {
   audits        AuditLog[]
   ledProjects   Proyecto[]     @relation("ProjectLeader")
   assignedTasks Tarea[]        @relation("TaskAssignee")
+  asignaciones  TareaAsignacion[]
   createdTasks  Tarea[]        @relation("TaskCreator")
   ultimasPublicas Request[]    @relation("LastPublic")
   growthExperimentos GrowthExperimento[] @relation("GrowthOwner")
@@ -357,6 +358,7 @@ model Tarea {
   adjuntos        TareaAdjunto[]
   historial       TareaHistorial[]
   contenido       ContenidoPieza?
+  asignados       TareaAsignacion[]
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
@@ -368,6 +370,18 @@ model Tarea {
   @@index([assigneeId, createdAt])
   @@index([assigneeId, completedAt])
   @@index([experimentoId])
+}
+
+model TareaAsignacion {
+  id      String @id @default(cuid())
+  tareaId String
+  tarea   Tarea  @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orden   Int    @default(0)
+
+  @@unique([tareaId, userId])
+  @@index([userId])
 }
 
 model EntregableObservacion {

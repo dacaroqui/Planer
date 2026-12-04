@@ -69,8 +69,9 @@ export function puedeEditarPlan(actor: Pick<Actor, "active" | "isAdmin" | "role"
   return rolEn(actor as Actor, team) === "LIDER"
 }
 
-export function puedeRegistrarAvance(actorId: string, responsableId: string | null, puedeEditar: boolean) {
-  return Boolean(responsableId) && responsableId === actorId && !puedeEditar
+export function puedeRegistrarAvance(actorId: string, responsableId: string | null | string[], puedeEditar: boolean) {
+  const ids = Array.isArray(responsableId) ? responsableId : responsableId ? [responsableId] : []
+  return ids.includes(actorId) && !puedeEditar
 }
 
 export function puedeEliminarActividad(
@@ -111,6 +112,7 @@ export type FilaPlan = {
   actividad: string
   responsableId: string | null
   responsable: string
+  asignados?: { id: string; name: string }[]
   invitacionPendiente?: boolean
   responsablePendienteEmail?: string | null
   participantes: string[]
@@ -166,6 +168,7 @@ export function presentarTarea(input: {
   fechaInicio: Date | null
   assigneeId: string | null
   assigneeName: string | null
+  asignados?: { id: string; name: string }[]
   responsablePendienteEmail?: string | null
   responsablePendienteNombre?: string | null
   proyectoId: string
@@ -211,9 +214,10 @@ export function presentarTarea(input: {
     area: etiquetaArea(input.team, input.description),
     team: input.team,
     actividad: parsed.titulo,
-    responsableId: input.assigneeId,
-    responsable: input.assigneeName || input.responsablePendienteNombre || (input.responsablePendienteEmail ? "Invitación pendiente" : "Sin asignar"),
-    invitacionPendiente: Boolean(!input.assigneeId && input.responsablePendienteEmail),
+    responsableId: input.asignados?.[0]?.id ?? input.assigneeId,
+    responsable: input.asignados?.map((persona) => persona.name).join(", ") || input.assigneeName || input.responsablePendienteNombre || (input.responsablePendienteEmail ? "Invitación pendiente" : "Sin asignar"),
+    asignados: input.asignados ?? (input.assigneeId ? [{ id: input.assigneeId, name: input.assigneeName || "Sin asignar" }] : []),
+    invitacionPendiente: Boolean(!input.assigneeId && !(input.asignados?.length) && input.responsablePendienteEmail),
     responsablePendienteEmail: input.assigneeId ? null : (input.responsablePendienteEmail || null),
     participantes: guardados.length ? guardados : parsed.participantes.length ? parsed.participantes : delRol,
     estado: input.status,
@@ -316,15 +320,16 @@ export function filtrarPlan(filas: FilaPlan[], filtros: FiltrosPlan) {
     if (filtros.area && fila.team !== filtros.area && fila.area !== filtros.area) return false
     if (filtros.estado && fila.estado !== filtros.estado) return false
     if (filtros.proyecto && fila.proyectoId !== filtros.proyecto && fila.proyecto !== filtros.proyecto) return false
-    if (filtros.sinAsignar && (fila.responsableId || fila.invitacionPendiente)) return false
+    const asignados = fila.asignados?.length ? fila.asignados : fila.responsableId ? [{ id: fila.responsableId, name: fila.responsable }] : []
+    if (filtros.sinAsignar && (asignados.length > 0 || fila.invitacionPendiente)) return false
     if (filtros.bloqueadas && !fila.bloqueo) return false
     if (persona) {
-      const porId = fila.responsableId === filtros.persona
-      const porNombre = fila.responsable.toLowerCase() === persona || fila.participantes.some((item) => item.toLowerCase() === persona)
+      const porId = asignados.some((item) => item.id === filtros.persona)
+      const porNombre = asignados.some((item) => item.name.toLowerCase() === persona) || fila.responsable.toLowerCase() === persona || fila.participantes.some((item) => item.toLowerCase() === persona)
       if (!porId && !porNombre) return false
     }
     if (q) {
-      const texto = [fila.proyecto, fila.area, fila.actividad, fila.responsable, fila.bloqueo, fila.notaRol, ...fila.participantes].join(" ").toLowerCase()
+      const texto = [fila.proyecto, fila.area, fila.actividad, fila.responsable, fila.bloqueo, fila.notaRol, ...fila.participantes, ...asignados.map((item) => item.name)].join(" ").toLowerCase()
       if (!texto.includes(q)) return false
     }
     return true

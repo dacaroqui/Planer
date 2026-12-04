@@ -82,14 +82,11 @@ export async function listarPersonas(
     }),
     prisma.tarea.findMany({
       where: {
-        assigneeId: { in: ids },
         status: { not: "HECHA" },
-        ...(filtros.espacio ? {
-          OR: [
-            { request: { empresaId: filtros.espacio } },
-            { project: { empresaId: filtros.espacio } },
-          ],
-        } : {}),
+        AND: [
+          { OR: [{ assigneeId: { in: ids } }, { asignados: { some: { userId: { in: ids } } } }] },
+          ...(filtros.espacio ? [{ OR: [{ request: { empresaId: filtros.espacio } }, { project: { empresaId: filtros.espacio } }] }] : []),
+        ],
       },
       select: {
         id: true,
@@ -97,6 +94,7 @@ export async function listarPersonas(
         status: true,
         dueDate: true,
         assigneeId: true,
+        asignados: { select: { userId: true } },
         request: { select: { code: true } },
       },
     }),
@@ -104,7 +102,7 @@ export async function listarPersonas(
   ])
   const filas = usuarios.map((usuario) => {
     const suyos = requerimientos.filter((item) => item.assigneeId === usuario.id)
-    const susTareas = tareas.filter((item) => item.assigneeId === usuario.id)
+    const susTareas = tareas.filter((item) => item.assigneeId === usuario.id || item.asignados.some((asignado) => asignado.userId === usuario.id))
     const items: ItemPersona[] = [
       ...suyos.map((item) => {
         const sla = evaluarSla(item)

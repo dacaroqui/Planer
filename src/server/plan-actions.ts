@@ -149,6 +149,7 @@ export async function guardarCeldaAction(input: {
   title?: string
   status?: string
   assigneeId?: string | null
+  assigneeIds?: string[] | null
   bloqueo?: string | null
   participantes?: string | null
   fechaInicio?: string | null
@@ -174,6 +175,7 @@ export async function guardarCeldaAction(input: {
       title: input.title,
       status: ESTADOS_TAREA.includes(input.status as EstadoTareaPlan) ? input.status as EstadoTareaPlan : undefined,
       assigneeId: input.assigneeId,
+      assigneeIds: input.assigneeIds,
       bloqueo: input.bloqueo,
       participantes: input.participantes,
       fechaInicio: input.fechaInicio,

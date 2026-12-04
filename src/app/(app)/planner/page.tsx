@@ -70,6 +70,7 @@ export default async function PlannerPage({
           status: tarea.status,
           assignee: tarea.assignee?.name ?? "Sin responsable",
           assigneeId: tarea.assigneeId ?? "",
+          asignados: tarea.asignados.map((item) => ({ id: item.user.id, name: item.user.name })),
           dueDate: isoFecha(tarea.dueDate),
           fechaInicio: isoFecha(tarea.fechaInicio),
           horasEstimadas: tarea.horasEstimadas == null ? null : Number(tarea.horasEstimadas),

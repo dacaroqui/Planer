@@ -65,6 +65,10 @@ describe("plan de trabajo", () => {
     expect(filtrarPlan(filas, { proyecto: "p-b" }).map((item) => item.id)).toEqual(["b"])
     expect(filtrarPlan(filas, { sinAsignar: true }).map((item) => item.id)).toEqual(["a", "c"])
     expect(filtrarPlan(filas, { bloqueadas: true }).map((item) => item.id)).toEqual(["b"])
+    const compartida = { ...filas[1], asignados: [{ id: "u1", name: "Valeria" }, { id: "u2", name: "Hugo" }], responsable: "Valeria, Hugo", responsableId: "u1" }
+    expect(filtrarPlan([compartida], { persona: "u2" }).map((item) => item.id)).toEqual(["b"])
+    expect(filtrarPlan([compartida], { persona: "hugo" }).map((item) => item.id)).toEqual(["b"])
+    expect(filtrarPlan([compartida], { sinAsignar: true })).toEqual([])
     expect(filtrarPlan(filas, { q: "repo" }).map((item) => item.id)).toEqual(["c"])
     expect(transicionTareaValida("PENDIENTE", "HECHA")).toBe(true)
     expect(transicionTareaValida("PENDIENTE", "EN_CURSO")).toBe(true)
@@ -201,6 +205,17 @@ describe("texto del KPI", () => {
     expect(plan.cumplimiento).toBe(33)
     expect(plan.estimadas).toBe(8)
     expect(plan.reales).toBe(3)
+  })
+})
+
+describe("migración de asignados", () => {
+  it("copia el responsable actual y no borra assigneeId", () => {
+    const sql = readFileSync("prisma/migrations/20261204180000_tarea_asignados/migration.sql", "utf8")
+    expect(sql).toContain('INSERT INTO "TareaAsignacion"')
+    expect(sql).toContain('"assigneeId"')
+    expect(sql).toContain("ON CONFLICT")
+    expect(sql.toLowerCase()).not.toContain("drop ")
+    expect(sql.toLowerCase()).not.toContain("delete from")
   })
 })
 

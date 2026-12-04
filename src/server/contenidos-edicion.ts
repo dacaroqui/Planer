@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma"
 import { urlPublica } from "@/lib/contenidos"
 import { redDeUrl } from "@/lib/fecha-es"
 import { listarProyectos } from "@/server/proyectos"
+import { sincronizarAsignados } from "@/server/asignados"
 
 function fechaValida(iso: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) throw new DomainError("La fecha no es válida.")
@@ -29,11 +30,11 @@ async function proyectoVisible(actor: Actor, proyectoId: string) {
 async function piezaGestionable(actor: Actor, tareaId: string) {
   const pieza = await prisma.contenidoPieza.findUnique({
     where: { tareaId },
-    include: { tarea: { include: { project: true, assignee: { select: { id: true, name: true } } } } },
+    include: { tarea: { include: { project: true, assignee: { select: { id: true, name: true } }, asignados: { select: { userId: true } } } } },
   })
   if (!pieza?.tarea.projectId || !pieza.tarea.project) throw new DomainError("La pieza no existe.")
   await proyectoVisible(actor, pieza.tarea.projectId)
-  const dueno = esAdmin(actor) || pieza.tarea.assigneeId === actor.id || pieza.tarea.createdById === actor.id
+  const dueno = esAdmin(actor) || pieza.tarea.assigneeId === actor.id || pieza.tarea.asignados.some((item) => item.userId === actor.id) || pieza.tarea.createdById === actor.id
   if (!dueno) throw new PermisoDenegado("Solo un administrador o el responsable edita esta pieza.")
   return pieza
 }
@@ -70,6 +71,7 @@ export async function crearPiezaContenido(actor: Actor, input: { proyectoId: str
     },
     include: { contenido: true, assignee: { select: { name: true } } },
   })
+  await sincronizarAsignados(tarea.id, [responsable.id])
   await anotar(tarea.id, actor.id, [{ campo: "creacion", valorAnterior: "", valorNuevo: titulo }])
   return {
     tareaId: tarea.id,
@@ -130,7 +132,7 @@ export async function reasignarPieza(actor: Actor, input: { tareaId: string; res
   const anterior = pieza.tarea.assignee?.name || "Sin asignar"
   const nuevo = responsable?.name || "Sin asignar"
   if (anterior === nuevo && pieza.tarea.assigneeId === (responsable?.id || null)) return { responsableId: responsable?.id || null, responsable: nuevo }
-  await prisma.tarea.update({ where: { id: pieza.tareaId }, data: { assigneeId: responsable?.id || null } })
+  await sincronizarAsignados(pieza.tareaId, responsable ? [responsable.id] : [])
   await anotar(pieza.tareaId, actor.id, [{ campo: "responsable", valorAnterior: anterior, valorNuevo: nuevo }])
   return { responsableId: responsable?.id || null, responsable: nuevo }
 }

@@ -16,7 +16,7 @@ export async function listarPlanner(
       ? { OR: [{ projectId: filtros.projectId }, { experimentoId: { not: null } }] }
       : { projectId: filtros.projectId })
   }
-  if (filtros.assigneeId) and.push({ assigneeId: filtros.assigneeId })
+  if (filtros.assigneeId) and.push({ OR: [{ assigneeId: filtros.assigneeId }, { asignados: { some: { userId: filtros.assigneeId } } }] })
   if (filtros.empresaId) {
     and.push({
       OR: [
@@ -44,6 +44,7 @@ export async function listarPlanner(
         },
         { assigneeId: { in: gente } },
         { createdById: { in: gente } },
+        { asignados: { some: { userId: { in: gente } } } },
       ],
     })
   }
@@ -51,6 +52,7 @@ export async function listarPlanner(
     where: { AND: and },
     include: {
       assignee: true,
+      asignados: { orderBy: { orden: "asc" }, include: { user: { select: { id: true, name: true } } } },
       project: { include: { empresa: true } },
       request: true,
       experimento: { select: { id: true, nombre: true } },

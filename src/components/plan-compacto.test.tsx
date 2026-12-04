@@ -156,9 +156,10 @@ describe("estado de la actividad", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Inicio" })[0])
     fireEvent.click(screen.getByRole("button", { name: "Quitar inicio" }))
     expect(guardarCeldaAction).toHaveBeenCalledWith({ id: "t1", fechaInicio: null })
-    fireEvent.click(screen.getAllByRole("button", { name: "Responsable Sin asignar" })[0])
+    fireEvent.click(screen.getAllByRole("button", { name: "Responsables: Sin asignar" })[0])
     fireEvent.click(screen.getByRole("button", { name: "Valeria Ejemplo" }))
-    expect(guardarCeldaAction).toHaveBeenCalledWith({ id: "t1", assigneeId: "u1" })
+    fireEvent.click(screen.getByRole("button", { name: "Guardar responsables" }))
+    expect(guardarCeldaAction).toHaveBeenCalledWith({ id: "t1", assigneeIds: ["u1"] })
     fireEvent.keyDown(screen.getByRole("button", { name: "Arrastrar Edición" }), { key: "ArrowUp" })
     expect(reordenarPlanAction).toHaveBeenCalled()
     fireEvent.click(screen.getByRole("button", { name: "Eliminar Parrilla" }))
@@ -192,7 +193,7 @@ describe("estado de la actividad", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "KPI de éxito" })[0])
     fireEvent.mouseDown(document.body)
     expect(screen.queryByRole("listbox", { name: "Elegir KPI" })).toBeNull()
-    const responsable = screen.getAllByRole("button", { name: "Responsable Sin asignar" })[0]
+    const responsable = screen.getAllByRole("button", { name: "Responsables: Sin asignar" })[0]
     fireEvent.click(responsable)
     expect(screen.getByLabelText("Buscar responsable")).toBeTruthy()
     fireEvent.keyDown(document, { key: "Escape" })

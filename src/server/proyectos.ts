@@ -6,6 +6,7 @@ import { agruparTareas, avanceProyecto, avanceRequerimiento, tareaVencida } from
 import { DomainError, PermisoDenegado, TERMINAL_STATUSES, type Actor, type TeamName } from "@/lib/domain"
 import { esAdmin, puedeAdministrar, puedeAsignar, puedeAutoasignarse, puedeRadicar, puedeVer, rolEn } from "@/lib/permissions"
 import { tareaDeEquipo } from "@/lib/equipo-vista"
+import { sincronizarAsignados } from "@/server/asignados"
 import { idsDelEquipo } from "@/server/equipo"
 import { transicionTareaValida } from "@/lib/plan-trabajo"
 import { ZONE } from "@/lib/time"
@@ -58,7 +59,7 @@ export function puedeVerProyecto(
   proyecto: {
     team: TeamName | null
     requests?: { team: TeamName; requesterId: string }[]
-    tasks?: { assigneeId?: string | null; createdById?: string | null }[]
+    tasks?: { assigneeId?: string | null; createdById?: string | null; asignados?: { userId: string }[] }[]
   },
   companeros: Set<string> = new Set([actor.id]),
 ) {
@@ -332,6 +333,7 @@ export async function guardarTarea(
       },
     })
   }
+  if (!existente && tarea.assigneeId) await sincronizarAsignados(tarea.id, [tarea.assigneeId])
   return tarea
 }
 
@@ -368,7 +370,7 @@ export async function listarProyectos(actor: Actor, empresaId?: string, companer
       empresa: true,
       leader: true,
       requests: { select: { id: true, status: true, team: true, requesterId: true } },
-      tasks: { select: { id: true, status: true, dueDate: true, parentId: true, assigneeId: true, createdById: true } },
+      tasks: { select: { id: true, status: true, dueDate: true, parentId: true, assigneeId: true, createdById: true, asignados: { select: { userId: true } } } },
     },
     orderBy: [{ orden: "asc" }, { name: "asc" }],
   })
@@ -397,6 +399,7 @@ export async function detalleProyecto(actor: Actor, id: string) {
       tasks: {
         include: {
           assignee: true,
+          asignados: { select: { userId: true } },
           request: true,
           enlaces: { orderBy: { createdAt: "asc" } },
           adjuntos: { select: { id: true, nombre: true }, orderBy: { createdAt: "asc" } },

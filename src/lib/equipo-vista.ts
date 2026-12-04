@@ -13,6 +13,11 @@ export function proyectoDelEquipo(actor: Actor, team: string | null) {
   return Boolean(team && equiposOperativos(actor).includes(team as TeamName))
 }
 
-export function tareaDeEquipo(tarea: { assigneeId?: string | null; createdById?: string | null }, companeros: Set<string>) {
-  return Boolean((tarea.assigneeId && companeros.has(tarea.assigneeId)) || (tarea.createdById && companeros.has(tarea.createdById)))
+export function tareaDeEquipo(tarea: { assigneeId?: string | null; createdById?: string | null; asignados?: { userId?: string; id?: string }[] }, companeros: Set<string>) {
+  if (tarea.createdById && companeros.has(tarea.createdById)) return true
+  if (tarea.assigneeId && companeros.has(tarea.assigneeId)) return true
+  return (tarea.asignados ?? []).some((item) => {
+    const id = item.userId || item.id
+    return Boolean(id && companeros.has(id))
+  })
 }

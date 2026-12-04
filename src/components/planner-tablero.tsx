@@ -6,7 +6,6 @@ import Link from "next/link"
 import { CheckIcon, InfoIcon, Link2Icon, ListIcon, PlusIcon } from "lucide-react"
 import { toast } from "sonner"
 import { FiltrosPlanner } from "@/components/planner-filtros"
-import { Avatar } from "@/components/iconos-planer"
 import { eliminarTareaAction, guardarTareaAction } from "@/server/actions"
 import { textoEliminar } from "@/lib/eliminar"
 import { Button } from "@/components/ui/button"
@@ -15,6 +14,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input"
 import { CampoFecha } from "@/components/campo-fecha"
 import { EnlaceTarea, useCajon } from "@/components/enlace-tarea"
+import { SelectorAsignados } from "@/components/selector-asignados"
+import { guardarCeldaAction } from "@/server/plan-actions"
 import { EVENTO_TAREA } from "@/lib/cajon-tarea"
 import { Elegir } from "@/components/ui/elegir"
 import { TEAM_LABEL, TEAMS, type TeamName } from "@/lib/domain"
@@ -42,6 +43,7 @@ export type TareaPlanner = {
   status: Estado
   assignee: string
   assigneeId: string
+  asignados?: { id: string; name: string }[]
   dueDate: string | null
   fechaInicio?: string | null
   horasEstimadas?: number | null
@@ -105,7 +107,7 @@ export function PlannerVista({
   const texto = buscar.trim().toLowerCase()
   const visibles = vista.filter((tarea) => {
     if (texto && !tarea.title.toLowerCase().includes(texto)) return false
-    if (responsable && tarea.assigneeId !== responsable) return false
+    if (responsable && tarea.assigneeId !== responsable && !(tarea.asignados ?? []).some((persona) => persona.id === responsable)) return false
     if (estado && tarea.status !== estado) return false
     if (soloSinAsociar && !tarea.sinAsociar) return false
     if (soloVencidas && !tarea.vencida) return false
@@ -124,6 +126,7 @@ export function PlannerVista({
         ...(typeof cambio.status === "string" ? { status: cambio.status as Estado } : {}),
         ...(typeof cambio.responsable === "string" ? { assignee: cambio.responsable } : {}),
         ...(cambio.assigneeId !== undefined ? { assigneeId: String(cambio.assigneeId || "") } : {}),
+        ...(Array.isArray(cambio.asignados) ? { asignados: cambio.asignados as { id: string; name: string }[] } : {}),
       } : tarea))
     }
     window.addEventListener(EVENTO_TAREA, oir)
@@ -305,8 +308,15 @@ export function PlannerVista({
                         <span className="inline-flex items-center gap-1 tabular-nums"><ListIcon className="size-3" /> {tarea.hechas}/{tarea.total}</span>
                       </div>
                       <p className="mt-3 inline-flex items-center gap-2 text-xs">
-                        <Avatar nombre={tarea.assignee} />
-                        <span>{tarea.assignee}</span>
+                        <SelectorAsignados
+                          etiqueta={`Responsables de ${tarea.title}`}
+                          asignados={tarea.asignados?.length ? tarea.asignados : tarea.assigneeId ? [{ id: tarea.assigneeId, name: tarea.assignee }] : []}
+                          opciones={responsables.map((persona) => ({ id: persona.id, name: persona.name }))}
+                          onGuardar={(ids) => {
+                            const personas = ids.map((id) => responsables.find((persona) => persona.id === id)).filter((persona): persona is { id: string; name: string } => Boolean(persona))
+                            void guardarCeldaAction({ id: tarea.id, assigneeIds: ids }).then(() => setVista((lista) => lista.map((item) => item.id === tarea.id ? { ...item, assigneeId: personas[0]?.id ?? "", assignee: personas.map((persona) => persona.name).join(", ") || "Sin responsable", asignados: personas } : item)))
+                          }}
+                        />
                         {tarea.status === "HECHA" ? <CheckIcon className="size-3.5 text-[#16A34A]" aria-label="Hecha" /> : null}
                       </p>
                     </article>
@@ -370,10 +380,15 @@ export function PlannerVista({
                 <select name="status" aria-label="Estado" defaultValue={editando.status} className="h-10 rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm">
                   {COLUMNAS.map((columna) => <option key={columna.key} value={columna.key}>{columna.label}</option>)}
                 </select>
-                <select name="assigneeId" aria-label="Responsable de la tarea" defaultValue={editando.assigneeId} className="h-10 rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm">
-                  <option value="">Sin responsable</option>
-                  {responsables.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                </select>
+                <SelectorAsignados
+                  etiqueta="Responsables de la tarea"
+                  asignados={editando.asignados?.length ? editando.asignados : editando.assigneeId ? [{ id: editando.assigneeId, name: editando.assignee }] : []}
+                  opciones={responsables.map((item) => ({ id: item.id, name: item.name }))}
+                  onGuardar={(ids) => {
+                    const personas = ids.map((id) => responsables.find((persona) => persona.id === id)).filter((persona): persona is { id: string; name: string } => Boolean(persona))
+                    void guardarCeldaAction({ id: editando.id, assigneeIds: ids }).then(() => setVista((lista) => lista.map((item) => item.id === editando.id ? { ...item, assigneeId: personas[0]?.id ?? "", assignee: personas.map((persona) => persona.name).join(", ") || "Sin responsable", asignados: personas } : item)))
+                  }}
+                />
                 <CampoFecha name="fechaInicio" aria-label="Fecha de inicio" defaultValue={editando.fechaInicio ?? ""} />
                 <CampoFecha name="dueDate" aria-label="Fecha de fin" defaultValue={editando.dueDate ?? ""} />
                 <Input name="horasEstimadas" inputMode="decimal" aria-label="Horas estimadas" defaultValue={editando.horasEstimadas ?? ""} placeholder="Horas estimadas" />

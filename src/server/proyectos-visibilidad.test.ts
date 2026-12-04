@@ -3,7 +3,8 @@ import { prisma } from "@/lib/prisma"
 import { PermisoDenegado } from "@/lib/domain"
 import { toActor } from "@/lib/actor"
 import { detalleProyecto, listarProyectos } from "@/server/proyectos"
-import { listarPlan, obtenerTareaDetalle } from "@/server/plan-trabajo"
+import { listarPlan, obtenerTareaDetalle, editarFilaPlan, eliminarActividadPlan } from "@/server/plan-trabajo"
+import { sincronizarAsignados } from "@/server/asignados"
 
 const SUFIJO = ".verproyecto@cifes.edu.co"
 
@@ -148,5 +149,40 @@ describe("visibilidad de proyectos sin requerimientos", () => {
     await expect(editarFilaPlan(hugo.actor, { id: delDueno.id, status: "EN_CURSO" })).rejects.toBeInstanceOf(PermisoDenegado)
     await expect(eliminarActividadPlan(hugo.actor, { id: delDueno.id, subtareas: "soltar" })).rejects.toBeInstanceOf(PermisoDenegado)
     expect((await listarPlan(duenoActor)).map((fila) => fila.id)).toEqual(expect.arrayContaining([delDueno.id, delAjeno.id]))
+  })
+
+  it("copia el responsable a la tabla nueva y trata a cada asignado como responsable", async () => {
+    const hugo = await persona("Hugo Doble", "AGENTE", "DESARROLLO")
+    const ana = await persona("Ana Doble", "AGENTE", "DESARROLLO")
+    const ajeno = await persona("Ajeno Doble", "AGENTE", "MARKETING")
+    const marca = Date.now()
+    const empresa = await prisma.empresa.create({ data: { name: `Empresa ver proyecto doble ${marca}` } })
+    const proyecto = await prisma.proyecto.create({
+      data: { name: `Pieza doble ${marca}`, team: "MARKETING", empresaId: empresa.id, leaderId: ajeno.id, startsAt: new Date("2026-11-01"), targetAt: new Date("2026-12-31") },
+    })
+    const tarea = await prisma.tarea.create({ data: { title: `Compartida ${marca}`, projectId: proyecto.id, createdById: ajeno.id, assigneeId: ajeno.id, status: "PENDIENTE" } })
+    await prisma.$executeRaw`
+      INSERT INTO "TareaAsignacion" ("id", "tareaId", "userId", "orden")
+      SELECT 'asg_' || "id", "id", "assigneeId", 0 FROM "Tarea"
+      WHERE "id" = ${tarea.id} AND "assigneeId" IS NOT NULL
+      ON CONFLICT ("tareaId", "userId") DO NOTHING
+    `
+    expect(await prisma.tareaAsignacion.findMany({ where: { tareaId: tarea.id }, select: { userId: true } })).toEqual([{ userId: ajeno.id }])
+    expect((await prisma.tarea.findUnique({ where: { id: tarea.id } }))?.assigneeId).toBe(ajeno.id)
+    await sincronizarAsignados(tarea.id, [ajeno.id, hugo.id])
+    const fila = (await listarPlan(hugo.actor)).find((item) => item.id === tarea.id)
+    expect(fila?.asignados?.map((item) => item.id)).toEqual([ajeno.id, hugo.id])
+    expect(fila?.puedeEditar).toBe(false)
+    expect(fila?.puedeEliminar).toBe(false)
+    expect(fila?.puedeRegistrar).toBe(true)
+    await editarFilaPlan(hugo.actor, { id: tarea.id, kpiActual: "3" })
+    expect(Number((await prisma.tarea.findUnique({ where: { id: tarea.id } }))?.kpiActual)).toBe(3)
+    await expect(editarFilaPlan(hugo.actor, { id: tarea.id, status: "EN_CURSO" })).rejects.toBeInstanceOf(PermisoDenegado)
+    await expect(eliminarActividadPlan(hugo.actor, { id: tarea.id, subtareas: "soltar" })).rejects.toBeInstanceOf(PermisoDenegado)
+    expect((await listarPlan(ana.actor)).map((item) => item.id)).toContain(tarea.id)
+    const sola = await prisma.tarea.create({ data: { title: `Solo ajena ${marca}`, projectId: proyecto.id, createdById: ajeno.id, assigneeId: ajeno.id, status: "PENDIENTE" } })
+    expect((await listarPlan(hugo.actor)).map((item) => item.id)).not.toContain(sola.id)
+    expect((await obtenerTareaDetalle(hugo.actor, tarea.id))?.asignados?.map((item) => item.id)).toEqual([ajeno.id, hugo.id])
+    await expect(obtenerTareaDetalle(hugo.actor, sola.id)).rejects.toBeInstanceOf(PermisoDenegado)
   })
 })

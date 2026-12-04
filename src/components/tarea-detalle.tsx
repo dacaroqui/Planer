@@ -18,6 +18,7 @@ import { textoHistorial } from "@/lib/tarea-historial"
 import { tiempoRelativo } from "@/lib/planer-ui"
 import { EVENTO_TAREA, hrefVolver, leerOrigen } from "@/lib/cajon-tarea"
 import { SeccionSegura } from "@/components/seccion-segura"
+import { SelectorAsignados } from "@/components/selector-asignados"
 import { crearEnlaceAction, crearObservacionAction, eliminarEnlaceAction, eliminarEvidenciaAction, eliminarObservacionAction, guardarCeldaAction } from "@/server/plan-actions"
 
 export type EvidenciaVista = {
@@ -62,6 +63,7 @@ export type TareaVista = {
   almacen?: "local" | "supabase" | "no configurado"
   historial: { id: string; campo: string; valorAnterior: string; valorNuevo: string; usuario: string; createdAt: string }[]
   responsables: { id: string; name: string }[]
+  asignados?: { id: string; name: string }[]
 }
 
 export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tarea: TareaVista; actorId: string; presentacion?: "pagina" | "cajon" }) {
@@ -74,7 +76,6 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
   const [estadoAbierto, setEstadoAbierto] = useState(false)
   const [responsableId, setResponsableId] = useState(tarea.responsableId)
   const [responsable, setResponsable] = useState(tarea.responsable)
-  const [gente, setGente] = useState(false)
   const [inicio, setInicio] = useState(tarea.inicio)
   const [fin, setFin] = useState(tarea.fin)
   const [fecha, setFecha] = useState<null | "inicio" | "fin">(null)
@@ -92,7 +93,6 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
   const [errorArchivo, setErrorArchivo] = useState("")
   const [soltando, setSoltando] = useState(false)
   const estadoPop = useCerrarPopover(estadoAbierto, () => setEstadoAbierto(false))
-  const gentePop = useCerrarPopover(gente, () => setGente(false))
   useEffect(() => {
     const ancla = window.location.hash.replace("#", "")
     if (ancla) document.getElementById(ancla)?.scrollIntoView({ block: "start" })
@@ -161,21 +161,17 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
               </span>
             ) : null}
           </span>
-          <span ref={(nodo) => { gentePop.caja.current = nodo }} className="relative">
-            <button ref={gentePop.disparador} type="button" aria-label={`Responsable ${responsable}`} className="inline-flex items-center gap-2 text-sm" onClick={() => tarea.puedeEditar && setGente((valor) => !valor)}>
-              <Avatar nombre={responsableId ? responsable : "?"} /> {responsable}
-            </button>
-            {gente ? (
-              <span className="absolute left-0 z-30 mt-1 grid max-h-64 w-56 overflow-auto rounded-md border border-[#E4E7EC] bg-white p-1 text-xs shadow">
-                <button type="button" className="rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setGente(false); void guardar({ id: tarea.id, assigneeId: null }, { responsable: "Sin asignar" }).then((ok) => { if (ok) { setResponsableId(null); setResponsable("Sin asignar") } }) }}>Sin asignar</button>
-                {tarea.responsables.map((persona) => (
-                  <button type="button" key={persona.id} className="flex items-center gap-2 rounded px-2 py-1 text-left hover:bg-[#E7F0FB]" onClick={() => { setGente(false); void guardar({ id: tarea.id, assigneeId: persona.id }, { responsable: persona.name }).then((ok) => { if (ok) { setResponsableId(persona.id); setResponsable(persona.name) } }) }}>
-                    <Avatar nombre={persona.name} /> {persona.name}
-                  </button>
-                ))}
-              </span>
-            ) : null}
-          </span>
+          <SelectorAsignados
+            etiqueta={`Responsables de ${titulo}`}
+            asignados={tarea.asignados?.length ? tarea.asignados : responsableId ? [{ id: responsableId, name: responsable }] : []}
+            opciones={tarea.responsables}
+            onGuardar={(ids) => {
+              const personas = ids.map((id) => tarea.responsables.find((persona) => persona.id === id)).filter((persona): persona is { id: string; name: string } => Boolean(persona))
+              void guardar({ id: tarea.id, assigneeIds: ids }, { responsable: personas.map((persona) => persona.name).join(", ") || "Sin asignar", asignados: personas }).then((ok) => {
+                if (ok) { setResponsableId(personas[0]?.id ?? null); setResponsable(personas.map((persona) => persona.name).join(", ") || "Sin asignar") }
+              })
+            }}
+          />
           <EditorFecha campo="inicio" etiqueta="Inicio" abierta={fecha === "inicio"} valor={inicio} color={CLASE_FECHA[colorFechaActividad(inicio, false)]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(inicio ?? ""); setFecha("inicio") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ id: tarea.id, fechaInicio: valor }).then((ok) => { if (ok) setInicio(valor) }) }} />
           <EditorFecha campo="fin" etiqueta="Fin" abierta={fecha === "fin"} valor={fin} color={CLASE_FECHA[colorFechaActividad(fin, true)]} borrador={borradorFecha} onBorrador={setBorradorFecha} onAbrir={() => { setBorradorFecha(fin ?? ""); setFecha("fin") }} onCerrar={() => setFecha(null)} onGuardar={(valor) => { setFecha(null); void guardar({ id: tarea.id, fechaFin: valor }).then((ok) => { if (ok) setFin(valor) }) }} />
         </div>

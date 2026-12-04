@@ -24,6 +24,7 @@ import { diferenciasTarea, fotoTarea as fotoCampos } from "@/lib/tarea-historial
 import { crearKpiEnObjetivo, guardarKpi } from "@/server/objetivos"
 import { guardarProyecto, guardarTarea, listarProyectos, puedeCrearProyecto, puedeVerProyecto } from "@/server/proyectos"
 import { idsDelEquipo } from "@/server/equipo"
+import { sincronizarAsignados } from "@/server/asignados"
 import { proyectoDelEquipo, tareaDeEquipo } from "@/lib/equipo-vista"
 import { randomUUID } from "node:crypto"
 
@@ -47,8 +48,9 @@ export async function listarPlan(actor: Actor): Promise<FilaPlan[]> {
         {
           OR: [
             ...(completos.length ? [{ projectId: { in: completos } }] : []),
-            ...(parciales.length ? [{ projectId: { in: parciales }, OR: [{ assigneeId: { in: companeros } }, { createdById: { in: companeros } }] }] : []),
+            ...(parciales.length ? [{ projectId: { in: parciales }, OR: [{ assigneeId: { in: companeros } }, { createdById: { in: companeros } }, { asignados: { some: { userId: { in: companeros } } } }] }] : []),
             { assigneeId: actor.id, projectId: { not: null } },
+            { asignados: { some: { userId: actor.id } }, projectId: { not: null } },
           ],
         },
         { OR: [{ contenido: { is: null } }, { contenido: { is: { archivada: false } } }] },
@@ -56,6 +58,7 @@ export async function listarPlan(actor: Actor): Promise<FilaPlan[]> {
     },
     include: {
       assignee: { select: { id: true, name: true } },
+      asignados: { orderBy: { orden: "asc" }, select: { userId: true, user: { select: { id: true, name: true } } } },
       contenido: { select: { id: true } },
       _count: { select: { adjuntos: true } },
       observaciones: { include: { autor: { select: { id: true, name: true } } }, orderBy: { createdAt: "asc" } },
@@ -82,6 +85,7 @@ export async function listarPlan(actor: Actor): Promise<FilaPlan[]> {
       fechaInicio: tarea.fechaInicio,
       assigneeId: tarea.assigneeId,
       assigneeName: tarea.assignee?.name ?? null,
+      asignados: tarea.asignados.map((item) => ({ id: item.user.id, name: item.user.name })),
       proyectoId: tarea.project.id,
       proyecto: tarea.project.name,
       team: tarea.project.team,
@@ -115,7 +119,7 @@ export async function listarPlan(actor: Actor): Promise<FilaPlan[]> {
       parentId: tarea.parentId,
       orden: tarea.orden,
       puedeEditar: puedeEditarPlan(actor, tarea.project.team),
-      puedeRegistrar: puedeRegistrarAvance(actor.id, tarea.assigneeId, puedeEditarPlan(actor, tarea.project.team)),
+      puedeRegistrar: puedeRegistrarAvance(actor.id, tarea.asignados.map((item) => item.userId).concat(tarea.assigneeId ? [tarea.assigneeId] : []), puedeEditarPlan(actor, tarea.project.team)),
       puedeEliminar: puedeEliminarActividad(actor, tarea.project.team, tarea.createdById),
       createdById: tarea.createdById,
       observaciones: tarea.observaciones.map((nota) => ({ id: nota.id, autorId: nota.autorId, autor: nota.autor.name, cuerpo: nota.cuerpo, createdAt: nota.createdAt.toISOString() })),
@@ -135,10 +139,10 @@ async function proyectoVisible(actor: Actor, proyectoId: string, gente?: Set<str
   const proyecto = visibles.find((item) => item.id === proyectoId)
   if (proyecto) return proyecto
   const propia = await prisma.tarea.findFirst({
-    where: { projectId: proyectoId, OR: [{ assigneeId: { in: [...companeros] } }, { createdById: { in: [...companeros] } }] },
-    include: { project: true },
+    where: { projectId: proyectoId, OR: [{ assigneeId: { in: [...companeros] } }, { createdById: { in: [...companeros] } }, { asignados: { some: { userId: { in: [...companeros] } } } }] },
+    include: { project: true, asignados: { select: { userId: true } } },
   })
-  if (!propia?.project || !puedeVerProyecto(actor, { team: propia.project.team, tasks: [{ assigneeId: propia.assigneeId, createdById: propia.createdById }] }, companeros)) {
+  if (!propia?.project || !puedeVerProyecto(actor, { team: propia.project.team, tasks: [{ assigneeId: propia.assigneeId, createdById: propia.createdById, asignados: propia.asignados }] }, companeros)) {
     throw new PermisoDenegado("No puede ver este proyecto.")
   }
   return propia.project
@@ -209,6 +213,7 @@ export async function crearActividadPlan(actor: Actor, input: {
   })
   await prisma.tarea.update({ where: { id: tarea.id }, data: { orden: (tope._max.orden ?? -1) + 1, ...(input.entregableId ? { entregableId: input.entregableId } : {}), ...(input.parentId ? { parentId: input.parentId } : {}) } })
   await anotarHistorial(tarea.id, actor.id, [{ campo: "creacion", valorAnterior: "", valorNuevo: input.titulo.trim() }])
+  if (responsable) await sincronizarAsignados(tarea.id, [responsable])
   if (!responsable && proyecto.team) {
     const lideres = await prisma.areaRole.findMany({
       where: { team: proyecto.team, role: "LIDER", user: { active: true, deactivatedAt: null } },
@@ -255,14 +260,14 @@ export async function personasParaFiltro() {
     where: {
       OR: [
         { active: true, deactivatedAt: null, OR: [{ role: "ADMINISTRADOR" }, { areaRoles: { some: { role: { in: ["AGENTE", "LIDER"] } } } }] },
-        { passwordHash: null, assignedTasks: { some: {} }, OR: [{ active: false }, { deactivatedAt: { not: null } }] },
+        { passwordHash: null, OR: [{ assignedTasks: { some: {} } }, { asignaciones: { some: {} } }], AND: [{ OR: [{ active: false }, { deactivatedAt: { not: null } }] }] },
       ],
     },
     orderBy: { name: "asc" },
-    select: { id: true, name: true, active: true, deactivatedAt: true, passwordHash: true, areaRoles: { select: { team: true } }, _count: { select: { assignedTasks: true } } },
+    select: { id: true, name: true, active: true, deactivatedAt: true, passwordHash: true, areaRoles: { select: { team: true } }, _count: { select: { assignedTasks: true, asignaciones: true } } },
   })
   return deduplicarPersonas(usuarios.flatMap((usuario) => {
-    const nombre = etiquetaPersona({ name: usuario.name, active: usuario.active, deactivatedAt: usuario.deactivatedAt, tieneClave: Boolean(usuario.passwordHash), tareas: usuario._count.assignedTasks })
+    const nombre = etiquetaPersona({ name: usuario.name, active: usuario.active, deactivatedAt: usuario.deactivatedAt, tieneClave: Boolean(usuario.passwordHash), tareas: usuario._count.assignedTasks + usuario._count.asignaciones })
     if (!nombre) return []
     return [{ id: usuario.id, name: nombre, teams: usuario.areaRoles.map((rol) => rol.team), sinActivar: nombre.endsWith("(sin activar)") }]
   }))
@@ -288,6 +293,7 @@ export async function editarFilaPlan(
     id: string
     status?: EstadoTareaPlan
     assigneeId?: string | null
+    assigneeIds?: string[] | null
     bloqueo?: string | null
     participantes?: string | null
     fechaInicio?: string | null
@@ -311,7 +317,7 @@ export async function editarFilaPlan(
 ) {
   const tarea = await prisma.tarea.findUnique({
     where: { id: input.id },
-    include: { project: true, assignee: { select: { name: true } }, entregable: { select: { nombre: true } }, contenido: { select: { linkVideo: true } } },
+    include: { project: true, assignee: { select: { name: true } }, asignados: { select: { userId: true } }, entregable: { select: { nombre: true } }, contenido: { select: { linkVideo: true } } },
   })
   if (!tarea?.projectId || !tarea.project) throw new DomainError("La tarea no está en un proyecto del plan.")
   await proyectoVisible(actor, tarea.projectId)
@@ -322,10 +328,10 @@ export async function editarFilaPlan(
     projectId = destino.id
   }
   const edita = puedeEditarPlan(actor, tarea.project.team)
-  const registra = puedeRegistrarAvance(actor.id, tarea.assigneeId, edita)
+  const registra = puedeRegistrarAvance(actor.id, tarea.asignados.map((item) => item.userId).concat(tarea.assigneeId ? [tarea.assigneeId] : []), edita)
   if (!edita) {
     if (!registra) throw new PermisoDenegado("Solo el líder del área o un administrador edita el plan.")
-    const pideMas = input.status || input.assigneeId !== undefined || input.bloqueo !== undefined || input.participantes !== undefined || input.fechaInicio !== undefined || input.fechaFin !== undefined || input.horasEstimadas !== undefined || input.kpiNombre !== undefined || input.kpiMeta !== undefined || input.kpiUnidad !== undefined || input.kpiOperacion !== undefined || input.kpiOperacionMeta !== undefined || input.kpiOperacionUnidad !== undefined || input.title !== undefined || input.projectId !== undefined || input.parentId !== undefined || input.criterioAceptacion !== undefined
+    const pideMas = input.status || input.assigneeId !== undefined || input.assigneeIds !== undefined || input.bloqueo !== undefined || input.participantes !== undefined || input.fechaInicio !== undefined || input.fechaFin !== undefined || input.horasEstimadas !== undefined || input.kpiNombre !== undefined || input.kpiMeta !== undefined || input.kpiUnidad !== undefined || input.kpiOperacion !== undefined || input.kpiOperacionMeta !== undefined || input.kpiOperacionUnidad !== undefined || input.title !== undefined || input.projectId !== undefined || input.parentId !== undefined || input.criterioAceptacion !== undefined
     if (pideMas) throw new PermisoDenegado("Solo el responsable registra horas reales y el valor actual del KPI.")
     const antesAvance = textoKpi({ kpiNombre: tarea.kpiOperacion || "", kpiActual: tarea.kpiOperacionActual == null ? null : Number(tarea.kpiOperacionActual), kpiMeta: tarea.kpiOperacionMeta == null ? null : Number(tarea.kpiOperacionMeta), kpiUnidad: tarea.kpiOperacionUnidad || "" })
     const antesExito = textoKpi({ kpiNombre: tarea.kpiNombre || "", kpiActual: tarea.kpiActual == null ? null : Number(tarea.kpiActual), kpiMeta: tarea.kpiMeta == null ? null : Number(tarea.kpiMeta), kpiUnidad: tarea.kpiUnidad || "" })
@@ -375,7 +381,7 @@ export async function editarFilaPlan(
     id: tarea.id,
     title: input.title?.trim() || tarea.title,
     status: input.status ?? tarea.status,
-    assigneeId: input.assigneeId !== undefined ? input.assigneeId : tarea.assigneeId,
+    assigneeId: input.assigneeIds ? (input.assigneeIds[0] ?? null) : input.assigneeId !== undefined ? input.assigneeId : tarea.assigneeId,
     projectId,
     parentId: input.parentId !== undefined ? input.parentId : tarea.parentId,
     requestId: tarea.requestId,
@@ -402,7 +408,9 @@ export async function editarFilaPlan(
     await prisma.tarea.update({ where: { id: tarea.id }, data: { entregableId: null } })
     await prisma.tarea.updateMany({ where: { parentId: tarea.id }, data: { projectId, entregableId: null } })
   }
-  if (input.assigneeId !== undefined) {
+  if (input.assigneeIds) await sincronizarAsignados(tarea.id, input.assigneeIds)
+  else if (input.assigneeId !== undefined) await sincronizarAsignados(tarea.id, input.assigneeId ? [input.assigneeId] : [])
+  if (input.assigneeId !== undefined || input.assigneeIds) {
     await prisma.tarea.update({ where: { id: tarea.id }, data: { responsablePendienteEmail: null, responsablePendienteNombre: null } })
   }
   const luego = await prisma.tarea.findUniqueOrThrow({
@@ -757,6 +765,7 @@ export async function listarContenidos(actor: Actor) {
         tarea: {
           include: {
             assignee: { select: { id: true, name: true } },
+            asignados: { orderBy: { orden: "asc" }, select: { userId: true, user: { select: { id: true, name: true } } } },
             observaciones: { include: { autor: { select: { id: true, name: true } } }, orderBy: { createdAt: "asc" } },
             enlaces: { orderBy: { createdAt: "asc" } },
             _count: { select: { adjuntos: true } },
@@ -770,13 +779,13 @@ export async function listarContenidos(actor: Actor) {
   ])
   return piezas.flatMap((pieza) => {
     if (!pieza.tarea.project) return []
-    if (!proyectoDelEquipo(actor, pieza.tarea.project.team) && !tareaDeEquipo(pieza.tarea, gente)) return []
+    if (!proyectoDelEquipo(actor, pieza.tarea.project.team) && !tareaDeEquipo({ ...pieza.tarea, asignados: pieza.tarea.asignados }, gente)) return []
     const pendiente = !pieza.tarea.assigneeId && Boolean(pieza.tarea.responsablePendienteEmail)
     const meta = metas.find((item) => (
       (pieza.tarea.assigneeId && item.userId === pieza.tarea.assigneeId && item.proyectoId === pieza.tarea.projectId)
       || (pendiente && item.pendienteEmail === pieza.tarea.responsablePendienteEmail && item.proyectoId === pieza.tarea.projectId)
     ))
-    const dueno = esAdmin(actor) || pieza.tarea.assigneeId === actor.id || pieza.tarea.createdById === actor.id
+    const dueno = esAdmin(actor) || pieza.tarea.assigneeId === actor.id || pieza.tarea.asignados.some((item) => item.userId === actor.id) || pieza.tarea.createdById === actor.id
     const lider = puedeEditarPlan(actor, pieza.tarea.project.team)
     return [{
       tareaId: pieza.tareaId,
@@ -792,7 +801,8 @@ export async function listarContenidos(actor: Actor) {
       semana: pieza.semana || "",
       estado: pieza.tarea.status,
       responsableId: pieza.tarea.assigneeId,
-      responsable: pieza.tarea.assignee?.name || pieza.tarea.responsablePendienteNombre || (pendiente ? "Invitación pendiente" : "Sin asignar"),
+      responsable: pieza.tarea.asignados.map((item) => item.user.name).join(", ") || pieza.tarea.assignee?.name || pieza.tarea.responsablePendienteNombre || (pendiente ? "Invitación pendiente" : "Sin asignar"),
+      asignados: pieza.tarea.asignados.map((item) => ({ id: item.user.id, name: item.user.name })),
       invitacionPendiente: pendiente,
       responsablePendienteEmail: pendiente ? pieza.tarea.responsablePendienteEmail : null,
       puedeEditar: dueno || lider,
@@ -886,6 +896,7 @@ export async function obtenerTareaDetalle(actor: Actor, id: string) {
     include: {
       project: true,
       assignee: { select: { id: true, name: true } },
+      asignados: { orderBy: { orden: "asc" }, select: { userId: true, user: { select: { id: true, name: true } } } },
       createdBy: { select: { id: true, name: true } },
       entregable: { select: { id: true, nombre: true } },
       observaciones: { include: { autor: { select: { id: true, name: true } } }, orderBy: { createdAt: "asc" } },
@@ -922,7 +933,8 @@ export async function obtenerTareaDetalle(actor: Actor, id: string) {
     entregable: tarea.entregable?.nombre || null,
     estado: tarea.status,
     responsableId: tarea.assigneeId,
-    responsable: tarea.assignee?.name || "Sin asignar",
+    responsable: tarea.asignados.map((item) => item.user.name).join(", ") || tarea.assignee?.name || "Sin asignar",
+    asignados: tarea.asignados.map((item) => ({ id: item.user.id, name: item.user.name })),
     inicio: tarea.fechaInicio ? tarea.fechaInicio.toISOString().slice(0, 10) : null,
     fin: tarea.dueDate ? tarea.dueDate.toISOString().slice(0, 10) : null,
     criterio: tarea.criterioAceptacion || "",

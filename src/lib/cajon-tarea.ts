@@ -43,8 +43,9 @@ export function hrefVolver(proyectoId: string, origen: OrigenTarea | null) {
   return origen?.href || `/proyectos/${proyectoId}`
 }
 
-export function aplicarEnPlan<T extends { id: string; actividad?: string; estado?: string; inicio?: string | null; fin?: string | null; responsableId?: string | null; responsable?: string }>(fila: T, cambio: Record<string, unknown>) {
+export function aplicarEnPlan<T extends { id: string; actividad?: string; estado?: string; inicio?: string | null; fin?: string | null; responsableId?: string | null; responsable?: string; asignados?: { id: string; name: string }[] }>(fila: T, cambio: Record<string, unknown>) {
   if (cambio.id !== fila.id) return fila
+  const ids = Array.isArray(cambio.assigneeIds) ? cambio.assigneeIds.filter((id): id is string => typeof id === "string") : null
   return {
     ...fila,
     ...(typeof cambio.title === "string" ? { actividad: cambio.title } : {}),
@@ -52,6 +53,8 @@ export function aplicarEnPlan<T extends { id: string; actividad?: string; estado
     ...(cambio.fechaInicio !== undefined ? { inicio: (cambio.fechaInicio as string | null) || null } : {}),
     ...(cambio.fechaFin !== undefined ? { fin: (cambio.fechaFin as string | null) || null } : {}),
     ...(cambio.assigneeId !== undefined ? { responsableId: (cambio.assigneeId as string | null) || null } : {}),
+    ...(ids ? { responsableId: ids[0] ?? null } : {}),
     ...(typeof cambio.responsable === "string" ? { responsable: cambio.responsable } : {}),
+    ...(Array.isArray(cambio.asignados) ? { asignados: cambio.asignados as { id: string; name: string }[] } : {}),
   }
 }

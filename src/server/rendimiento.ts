@@ -279,7 +279,15 @@ async function cargarTareas(
       (COUNT(*) FILTER (WHERE t."createdAt" >= ${periodo.start} AND t."createdAt" < ${periodo.end}))::int AS asignadas,
       (COUNT(*) FILTER (WHERE t.status::text = 'HECHA' AND t."completedAt" >= ${periodo.start} AND t."completedAt" < ${periodo.end}))::int AS completadas,
       (COUNT(*) FILTER (WHERE t."createdAt" >= ${periodo.start} AND t."createdAt" < ${periodo.end} AND t.status::text <> 'HECHA'))::int AS "sinHacer"
-    FROM "Tarea" t
+    FROM (
+      SELECT t.id, t.status, t."completedAt", t."createdAt", t."requestId", u.uid AS "assigneeId"
+      FROM "Tarea" t
+      JOIN (
+        SELECT "id" AS tid, "assigneeId" AS uid FROM "Tarea" WHERE "assigneeId" IS NOT NULL
+        UNION
+        SELECT "tareaId" AS tid, "userId" AS uid FROM "TareaAsignacion"
+      ) u ON u.tid = t.id
+    ) t
     WHERE t."assigneeId" IN (${Prisma.join(ids)})
     ${extra}
     GROUP BY t."assigneeId"
