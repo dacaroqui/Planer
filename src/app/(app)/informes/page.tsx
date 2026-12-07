@@ -1,6 +1,6 @@
 import { InformeVista } from "@/components/informe-vista"
 import { puedeVerPlanner } from "@/lib/permissions"
-import { armarInforme, armarInformePersona, personasDelInforme, resumenPersonasInforme, semanaActual } from "@/server/informe"
+import { armarInforme, armarInformePersona, opcionesSemana, personasDelInforme, resumenPersonasInforme, semanaActual } from "@/server/informe"
 import { listarProyectos } from "@/server/proyectos"
 import { requireActor } from "@/server/session"
 
@@ -28,6 +28,7 @@ export default async function InformesPage({ searchParams }: { searchParams: Pro
   return (
     <InformeVista
       semana={semana}
+      semanas={opcionesSemana(semana)}
       area={area}
       proyecto={proyecto}
       persona={detalle ? persona : ""}

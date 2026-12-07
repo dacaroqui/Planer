@@ -31,6 +31,7 @@ function consultaDe(base: Record<string, string>) {
 
 export function InformeVista({
   semana,
+  semanas,
   area,
   proyecto,
   persona,
@@ -42,6 +43,7 @@ export function InformeVista({
   denegado,
 }: {
   semana: string
+  semanas: { valor: string; rotulo: string }[]
   area: string
   proyecto: string
   persona: string
@@ -59,8 +61,8 @@ export function InformeVista({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-heading text-3xl text-[#15122A] sm:text-4xl">{detalle ? detalle.nombre : "Informe semanal"}</h1>
-          <p className="mt-1 text-sm text-[#667085]">
-            {detalle ? `${detalle.semana} · ${detalle.desde} a ${detalle.hasta}` : `${general.semana} · ${general.desde} a ${general.hasta}`}
+          <p className="mt-1 text-sm text-[#667085]" data-testid="rotulo-semana">
+            {detalle ? detalle.rotulo : general.rotulo}
             {detalle ? " · lo que hizo, a qué objetivo aporta y cómo va ese objetivo." : " · cumplimiento de proyectos, entregables, actividades y KPIs."}
           </p>
         </div>
@@ -68,7 +70,9 @@ export function InformeVista({
       </div>
       <form className="grid gap-3 rounded-xl border border-[#E4E7EC] bg-white p-4 sm:grid-cols-2 lg:grid-cols-4" action="/informes">
         <label className="grid gap-1 text-xs text-[#667085]">Semana
-          <input name="semana" type="week" defaultValue={semana} aria-label="Semana" className="h-10 rounded-lg border border-[#E4E7EC] px-2 text-sm text-[#15122A]" />
+          <select name="semana" defaultValue={semana} aria-label="Semana" className="h-10 rounded-lg border border-[#E4E7EC] px-2 text-sm text-[#15122A]">
+            {semanas.map((item) => <option key={item.valor} value={item.valor}>{item.rotulo}</option>)}
+          </select>
         </label>
         <label className="grid gap-1 text-xs text-[#667085]">Área
           <select name="area" defaultValue={area} aria-label="Área del informe" className="h-10 rounded-lg border border-[#E4E7EC] px-2 text-sm text-[#15122A]"><option value="">Todas</option>{TEAMS.map((team) => <option key={team} value={team}>{TEAM_LABEL[team]}</option>)}</select>

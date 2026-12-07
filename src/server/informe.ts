@@ -29,6 +29,32 @@ export function semanaDe(clave: string | undefined) {
   return { clave, desde: lunes, hasta: lunes.plus({ days: 6 }).endOf("day") }
 }
 
+const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+
+export function rotuloSemana(desde: DateTime, hasta: DateTime) {
+  const inicio = MESES_CORTOS[desde.month - 1]
+  const fin = MESES_CORTOS[hasta.month - 1]
+  const rango = desde.month === hasta.month && desde.year === hasta.year
+    ? `${desde.day}–${hasta.day} ${fin} ${hasta.year}`
+    : desde.year === hasta.year
+      ? `${desde.day} ${inicio}–${hasta.day} ${fin} ${hasta.year}`
+      : `${desde.day} ${inicio} ${desde.year}–${hasta.day} ${fin} ${hasta.year}`
+  return `Semana ${desde.weekNumber} · ${rango}`
+}
+
+export function opcionesSemana(clave: string | undefined, ahora = DateTime.now().setZone("America/Bogota")) {
+  const elegida = semanaDe(clave)
+  const lunes = semanaActual(ahora).desde
+  const opciones = new Map<string, string>()
+  for (let i = -4; i <= 20; i += 1) {
+    const desde = lunes.minus({ weeks: i })
+    const hasta = desde.plus({ days: 6 })
+    opciones.set(desde.toFormat("kkkk-'W'WW"), rotuloSemana(desde, hasta))
+  }
+  if (!opciones.has(elegida.clave)) opciones.set(elegida.clave, rotuloSemana(elegida.desde, elegida.hasta))
+  return [...opciones.entries()].map(([valor, rotulo]) => ({ valor, rotulo }))
+}
+
 type KpiCorte = { id: string; nombre: string; unidad: string; actual: unknown; meta: unknown; estadoMeta: "EN_LINEA_BASE" | "PROPUESTA" | "APROBADA" }
 
 export function kpisPorAmbito(grupos: { ambito: string; kpis: KpiCorte[] }[]) {
@@ -115,6 +141,7 @@ export async function armarInforme(actor: Actor, filtros: { semana?: string; are
   ])
   return {
     semana: corte.clave,
+    rotulo: rotuloSemana(corte.desde, corte.hasta),
     desde: corte.desde.toFormat("dd/MM/yyyy"),
     hasta: corte.hasta.toFormat("dd/MM/yyyy"),
     formula: TEXTO_CUMPLIMIENTO,
@@ -256,6 +283,7 @@ export async function armarInformePersona(actor: Actor, filtros: { semana?: stri
     id: persona.id,
     nombre: persona.nombre,
     semana: corte.clave,
+    rotulo: rotuloSemana(corte.desde, corte.hasta),
     desde: corte.desde.toFormat("dd/MM/yyyy"),
     hasta: corte.hasta.toFormat("dd/MM/yyyy"),
     ...armarInformePersonaDatos(tareas.filter((tarea) => tarea.personas.includes(persona.id)), objetivos, rango, hoy),

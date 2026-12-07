@@ -34,6 +34,7 @@ const estilos = StyleSheet.create({
 
 export type InformePdf = {
   semana: string
+  rotulo: string
   desde: string
   hasta: string
   cumplimiento: number
@@ -59,11 +60,11 @@ export type InformePdf = {
 
 export function DocumentoInforme({ datos }: { datos: InformePdf }) {
   return (
-    <Document title={`Informe ${datos.semana}`} author="Planer CIFES">
+    <Document title={`Informe ${datos.rotulo}`} author="Planer CIFES">
       <Page size="A4" style={estilos.pagina}>
         <Text style={estilos.marca}>CIFES · Luvania</Text>
         <Text style={estilos.h1}>Informe semanal de cumplimiento</Text>
-        <Text style={estilos.muted}>{datos.semana} · {datos.desde} a {datos.hasta}</Text>
+        <Text style={estilos.muted}>{datos.rotulo}</Text>
         <Text style={estilos.h2}>Resumen</Text>
         <View style={estilos.tarjeta}>
           <Text>Cumplimiento general {datos.cumplimiento}%</Text>
@@ -118,6 +119,7 @@ export function pdfInforme(datos: InformePdf) {
 export type InformePersonaPdf = {
   nombre: string
   semana: string
+  rotulo: string
   desde: string
   hasta: string
   termino: { titulo: string; proyecto: string; objetivo: string | null; entregable: string | null; kpi: string | null }[]
@@ -147,7 +149,7 @@ export function DocumentoInformePersona({ datos }: { datos: InformePersonaPdf })
       <Page size="A4" style={estilos.pagina}>
         <Text style={estilos.marca}>CIFES · Luvania</Text>
         <Text style={estilos.h1}>{datos.nombre}</Text>
-        <Text style={estilos.muted}>{datos.semana} · {datos.desde} a {datos.hasta}</Text>
+        <Text style={estilos.muted}>{datos.rotulo}</Text>
         <Text style={estilos.h2}>Resumen</Text>
         <View style={estilos.tarjeta}>
           <Text>{datos.termino.length} terminadas · {datos.curso.length} en curso · {datos.vencido.length} vencidas · {datos.proximo.length} próximas</Text>

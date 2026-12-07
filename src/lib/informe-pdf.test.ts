@@ -8,6 +8,7 @@ import { pdfInforme, pdfInformePersona, type InformePdf } from "@/lib/informe-pd
 
 const ejemplo: InformePdf = {
   semana: "2026-W48",
+  rotulo: "Semana 48 · 23–29 nov 2026",
   desde: "23/11/2026",
   hasta: "29/11/2026",
   cumplimiento: 40,
@@ -41,7 +42,8 @@ describe("informe semanal", () => {
     const texto = execFileSync("pdftotext", ["-layout", archivo, "-"], { encoding: "utf8" })
     expect(texto).toContain("CIFES")
     expect(texto).toContain("Luvania")
-    expect(texto).toContain("2026-W48")
+    expect(texto).toContain("Semana 48 · 23–29 nov 2026")
+    expect(texto).not.toContain("Week")
     expect(texto).toContain("Escuela de ejemplo")
     expect(texto).toContain("Asistencia de ejemplo")
     expect(texto).toContain("Línea base")
@@ -56,6 +58,7 @@ describe("informe semanal", () => {
     const buffer = await pdfInformePersona({
       nombre: "Ana Informe",
       semana: "2026-W50",
+      rotulo: "Semana 50 · 7–13 dic 2026",
       desde: "07/12/2026",
       hasta: "13/12/2026",
       termino: [{ titulo: "Publicar la pieza de ejemplo", proyecto: "Campaña de ejemplo", objetivo: "Más piezas de ejemplo", entregable: "Piezas de la semana", kpi: "2 / 5 piezas" }],
@@ -73,6 +76,8 @@ describe("informe semanal", () => {
     writeFileSync(archivo, buffer)
     const texto = execFileSync("pdftotext", ["-layout", archivo, "-"], { encoding: "utf8" })
     expect(texto).toContain("Ana Informe")
+    expect(texto).toContain("Semana 50 · 7–13 dic 2026")
+    expect(texto).not.toContain("Week")
     expect(texto).toContain("Más piezas de ejemplo")
     expect(texto).toContain("Sin KPI 1")
     expect(texto).toContain("ZZ-55")

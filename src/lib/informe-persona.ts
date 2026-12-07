@@ -58,6 +58,7 @@ export type InformePersonaVista = InformePersonaDatos & {
   id: string
   nombre: string
   semana: string
+  rotulo: string
   desde: string
   hasta: string
 }
