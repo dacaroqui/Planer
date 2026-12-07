@@ -11,6 +11,7 @@ export async function tareasAsignadas(actorId: string): Promise<PiezaParaTi[]> {
       id: true,
       title: true,
       status: true,
+      urgencia: true,
       updatedAt: true,
       assignee: { select: { name: true } },
       project: { select: { id: true, name: true, empresa: { select: { name: true } } } },
@@ -51,7 +52,9 @@ export async function tareasAsignadas(actorId: string): Promise<PiezaParaTi[]> {
       assigneeId: actorId,
       estado: tarea.status,
       estadoEtiqueta: etiquetaTarea(tarea.status),
+      urgencia: tarea.urgencia,
       sla,
+      tareaId: tarea.id,
       href,
     }
   })

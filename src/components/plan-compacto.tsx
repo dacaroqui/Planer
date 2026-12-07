@@ -28,6 +28,8 @@ const EquiposActor = createContext<string[]>([])
 import { EnlaceTarea, useCajon } from "@/components/enlace-tarea"
 import { SelectorAsignados } from "@/components/selector-asignados"
 import { EVENTO_TAREA, aplicarEnPlan } from "@/lib/cajon-tarea"
+import { ordenarPorUrgencia } from "@/lib/urgencia"
+import { ChipUrgencia } from "@/components/chip-urgencia"
 
 type ProyectoPlan = { id: string; name: string; team: string | null; area: string; inicio: string; fin: string; puedeEditar?: boolean; puedeCrear?: boolean }
 type EntregableVista = { id: string; proyectoId: string; nombre: string; fecha: string | null; inicio?: string | null; orden: number; observaciones?: ObservacionVista[]; enlaces?: EnlaceVista[] }
@@ -670,7 +672,7 @@ function BloqueEntregable({
           onEnlaces={(lista) => onRenombrar((items) => items.map((item) => item.id === entregable.id ? { ...item, enlaces: lista } : item))}
         />
       ) : null}
-      {plegado ? null : filas.map((fila) => (
+      {plegado ? null : ordenarPorUrgencia(filas).map((fila) => (
         <Fila key={fila.id} fila={fila} hijas={todas.filter((item) => item.parentId === fila.id)} nivel={0} proyecto={proyecto} proyectos={proyectos} entregables={entregables} responsables={responsables} marcas={marcas} sobre={sobre} onCambio={onCambio} onCrear={onCrear} onMover={onMover} actorId={actorId} />
       ))}
       {plegado || !puedeCrear ? null : <div className="px-3 py-1.5">
@@ -819,6 +821,7 @@ function Fila({
           <EnlaceTarea id={fila.id} className={`min-w-0 flex-1 truncate text-left text-[15px] ${fila.estado === "HECHA" ? "text-[#98A2B3] line-through" : "text-[#15122A]"}`} title={fila.actividad}>{fila.actividad}</EnlaceTarea>
           {fila.bloqueo ? <span title={fila.bloqueo} className="size-1.5 shrink-0 rounded-full bg-red-700" /> : null}
           {fila.invitacionPendiente ? <span data-testid="invitacion-pendiente" className="shrink-0 rounded bg-amber-50 px-1 text-[10px] font-medium text-amber-800">invitación pendiente</span> : null}
+          <ChipUrgencia valor={fila.urgencia} puedeEditar={propia} nombre={fila.actividad} onCambiar={(urgencia) => { void guardar({ urgencia }, { id: fila.id, urgencia }) }} />
         </span>
         <span className="flex items-center">
           <SelectorAsignados
@@ -928,7 +931,7 @@ function Fila({
       </div>
       {nivel === 0 && abierta ? (
         <div>
-          {hijas.map((hija) => <Fila key={hija.id} fila={hija} hijas={[]} nivel={1} proyecto={proyecto} proyectos={proyectos} entregables={entregables} responsables={responsables} marcas={marcas} sobre={sobre} onCambio={onCambio} onCrear={onCrear} onMover={onMover} actorId={actorId} />)}
+          {ordenarPorUrgencia(hijas).map((hija) => <Fila key={hija.id} fila={hija} hijas={[]} nivel={1} proyecto={proyecto} proyectos={proyectos} entregables={entregables} responsables={responsables} marcas={marcas} sobre={sobre} onCambio={onCambio} onCrear={onCrear} onMover={onMover} actorId={actorId} />)}
           {puedeCrear ? <div className="px-3 py-1" style={{ paddingLeft: 36 }}>
             <input
               aria-label={`Subtarea de ${fila.actividad}`}

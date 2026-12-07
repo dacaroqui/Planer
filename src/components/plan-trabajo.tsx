@@ -21,6 +21,7 @@ import {
 } from "@/lib/plan-trabajo"
 import { crearActividadAction, crearProyectoPlanAction } from "@/server/plan-actions"
 import { ChipEquipo } from "@/components/chip-equipo"
+import { ETIQUETA_URGENCIA, URGENCIAS } from "@/lib/urgencia"
 import type { DiaHorario } from "@/lib/horario"
 import type { MarcaFecha } from "@/lib/fechas-especiales"
 
@@ -61,7 +62,7 @@ export function PlanTrabajo({
   marcas?: MarcaFecha[]
   proyectoContenidoId?: string
   puedeAgregar?: boolean
-  consulta?: { q?: string; area?: string; persona?: string; estado?: string; proyecto?: string; sinAsignar?: string; bloqueadas?: string; vista?: string }
+  consulta?: { q?: string; area?: string; persona?: string; estado?: string; proyecto?: string; sinAsignar?: string; bloqueadas?: string; urgencia?: string; vista?: string }
   actorNombre?: string
   equipoPropio?: string
   equiposActor?: string[]
@@ -76,6 +77,7 @@ export function PlanTrabajo({
   const [proyecto, setProyecto] = useState(consulta?.proyecto ?? "")
   const [sinAsignar, setSinAsignar] = useState(consulta?.sinAsignar === "1")
   const [bloqueadas, setBloqueadas] = useState(consulta?.bloqueadas === "1")
+  const [urgencia, setUrgencia] = useState(consulta?.urgencia ?? "")
   useEffect(() => {
     const url = new URL(window.location.href)
     const poner = (clave: string, valor: string) => { if (valor) url.searchParams.set(clave, valor); else url.searchParams.delete(clave) }
@@ -86,18 +88,19 @@ export function PlanTrabajo({
     poner("proyecto", proyecto)
     poner("sinAsignar", sinAsignar ? "1" : "")
     poner("bloqueadas", bloqueadas ? "1" : "")
+    poner("urgencia", urgencia)
     poner("vista", vista === "contenidos" ? "contenidos" : "")
     const siguiente = url.pathname + url.search
     if (siguiente !== window.location.pathname + window.location.search) window.history.replaceState(window.history.state, "", siguiente)
-  }, [q, area, persona, estado, proyecto, sinAsignar, bloqueadas, vista])
+  }, [q, area, persona, estado, proyecto, sinAsignar, bloqueadas, urgencia, vista])
   const [agregar, setAgregar] = useState<string | null>(null)
   const [nuevo, setNuevo] = useState(false)
   const enfocar = null
   const [ancladas, setAncladas] = useState<string[]>([])
   const areasMenu = [...new Map(proyectos.filter((item) => item.team).map((item) => [item.team, item.area])).entries()].map(([team, etiqueta]) => ({ team: String(team), area: etiqueta }))
   const opcionesPersona = deduplicarPersonas(responsables)
-  const filtros = useMemo(() => ({ q, area, persona, estado, proyecto, sinAsignar, bloqueadas }), [q, area, persona, estado, proyecto, sinAsignar, bloqueadas])
-  useEffect(() => { setAncladas([]) }, [q, area, persona, estado, proyecto, sinAsignar, bloqueadas])
+  const filtros = useMemo(() => ({ q, area, persona, estado, proyecto, sinAsignar, bloqueadas, urgencia }), [q, area, persona, estado, proyecto, sinAsignar, bloqueadas, urgencia])
+  useEffect(() => { setAncladas([]) }, [q, area, persona, estado, proyecto, sinAsignar, bloqueadas, urgencia])
   const visibles = useMemo(() => {
     const base = filtrarPlan(filas, filtros)
     const extra = filas.filter((fila) => ancladas.includes(fila.id) && !base.some((item) => item.id === fila.id)).map((fila) => ({ ...fila, retenida: true }))
@@ -108,7 +111,7 @@ export function PlanTrabajo({
     const aviso = avisoFiltro(fila, filtros, nombre)
     if (!aviso) return
     setAncladas((lista) => lista.includes(fila.id) ? lista : [...lista, fila.id])
-    toast(aviso, { action: { label: "Quitar filtro", onClick: () => { setQ(""); setArea(""); setPersona(""); setEstado(""); setProyecto(""); setSinAsignar(false); setBloqueadas(false) } } })
+    toast(aviso, { action: { label: "Quitar filtro", onClick: () => { setQ(""); setArea(""); setPersona(""); setEstado(""); setProyecto(""); setSinAsignar(false); setBloqueadas(false); setUrgencia("") } } })
   }
   const dePlan = visibles.filter((fila) => !fila.esContenido)
   const resumen = resumenDe(dePlan)
@@ -119,6 +122,7 @@ export function PlanTrabajo({
     q, area, persona, estado, proyecto,
     ...(sinAsignar ? { sinAsignar: "1" } : {}),
     ...(bloqueadas ? { bloqueadas: "1" } : {}),
+    ...(urgencia ? { urgencia } : {}),
   }).toString()}`
   const personaElegida = responsableInicial(actorId, true, persona || null)
 
@@ -185,6 +189,12 @@ export function PlanTrabajo({
             </select>
             <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={sinAsignar} onChange={(event) => setSinAsignar(event.target.checked)} /> Solo sin asignar</label>
             <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={bloqueadas} onChange={(event) => setBloqueadas(event.target.checked)} /> Solo bloqueadas</label>
+            <select aria-label="Urgencia" value={urgencia} onChange={(event) => setUrgencia(event.target.value)} className="h-10 rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm">
+              <option value="">Urgencia</option>
+              {URGENCIAS.map((valor) => <option key={valor} value={valor}>{ETIQUETA_URGENCIA[valor]}</option>)}
+              <option value="SIN">Sin urgencia</option>
+            </select>
+            <button type="button" aria-pressed={Boolean(actorId) && persona === actorId} className={`h-10 rounded-lg px-3 text-sm ${actorId && persona === actorId ? "bg-[#15122A] text-white" : "border border-[#E4E7EC] bg-white text-[#3d4a63]"}`} onClick={() => setPersona(actorId && persona === actorId ? "" : actorId)}>Mis tareas</button>
           </div>
           {grupos.length === 0 ? (
             <EstadoVacio compacto titulo="Ninguna actividad coincide" texto="Quite un filtro o busque con otras palabras." />

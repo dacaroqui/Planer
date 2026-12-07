@@ -5,6 +5,7 @@ import { Elegir } from "@/components/ui/elegir"
 import { TEAM_LABEL, TEAMS, type TeamName } from "@/lib/domain"
 import { agruparPorEquipo } from "@/lib/equipo-seccion"
 import { nombreEquipo } from "@/lib/equipo-chip"
+import { ETIQUETA_URGENCIA, URGENCIAS } from "@/lib/urgencia"
 
 const SIN_ORDEN: string[] = []
 
@@ -20,6 +21,7 @@ export function FiltrosPlanner({
   area,
   soloSinAsociar,
   soloVencidas,
+  urgencia = "",
   filtrosAbiertos,
   resumen,
   puedeCrear,
@@ -32,6 +34,7 @@ export function FiltrosPlanner({
   onArea,
   onSinAsociar,
   onVencidas,
+  onUrgencia,
   onFiltros,
   ordenEquipos = SIN_ORDEN,
 }: {
@@ -47,6 +50,7 @@ export function FiltrosPlanner({
   area: string
   soloSinAsociar: boolean
   soloVencidas: boolean
+  urgencia?: string
   filtrosAbiertos: boolean
   resumen: string
   puedeCrear: boolean
@@ -59,6 +63,7 @@ export function FiltrosPlanner({
   onArea: (valor: string) => void
   onSinAsociar: (valor: boolean) => void
   onVencidas: (valor: boolean) => void
+  onUrgencia?: (valor: string) => void
   onFiltros: () => void
 }) {
   const delEspacio = proyectos.filter((item) => item.empresaId === empresaId)
@@ -89,6 +94,7 @@ export function FiltrosPlanner({
       {filtrosAbiertos ? (
         <div className="flex flex-wrap items-center gap-2">
           <Elegir ariaLabel="Estado de la tarea" value={estado} onValueChange={onEstado} className="w-52" opciones={[{ value: "", label: "Todos los estados" }, { value: "PENDIENTE", label: "Pendiente" }, { value: "EN_CURSO", label: "En curso" }, { value: "HECHA", label: "Hecha" }]} />
+          {onUrgencia ? <Elegir ariaLabel="Urgencia" value={urgencia} onValueChange={onUrgencia} className="w-44" opciones={[{ value: "", label: "Toda urgencia" }, ...URGENCIAS.map((valor) => ({ value: valor, label: ETIQUETA_URGENCIA[valor] })), { value: "SIN", label: "Sin urgencia" }]} /> : null}
           <label className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#E4E7EC] bg-white px-3 text-sm">
             <input type="checkbox" checked={soloVencidas} onChange={(event) => onVencidas(event.target.checked)} />
             Solo vencidas

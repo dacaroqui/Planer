@@ -28,6 +28,7 @@ import { MENSAJE_SIN_ALMACEN, driverEvidencias, obtenerAlmacenEvidencias } from 
 import { AdjuntosNoConfigurados } from "@/lib/adjuntos-errores"
 import { borrarItemOneDrive, onedriveConfigurado } from "@/lib/onedrive-graph"
 import { diferenciasTarea, fotoTarea as fotoCampos } from "@/lib/tarea-historial"
+import { esUrgencia } from "@/lib/urgencia"
 import { crearKpiEnObjetivo, guardarKpi } from "@/server/objetivos"
 import { guardarProyecto, guardarTarea, listarProyectos, puedeCrearProyecto, puedeVerProyecto } from "@/server/proyectos"
 import { idsDelEquipo } from "@/server/equipo"
@@ -149,6 +150,7 @@ export async function listarPlan(actor: Actor): Promise<FilaPlan[]> {
       responsablePendienteNombre: tarea.responsablePendienteNombre,
       esContenido: Boolean(tarea.contenido),
       adjuntos: tarea._count.adjuntos,
+      urgencia: tarea.urgencia,
     })]
   })
 }
@@ -350,6 +352,7 @@ export async function editarFilaPlan(
     projectId?: string
     parentId?: string | null
     criterioAceptacion?: string | null
+    urgencia?: string | null
   },
 ) {
   const tarea = await prisma.tarea.findUnique({
@@ -391,6 +394,7 @@ export async function editarFilaPlan(
     criterioAceptacion: tarea.criterioAceptacion,
     kpiExito: textoKpi({ kpiNombre: tarea.kpiNombre || "", kpiActual: tarea.kpiActual == null ? null : Number(tarea.kpiActual), kpiMeta: tarea.kpiMeta == null ? null : Number(tarea.kpiMeta), kpiUnidad: tarea.kpiUnidad || "" }),
     kpiOperacion: textoKpi({ kpiNombre: tarea.kpiOperacion || "", kpiActual: tarea.kpiOperacionActual == null ? null : Number(tarea.kpiOperacionActual), kpiMeta: tarea.kpiOperacionMeta == null ? null : Number(tarea.kpiOperacionMeta), kpiUnidad: tarea.kpiOperacionUnidad || "" }),
+    urgencia: tarea.urgencia,
   })
   if (input.parentId) {
     if (input.parentId === tarea.id) throw new DomainError("Una actividad no puede ser subtarea de sí misma.")
@@ -427,6 +431,11 @@ export async function editarFilaPlan(
   if (input.criterioAceptacion !== undefined) {
     await prisma.tarea.update({ where: { id: tarea.id }, data: { criterioAceptacion: input.criterioAceptacion?.trim() || null } })
   }
+  if (input.urgencia !== undefined) {
+    const texto = input.urgencia?.trim() || ""
+    if (texto && !esUrgencia(texto)) throw new DomainError("Elija una urgencia válida.")
+    await prisma.tarea.update({ where: { id: tarea.id }, data: { urgencia: esUrgencia(texto) ? texto : null } })
+  }
   if (projectId !== tarea.projectId) {
     await prisma.tarea.update({ where: { id: tarea.id }, data: { entregableId: null } })
     await prisma.tarea.updateMany({ where: { parentId: tarea.id }, data: { projectId, entregableId: null } })
@@ -450,6 +459,7 @@ export async function editarFilaPlan(
     criterioAceptacion: luego.criterioAceptacion,
     kpiExito: textoKpi({ kpiNombre: luego.kpiNombre || "", kpiActual: luego.kpiActual == null ? null : Number(luego.kpiActual), kpiMeta: luego.kpiMeta == null ? null : Number(luego.kpiMeta), kpiUnidad: luego.kpiUnidad || "" }),
     kpiOperacion: textoKpi({ kpiNombre: luego.kpiOperacion || "", kpiActual: luego.kpiOperacionActual == null ? null : Number(luego.kpiOperacionActual), kpiMeta: luego.kpiOperacionMeta == null ? null : Number(luego.kpiOperacionMeta), kpiUnidad: luego.kpiOperacionUnidad || "" }),
+    urgencia: luego.urgencia,
   })
   await anotarHistorial(tarea.id, actor.id, diferenciasTarea(antes, fotoLuego))
 }
@@ -660,6 +670,7 @@ function fotoTarea(tarea: {
   bloqueo: string | null
   participantes: string | null
   notaRol: string | null
+  urgencia?: "URGENTE" | "SIGUIENTE" | "DESPUES" | null
 }) {
   return {
     id: tarea.id,
@@ -677,6 +688,7 @@ function fotoTarea(tarea: {
     bloqueo: tarea.bloqueo,
     participantes: tarea.participantes,
     notaRol: tarea.notaRol,
+    urgencia: tarea.urgencia,
   }
 }
 
@@ -728,6 +740,7 @@ export async function restaurarActividadPlan(actor: Actor, input: { foto: FotoAc
     bloqueo: foto.bloqueo,
     participantes: foto.participantes,
     notaRol: foto.notaRol,
+    urgencia: foto.urgencia ?? null,
   })
   await prisma.tarea.create({ data: datos(input.foto) })
   for (const hija of input.hijas) await prisma.tarea.create({ data: datos(hija) })
@@ -1004,6 +1017,7 @@ export async function obtenerTareaDetalle(actor: Actor, id: string) {
     kpiOperacionMeta: tarea.kpiOperacionMeta == null ? null : Number(tarea.kpiOperacionMeta),
     kpiOperacionUnidad: tarea.kpiOperacionUnidad || "",
     kpiOperacionActual: tarea.kpiOperacionActual == null ? null : Number(tarea.kpiOperacionActual),
+    urgencia: tarea.urgencia,
     historial: tarea.historial.map((evento) => ({ id: evento.id, campo: evento.campo, valorAnterior: evento.valorAnterior, valorNuevo: evento.valorNuevo, usuario: evento.usuario.name, createdAt: evento.createdAt.toISOString() })),
     responsables: responsables.map((persona) => ({ id: persona.id, name: persona.name })),
   }

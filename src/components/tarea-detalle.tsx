@@ -22,6 +22,8 @@ import { tiempoRelativo } from "@/lib/planer-ui"
 import { EVENTO_TAREA, hrefVolver, leerOrigen } from "@/lib/cajon-tarea"
 import { SeccionSegura } from "@/components/seccion-segura"
 import { SelectorAsignados } from "@/components/selector-asignados"
+import { ChipUrgencia } from "@/components/chip-urgencia"
+import type { Urgencia } from "@/lib/urgencia"
 import { ChipEquipo } from "@/components/chip-equipo"
 import { crearEnlaceAction, crearObservacionAction, eliminarEnlaceAction, eliminarObservacionAction, guardarCeldaAction } from "@/server/plan-actions"
 
@@ -60,6 +62,7 @@ export type TareaVista = {
   puedeComentar?: boolean
   puedeCrear?: boolean
   puedeMarcar?: boolean
+  urgencia?: string | null
   creadaEl: string
   creadaPor: string | null
   observaciones: ObservacionVista[]
@@ -89,6 +92,7 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
   const [editandoTitulo, setEditandoTitulo] = useState(false)
   const [borradorTitulo, setBorradorTitulo] = useState(tarea.titulo)
   const [estado, setEstado] = useState(tarea.estado)
+  const [urgencia, setUrgencia] = useState(tarea.urgencia ?? null)
   const [estadoAbierto, setEstadoAbierto] = useState(false)
   const [responsableId, setResponsableId] = useState(tarea.responsableId)
   const [responsable, setResponsable] = useState(tarea.responsable)
@@ -229,6 +233,7 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
               </span>
             ) : null}
           </span>
+          <ChipUrgencia valor={urgencia} puedeEditar={propia} nombre={titulo} onCambiar={(valor: Urgencia | null) => { void guardar({ id: tarea.id, urgencia: valor }).then((ok) => { if (ok) setUrgencia(valor) }) }} />
           <SelectorAsignados
             soloLectura={!propia}
             etiqueta={`Responsables de ${titulo}`}

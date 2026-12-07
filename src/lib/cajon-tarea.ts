@@ -56,5 +56,6 @@ export function aplicarEnPlan<T extends { id: string; actividad?: string; estado
     ...(ids ? { responsableId: ids[0] ?? null } : {}),
     ...(typeof cambio.responsable === "string" ? { responsable: cambio.responsable } : {}),
     ...(Array.isArray(cambio.asignados) ? { asignados: cambio.asignados as { id: string; name: string }[] } : {}),
+    ...(cambio.urgencia !== undefined ? { urgencia: (cambio.urgencia as string | null) || null } : {}),
   }
 }

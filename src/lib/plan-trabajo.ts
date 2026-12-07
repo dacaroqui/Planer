@@ -2,6 +2,7 @@ import type { Actor, TeamName } from "@/lib/domain"
 import { porcentajeProyecto } from "@/lib/entregables"
 import { TEAM_LABEL, esTeam } from "@/lib/domain"
 import { esAdmin, rolEn } from "@/lib/permissions"
+import { coincideUrgencia } from "@/lib/urgencia"
 
 export const ESTADOS_TAREA = ["PENDIENTE", "EN_CURSO", "HECHA"] as const
 export type EstadoTareaPlan = (typeof ESTADOS_TAREA)[number]
@@ -190,6 +191,7 @@ export type FilaPlan = {
   criterioAceptacion?: string
   esContenido?: boolean
   adjuntos?: number
+  urgencia?: string | null
 }
 
 export function etiquetaArea(team: string | null, description = "") {
@@ -246,6 +248,7 @@ export function presentarTarea(input: {
   criterioAceptacion?: string | null
   esContenido?: boolean
   adjuntos?: number
+  urgencia?: string | null
 }): FilaPlan {
   const parsed = parsearTituloPlan(input.title)
   const guardados = input.participantes ? partirParticipantes(input.participantes) : []
@@ -299,6 +302,7 @@ export function presentarTarea(input: {
     criterioAceptacion: input.criterioAceptacion ?? "",
     esContenido: Boolean(input.esContenido),
     adjuntos: input.adjuntos ?? 0,
+    urgencia: input.urgencia ?? null,
   }
 }
 
@@ -359,6 +363,7 @@ export type FiltrosPlan = {
   proyecto?: string
   sinAsignar?: boolean
   bloqueadas?: boolean
+  urgencia?: string
 }
 
 export function filtrarPlan(filas: FilaPlan[], filtros: FiltrosPlan) {
@@ -371,6 +376,7 @@ export function filtrarPlan(filas: FilaPlan[], filtros: FiltrosPlan) {
     const asignados = fila.asignados?.length ? fila.asignados : fila.responsableId ? [{ id: fila.responsableId, name: fila.responsable }] : []
     if (filtros.sinAsignar && (asignados.length > 0 || fila.invitacionPendiente)) return false
     if (filtros.bloqueadas && !fila.bloqueo) return false
+    if (!coincideUrgencia(fila.urgencia, filtros.urgencia)) return false
     if (persona) {
       const porId = asignados.some((item) => item.id === filtros.persona)
       const porNombre = asignados.some((item) => item.name.toLowerCase() === persona) || fila.responsable.toLowerCase() === persona || fila.participantes.some((item) => item.toLowerCase() === persona)
@@ -393,6 +399,7 @@ export function avisoFiltro(fila: FilaPlan, filtros: FiltrosPlan, nombrePersona 
   if (filtros.proyecto) return "Guardada. No coincide con el filtro de Proyecto."
   if (filtros.sinAsignar) return "Guardada. No coincide con el filtro Solo sin asignar."
   if (filtros.bloqueadas) return "Guardada. No coincide con el filtro Solo bloqueadas."
+  if (filtros.urgencia) return "Guardada. No coincide con el filtro de Urgencia."
   return "Guardada. No coincide con el filtro."
 }
 

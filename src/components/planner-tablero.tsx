@@ -21,6 +21,9 @@ import { EVENTO_TAREA } from "@/lib/cajon-tarea"
 import { Elegir } from "@/components/ui/elegir"
 import { TEAM_LABEL, TEAMS, type TeamName } from "@/lib/domain"
 import { alternarHecha } from "@/lib/plan-trabajo"
+import { ETIQUETA_URGENCIA, URGENCIAS, compararUrgencia } from "@/lib/urgencia"
+import { ChipUrgencia } from "@/components/chip-urgencia"
+import type { Urgencia } from "@/lib/urgencia"
 
 const COLUMNAS = [
   { key: "PENDIENTE", label: "Pendiente", punto: "bg-[#9CA3AF]" },
@@ -62,6 +65,7 @@ export type TareaPlanner = {
   experimentoId?: string | null
   experimentoNombre?: string | null
   subtareas: SubtareaVista[]
+  urgencia?: string | null
 }
 
 const SIN_ORDEN: string[] = []
@@ -95,6 +99,7 @@ export function PlannerVista({
   const [area, setArea] = useState("")
   const [soloSinAsociar, setSoloSinAsociar] = useState(false)
   const [soloVencidas, setSoloVencidas] = useState(false)
+  const [urgencia, setUrgencia] = useState("")
   const [areaNueva, setAreaNueva] = useState<TeamName | "">("")
   const [responsableNuevo, setResponsableNuevo] = useState("")
   const [filtrosAbiertos, setFiltrosAbiertos] = useState(false)
@@ -116,6 +121,8 @@ export function PlannerVista({
     if (estado && tarea.status !== estado) return false
     if (soloSinAsociar && !tarea.sinAsociar) return false
     if (soloVencidas && !tarea.vencida) return false
+    if (urgencia === "SIN" && tarea.urgencia) return false
+    if (urgencia && urgencia !== "SIN" && tarea.urgencia !== urgencia) return false
     return true
   })
   const vencidas = vista.filter((tarea) => tarea.vencida).length
@@ -132,6 +139,7 @@ export function PlannerVista({
         ...(typeof cambio.responsable === "string" ? { assignee: cambio.responsable } : {}),
         ...(cambio.assigneeId !== undefined ? { assigneeId: String(cambio.assigneeId || "") } : {}),
         ...(Array.isArray(cambio.asignados) ? { asignados: cambio.asignados as { id: string; name: string }[] } : {}),
+        ...(cambio.urgencia !== undefined ? { urgencia: (cambio.urgencia as string | null) || null } : {}),
       } : tarea))
     }
     window.addEventListener(EVENTO_TAREA, oir)
@@ -238,6 +246,8 @@ export function PlannerVista({
         onArea={(valor) => { setArea(valor); setResponsable("") }}
         onSinAsociar={setSoloSinAsociar}
         onVencidas={setSoloVencidas}
+        urgencia={urgencia}
+        onUrgencia={setUrgencia}
         onFiltros={() => setFiltrosAbiertos((valor) => !valor)}
       />
       {!proyectoId && vista.length === 0 ? (
@@ -245,7 +255,7 @@ export function PlannerVista({
       ) : (
         <div className="grid gap-3 lg:grid-cols-3">
           {COLUMNAS.map((columna) => {
-            const propias = visibles.filter((tarea) => tarea.status === columna.key)
+            const propias = visibles.filter((tarea) => tarea.status === columna.key).sort(compararUrgencia)
             return (
               <section
                 key={columna.key}
@@ -303,6 +313,7 @@ export function PlannerVista({
                             <Link2Icon className="size-3" /> {tarea.requestCode}
                           </Link>
                         ) : null}
+                        <ChipUrgencia valor={tarea.urgencia} puedeEditar={puede} nombre={tarea.title} onCambiar={(valor: Urgencia | null) => { setVista((lista) => lista.map((item) => item.id === tarea.id ? { ...item, urgencia: valor } : item)); void guardarCeldaAction({ id: tarea.id, urgencia: valor }) }} />
                         {tarea.vencida ? <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-600">Vencida</span> : null}
                         {tarea.sinAsociar ? <span className="rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[11px] font-medium text-[#3d4a63]">Sin asociar</span> : null}
                       </div>

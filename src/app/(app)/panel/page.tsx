@@ -42,6 +42,8 @@ export default async function PanelPage({
     assigneeId: tarea.assigneeId,
     href: tarea.href,
     pedido: tarea.href.startsWith("/requerimientos/") ? tarea.code : null,
+    urgencia: tarea.urgencia,
+    tareaId: tarea.tareaId,
   }))
   return (
     <ParaTi

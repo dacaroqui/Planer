@@ -168,6 +168,7 @@ export async function guardarCeldaAction(input: {
   projectId?: string
   parentId?: string | null
   criterioAceptacion?: string | null
+  urgencia?: string | null
 }): Promise<ResultadoPlan> {
   const actor = await requireActor()
   try {
@@ -194,6 +195,7 @@ export async function guardarCeldaAction(input: {
       projectId: input.projectId,
       parentId: input.parentId,
       criterioAceptacion: input.criterioAceptacion,
+      urgencia: input.urgencia,
     })
     refrescarPlan()
     return { ok: true, message: "Cambio guardado." }

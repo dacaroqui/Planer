@@ -9,7 +9,7 @@ import { horariosDe } from "@/server/horario"
 import { marcasEntre } from "@/server/fechas-especiales"
 import { requireActor } from "@/server/session"
 
-export default async function PlanPage({ searchParams }: { searchParams: Promise<{ q?: string; area?: string; persona?: string; estado?: string; proyecto?: string; sinAsignar?: string; bloqueadas?: string; vista?: string }> }) {
+export default async function PlanPage({ searchParams }: { searchParams: Promise<{ q?: string; area?: string; persona?: string; estado?: string; proyecto?: string; sinAsignar?: string; bloqueadas?: string; urgencia?: string; vista?: string }> }) {
   const actor = await requireActor()
   const consulta = await searchParams
   const [proyectos, filas, gente, empresas, entregables, contenidos, agendas, marcas, ordenEquipos] = await Promise.all([

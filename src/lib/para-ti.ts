@@ -1,4 +1,5 @@
 import type { SlaState } from "@/lib/domain"
+import { rangoUrgencia } from "@/lib/urgencia"
 
 export type PiezaParaTi = {
   code: string
@@ -13,6 +14,8 @@ export type PiezaParaTi = {
   estadoEtiqueta: string
   sla: SlaState | null
   href: string
+  urgencia?: string | null
+  tareaId?: string
 }
 
 const ESTADO_TAREA: Record<string, string> = {
@@ -26,5 +29,9 @@ export function etiquetaTarea(estado: string) {
 }
 
 export function combinarAsignaciones(requerimientos: PiezaParaTi[], tareas: PiezaParaTi[]) {
-  return [...requerimientos, ...tareas].sort((a, b) => b.actualizado.localeCompare(a.actualizado))
+  return [...requerimientos, ...tareas].sort((a, b) => rangoUrgencia(a.urgencia) - rangoUrgencia(b.urgencia) || b.actualizado.localeCompare(a.actualizado))
+}
+
+export function ordenarParaTi<T extends { urgencia?: string | null; actualizado: string }>(items: T[]) {
+  return [...items].sort((a, b) => rangoUrgencia(a.urgencia) - rangoUrgencia(b.urgencia) || b.actualizado.localeCompare(a.actualizado))
 }

@@ -230,6 +230,12 @@ enum EstadoTarea {
   HECHA
 }
 
+enum Urgencia {
+  URGENTE
+  SIGUIENTE
+  DESPUES
+}
+
 model Proyecto {
   id          String         @id @default(cuid())
   empresaId   String
@@ -377,6 +383,7 @@ model Tarea {
   responsablePendienteNombre String?
   linkVideo       String?
   orden           Int         @default(0)
+  urgencia        Urgencia?
   entregableId    String?
   entregable      Entregable? @relation(fields: [entregableId], references: [id], onDelete: SetNull)
   kpiId           String?

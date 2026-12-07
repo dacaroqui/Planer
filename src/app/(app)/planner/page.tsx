@@ -73,6 +73,7 @@ export default async function PlannerPage({
           id: tarea.id,
           title: tarea.title,
           status: tarea.status,
+          urgencia: tarea.urgencia,
           assignee: tarea.assignee?.name ?? "Sin responsable",
           assigneeId: tarea.assigneeId ?? "",
           asignados: tarea.asignados.map((item) => ({ id: item.user.id, name: item.user.name })),
