@@ -4,10 +4,11 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { TEXTO_CUMPLIMIENTO } from "@/lib/entregables"
-import { pdfInforme, type InformePdf } from "@/lib/informe-pdf"
+import { pdfInforme, pdfInformePersona, type InformePdf } from "@/lib/informe-pdf"
 
 const ejemplo: InformePdf = {
   semana: "2026-W48",
+  rotulo: "Semana 48 · 23–29 nov 2026",
   desde: "23/11/2026",
   hasta: "29/11/2026",
   cumplimiento: 40,
@@ -41,7 +42,8 @@ describe("informe semanal", () => {
     const texto = execFileSync("pdftotext", ["-layout", archivo, "-"], { encoding: "utf8" })
     expect(texto).toContain("CIFES")
     expect(texto).toContain("Luvania")
-    expect(texto).toContain("2026-W48")
+    expect(texto).toContain("Semana 48 · 23–29 nov 2026")
+    expect(texto).not.toContain("Week")
     expect(texto).toContain("Escuela de ejemplo")
     expect(texto).toContain("Asistencia de ejemplo")
     expect(texto).toContain("Línea base")
@@ -50,6 +52,35 @@ describe("informe semanal", () => {
     const info = execFileSync("pdfinfo", [archivo], { encoding: "utf8" })
     const paginas = Number(info.match(/Pages:\s+(\d+)/)?.[1] || 0)
     expect(paginas).toBeGreaterThanOrEqual(3)
+  })
+
+  it("genera el PDF de una persona con objetivo, hueco y pieza", async () => {
+    const buffer = await pdfInformePersona({
+      nombre: "Ana Informe",
+      semana: "2026-W50",
+      rotulo: "Semana 50 · 7–13 dic 2026",
+      desde: "07/12/2026",
+      hasta: "13/12/2026",
+      termino: [{ titulo: "Publicar la pieza de ejemplo", proyecto: "Campaña de ejemplo", objetivo: "Más piezas de ejemplo", entregable: "Piezas de la semana", kpi: "2 / 5 piezas" }],
+      curso: [],
+      vencido: [],
+      proximo: [{ titulo: "Guion pendiente", proyecto: "Campaña de ejemplo", vence: "2026-12-11" }],
+      cumplimiento: { aTiempo: 1, tarde: 0, vencido: 0 },
+      huecos: { sinKpi: 1, sinFecha: 0, sinUrgencia: 1 },
+      objetivos: [{ titulo: "Más piezas de ejemplo", hechas: 1, total: 2, kpis: [{ nombre: "Piezas publicadas", medida: "2 / 5 piezas", avance: 40 }] }],
+      piezas: [{ codigo: "ZZ-55", titulo: "Publicar la pieza de ejemplo", frente: "Escuela CIFES", tipo: "Video", fechaEntrega: "2026-12-08" }],
+    })
+    expect(buffer.subarray(0, 5).toString()).toBe("%PDF-")
+    const dir = mkdtempSync(join(tmpdir(), "informe-persona-"))
+    const archivo = join(dir, "informe.pdf")
+    writeFileSync(archivo, buffer)
+    const texto = execFileSync("pdftotext", ["-layout", archivo, "-"], { encoding: "utf8" })
+    expect(texto).toContain("Ana Informe")
+    expect(texto).toContain("Semana 50 · 7–13 dic 2026")
+    expect(texto).not.toContain("Week")
+    expect(texto).toContain("Más piezas de ejemplo")
+    expect(texto).toContain("Sin KPI 1")
+    expect(texto).toContain("ZZ-55")
   })
 
   it("deja pdfkit fuera del bundle y no usa Helvetica en los estilos", () => {
