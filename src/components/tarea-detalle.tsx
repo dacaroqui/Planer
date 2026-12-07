@@ -23,7 +23,7 @@ import { EVENTO_TAREA, hrefVolver, leerOrigen } from "@/lib/cajon-tarea"
 import { SeccionSegura } from "@/components/seccion-segura"
 import { SelectorAsignados } from "@/components/selector-asignados"
 import { ChipUrgencia } from "@/components/chip-urgencia"
-import type { Urgencia } from "@/lib/urgencia"
+import { etiquetaUrgencia, type Urgencia } from "@/lib/urgencia"
 import { ChipEquipo } from "@/components/chip-equipo"
 import { crearEnlaceAction, crearObservacionAction, eliminarEnlaceAction, eliminarObservacionAction, guardarCeldaAction } from "@/server/plan-actions"
 
@@ -85,7 +85,7 @@ export type TareaVista = {
   asignados?: { id: string; name: string }[]
 }
 
-export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tarea: TareaVista; actorId: string; presentacion?: "pagina" | "cajon" }) {
+export function TareaDetalle({ tarea, actorId, actorNombre = "", presentacion = "pagina" }: { tarea: TareaVista; actorId: string; actorNombre?: string; presentacion?: "pagina" | "cajon" }) {
   const router = useRouter()
   const [volver, setVolver] = useState(`/proyectos/${tarea.proyectoId}`)
   const [titulo, setTitulo] = useState(tarea.titulo)
@@ -93,6 +93,14 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
   const [borradorTitulo, setBorradorTitulo] = useState(tarea.titulo)
   const [estado, setEstado] = useState(tarea.estado)
   const [urgencia, setUrgencia] = useState(tarea.urgencia ?? null)
+  const [historial, setHistorial] = useState(tarea.historial)
+  const firmaHistorial = tarea.historial.map((evento) => `${evento.id}:${evento.campo}:${evento.valorNuevo}`).join("|")
+  useEffect(() => {
+    setHistorial((local) => {
+      const pendientes = local.filter((evento) => evento.id.startsWith("urgencia-") && !tarea.historial.some((servidor) => servidor.campo === "urgencia" && servidor.valorAnterior === evento.valorAnterior && servidor.valorNuevo === evento.valorNuevo))
+      return pendientes.length ? [...tarea.historial, ...pendientes] : tarea.historial
+    })
+  }, [firmaHistorial, tarea.historial])
   const [estadoAbierto, setEstadoAbierto] = useState(false)
   const [responsableId, setResponsableId] = useState(tarea.responsableId)
   const [responsable, setResponsable] = useState(tarea.responsable)
@@ -233,7 +241,16 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
               </span>
             ) : null}
           </span>
-          <ChipUrgencia valor={urgencia} puedeEditar={propia} nombre={titulo} onCambiar={(valor: Urgencia | null) => { void guardar({ id: tarea.id, urgencia: valor }).then((ok) => { if (ok) setUrgencia(valor) }) }} />
+          <ChipUrgencia valor={urgencia} puedeEditar={propia} nombre={titulo} onCambiar={(valor: Urgencia | null) => {
+            const anterior = etiquetaUrgencia(urgencia)
+            const nuevo = etiquetaUrgencia(valor)
+            void guardar({ id: tarea.id, urgencia: valor }).then((ok) => {
+              if (!ok) return
+              setUrgencia(valor)
+              if (anterior === nuevo) return
+              setHistorial((lista) => [...lista, { id: `urgencia-${Date.now()}`, campo: "urgencia", valorAnterior: anterior, valorNuevo: nuevo, usuario: actorNombre || "Tú", createdAt: new Date().toISOString() }])
+            })
+          }} />
           <SelectorAsignados
             soloLectura={!propia}
             etiqueta={`Responsables de ${titulo}`}
@@ -417,14 +434,14 @@ export function TareaDetalle({ tarea, actorId, presentacion = "pagina" }: { tare
       <section id="historial" className="scroll-mt-24 rounded-xl border border-[#E4E7EC] bg-white p-4">
         <h2 className="mb-2 text-sm font-semibold text-[#15122A]">Historial</h2>
         <ol className="grid gap-2 border-l border-[#E7F0FB] pl-3">
-          {tarea.historial.map((evento) => (
+          {historial.map((evento) => (
             <li key={evento.id} className="text-sm">
               <span className="font-medium">{evento.usuario}</span>
               <span className="text-[#3d4a63]"> {textoHistorial(evento.campo, evento.valorAnterior, evento.valorNuevo)}</span>
               <span className="ml-2 text-[11px] text-[#98A2B3]">{formatDateTime(new Date(evento.createdAt))}</span>
             </li>
           ))}
-          {tarea.historial.length === 0 ? <li className="text-sm text-[#98A2B3]">Todavía no hay cambios registrados.</li> : null}
+          {historial.length === 0 ? <li className="text-sm text-[#98A2B3]">Todavía no hay cambios registrados.</li> : null}
         </ol>
       </section>
       </SeccionSegura>

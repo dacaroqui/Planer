@@ -109,7 +109,7 @@ export function Marco({
     })
   }
   return (
-    <CajonTarea actorId={actor.id}>
+    <CajonTarea actorId={actor.id} actorNombre={actor.name}>
     <div className="min-h-screen bg-background text-foreground lg:grid lg:h-screen lg:overflow-hidden" style={{ gridTemplateColumns: abierta ? "248px 1fr" : "64px 1fr" }}>
       <aside className={cn("hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex lg:flex-col", abierta ? "px-3" : "px-2")}>
         <div className="flex items-center justify-between py-4">

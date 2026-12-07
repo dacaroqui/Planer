@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ContenidosVista } from "@/components/contenidos-vista"
 import type { FilaContenido } from "@/lib/contenidos"
 
@@ -39,7 +39,11 @@ function pieza(parcial: Partial<FilaContenido> & Pick<FilaContenido, "tareaId" |
 }
 
 describe("vista de contenidos", () => {
-  afterEach(() => { cleanup(); localStorage.clear() })
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-12-01T15:00:00.000Z"))
+  })
+  afterEach(() => { cleanup(); localStorage.clear(); vi.useRealTimers() })
 
   it("abre la semana con piezas y muestra tarjetas y el día", () => {
     localStorage.clear()

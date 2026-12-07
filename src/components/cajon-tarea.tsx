@@ -9,7 +9,7 @@ import { EVENTO_TAREA, MARCA_HISTORIAL, guardarOrigen, idTarea, olvidarOrigen, u
 import { leerTareaAction } from "@/server/plan-actions"
 import { ChipEquipo } from "@/components/chip-equipo"
 
-export function CajonTarea({ children, actorId }: { children: ReactNode; actorId: string }) {
+export function CajonTarea({ children, actorId, actorNombre = "" }: { children: ReactNode; actorId: string; actorNombre?: string }) {
   const [tareaId, setTareaId] = useState<string | null>(null)
   const [lista, setLista] = useState<string[]>([])
   const listaRef = useRef<string[]>([])
@@ -63,12 +63,12 @@ export function CajonTarea({ children, actorId }: { children: ReactNode; actorId
   return (
     <ProveedorCajon value={{ abrir, registrar }}>
       {children}
-      {tareaId ? <Panel id={tareaId} actorId={actorId} lista={lista} onCerrar={cerrar} onIr={ir} /> : null}
+      {tareaId ? <Panel id={tareaId} actorId={actorId} actorNombre={actorNombre} lista={lista} onCerrar={cerrar} onIr={ir} /> : null}
     </ProveedorCajon>
   )
 }
 
-function Panel({ id, actorId, lista, onCerrar, onIr }: { id: string; actorId: string; lista: string[]; onCerrar: () => void; onIr: (delta: -1 | 1) => void }) {
+function Panel({ id, actorId, actorNombre, lista, onCerrar, onIr }: { id: string; actorId: string; actorNombre: string; lista: string[]; onCerrar: () => void; onIr: (delta: -1 | 1) => void }) {
   const [tarea, setTarea] = useState<TareaVista | null>(null)
   const [error, setError] = useState("")
   const anterior = vecino(lista, id, -1)
@@ -139,7 +139,7 @@ function Panel({ id, actorId, lista, onCerrar, onIr }: { id: string; actorId: st
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
           {error ? <p className="text-sm text-[#3d4a63]" role="alert">{error}</p> : null}
-          {tarea ? <TareaDetalle tarea={tarea} actorId={actorId} presentacion="cajon" /> : error ? null : <p className="text-sm text-[#98A2B3]">Cargando…</p>}
+          {tarea ? <TareaDetalle tarea={tarea} actorId={actorId} actorNombre={actorNombre} presentacion="cajon" /> : error ? null : <p className="text-sm text-[#98A2B3]">Cargando…</p>}
         </div>
       </aside>
     </div>

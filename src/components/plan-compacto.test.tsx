@@ -169,6 +169,28 @@ describe("estado de la actividad", () => {
     expect(screen.getByRole("menuitem", { name: "Crear tareas desde texto" })).toBeTruthy()
   })
 
+  it("un agente edita la urgencia aunque la fila no se pueda arrastrar", () => {
+    guardarCeldaAction.mockResolvedValue({ ok: true })
+    render(
+      <PlanCompacto
+        filas={[fila("PENDIENTE")]}
+        proyectos={[{ id: "p1", name: "Escuela de ejemplo", team: "MARKETING", area: "Marketing", inicio: "2026-11-01", fin: "2026-12-31", puedeEditar: false }]}
+        entregables={[]}
+        enfocar={null}
+        onDetalles={() => undefined}
+      />,
+    )
+    const nodo = document.querySelector("[data-arrastre='t1']")
+    expect(nodo?.getAttribute("role")).toBeNull()
+    expect(nodo?.getAttribute("aria-disabled")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Arrastrar Parrilla" })).toBeNull()
+    const chip = screen.getByRole("button", { name: "Urgencia de Parrilla" })
+    expect(chip.hasAttribute("disabled")).toBe(false)
+    fireEvent.keyDown(chip, { key: "Enter" })
+    fireEvent.click(screen.getByRole("menuitem", { name: "Urgente" }))
+    expect(guardarCeldaAction).toHaveBeenCalledWith({ id: "t1", urgencia: "URGENTE" })
+  })
+
   it("abre el popover y marca hecha desde pendiente en un clic", async () => {
     guardarCeldaAction.mockResolvedValue({ ok: true })
     renderPlan("PENDIENTE")
@@ -259,7 +281,9 @@ describe("estado de la actividad", () => {
       />,
     )
     const filaArrastre = document.querySelector("[data-arrastre='t1']")
-    expect(filaArrastre?.getAttribute("aria-roledescription")).toBe("draggable")
+    expect(filaArrastre?.getAttribute("role")).toBeNull()
+    expect(filaArrastre?.getAttribute("aria-disabled")).toBeNull()
+    expect(screen.getByRole("button", { name: "Arrastrar Parrilla" }).getAttribute("aria-roledescription")).toBe("draggable")
     fireEvent.click(screen.getAllByRole("button", { name: "KPI de éxito" })[0])
     expect(screen.getByRole("listbox", { name: "Elegir KPI" })).toBeTruthy()
     fireEvent.keyDown(document, { key: "Escape" })

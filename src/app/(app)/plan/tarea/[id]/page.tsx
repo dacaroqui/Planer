@@ -10,7 +10,7 @@ export default async function PaginaTarea({ params }: { params: Promise<{ id: st
   try {
     const tarea = await obtenerTareaDetalle(actor, id)
     if (!tarea) notFound()
-    return <TareaDetalle tarea={tarea} actorId={actor.id} />
+    return <TareaDetalle tarea={tarea} actorId={actor.id} actorNombre={actor.name} />
   } catch (error) {
     if (error instanceof PermisoDenegado) notFound()
     throw error

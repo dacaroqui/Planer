@@ -807,8 +807,8 @@ function Fila({
   }
   return (
     <div>
-      <div ref={(nodo) => { arrastre.setNodeRef(nodo); suelta.setNodeRef(nodo) }} data-arrastre={fila.id} data-retenida={fila.retenida ? "1" : undefined} className={`group relative grid items-center gap-1 border-t px-2 py-1 text-sm hover:bg-[#F8FAFD] ${fila.retenida ? "bg-[#FFF8E8]" : ""} ${fecha ? "z-20" : ""} ${sobre === fila.id ? "border-t-2 border-[#1658B0]" : "border-[#F0F2F5]"} ${arrastre.isDragging ? "opacity-40" : ""}`} style={{ gridTemplateColumns: COLUMNAS_FILA, paddingLeft: nivel ? 28 : 8 }} {...arrastre.attributes}>
-        {puedeArrastrar ? <button type="button" className="cursor-grab text-[#98A2B3] active:cursor-grabbing" aria-label={`Arrastrar ${fila.actividad}`} aria-keyshortcuts="ArrowUp ArrowDown" {...arrastre.listeners} onKeyDown={(event) => { if (event.key === "ArrowUp") { event.preventDefault(); onMover(fila.id, -1) } if (event.key === "ArrowDown") { event.preventDefault(); onMover(fila.id, 1) } }}><GripVerticalIcon className="size-3.5" /></button> : <span className="w-3.5" />}
+      <div ref={(nodo) => { arrastre.setNodeRef(nodo); suelta.setNodeRef(nodo) }} data-arrastre={fila.id} data-retenida={fila.retenida ? "1" : undefined} className={`group relative grid items-center gap-1 border-t px-2 py-1 text-sm hover:bg-[#F8FAFD] ${fila.retenida ? "bg-[#FFF8E8]" : ""} ${fecha ? "z-20" : ""} ${sobre === fila.id ? "border-t-2 border-[#1658B0]" : "border-[#F0F2F5]"} ${arrastre.isDragging ? "opacity-40" : ""}`} style={{ gridTemplateColumns: COLUMNAS_FILA, paddingLeft: nivel ? 28 : 8 }}>
+        {puedeArrastrar ? <button type="button" className="cursor-grab text-[#98A2B3] active:cursor-grabbing" aria-label={`Arrastrar ${fila.actividad}`} aria-keyshortcuts="ArrowUp ArrowDown" {...arrastre.attributes} {...arrastre.listeners} onKeyDown={(event) => { if (event.key === "ArrowUp") { event.preventDefault(); onMover(fila.id, -1) } if (event.key === "ArrowDown") { event.preventDefault(); onMover(fila.id, 1) } }}><GripVerticalIcon className="size-3.5" /></button> : <span className="w-3.5" />}
         <span className="flex min-w-0 items-center gap-1">
           {nivel === 0 ? (
             <button type="button" aria-expanded={abierta} aria-label={`Subtareas de ${fila.actividad}`} className="text-[#98A2B3]" onClick={() => setAbierta((valor) => !valor)}>
@@ -821,7 +821,7 @@ function Fila({
           <EnlaceTarea id={fila.id} className={`min-w-0 flex-1 truncate text-left text-[15px] ${fila.estado === "HECHA" ? "text-[#98A2B3] line-through" : "text-[#15122A]"}`} title={fila.actividad}>{fila.actividad}</EnlaceTarea>
           {fila.bloqueo ? <span title={fila.bloqueo} className="size-1.5 shrink-0 rounded-full bg-red-700" /> : null}
           {fila.invitacionPendiente ? <span data-testid="invitacion-pendiente" className="shrink-0 rounded bg-amber-50 px-1 text-[10px] font-medium text-amber-800">invitación pendiente</span> : null}
-          <ChipUrgencia valor={fila.urgencia} puedeEditar={propia} nombre={fila.actividad} onCambiar={(urgencia) => { void guardar({ urgencia }, { id: fila.id, urgencia }) }} />
+          <ChipUrgencia discreto valor={fila.urgencia} puedeEditar={propia} nombre={fila.actividad} onCambiar={(urgencia) => { void guardar({ urgencia }, { id: fila.id, urgencia }) }} />
         </span>
         <span className="flex items-center">
           <SelectorAsignados
