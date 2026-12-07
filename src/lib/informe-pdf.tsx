@@ -114,3 +114,73 @@ export function DocumentoInforme({ datos }: { datos: InformePdf }) {
 export function pdfInforme(datos: InformePdf) {
   return renderToBuffer(<DocumentoInforme datos={datos} />)
 }
+
+export type InformePersonaPdf = {
+  nombre: string
+  semana: string
+  desde: string
+  hasta: string
+  termino: { titulo: string; proyecto: string; objetivo: string | null; entregable: string | null; kpi: string | null }[]
+  curso: { titulo: string; proyecto: string }[]
+  vencido: { titulo: string; proyecto: string; vence: string | null }[]
+  proximo: { titulo: string; proyecto: string; vence: string | null }[]
+  cumplimiento: { aTiempo: number; tarde: number; vencido: number }
+  huecos: { sinKpi: number; sinFecha: number; sinUrgencia: number }
+  objetivos: { titulo: string; hechas: number; total: number; kpis: { nombre: string; medida: string; avance: number }[] }[]
+  piezas: { codigo: string; titulo: string; frente: string; tipo: string; fechaEntrega: string }[]
+}
+
+function listaTareas(titulo: string, filas: { titulo: string; detalle: string }[]) {
+  return (
+    <View>
+      <Text style={estilos.h2}>{titulo}</Text>
+      {filas.length === 0 ? <Text style={estilos.muted}>Nada en este grupo.</Text> : filas.map((fila, indice) => (
+        <Text key={`${titulo}-${indice}`}>{fila.titulo}{fila.detalle ? ` · ${fila.detalle}` : ""}</Text>
+      ))}
+    </View>
+  )
+}
+
+export function DocumentoInformePersona({ datos }: { datos: InformePersonaPdf }) {
+  return (
+    <Document title={`Informe de ${datos.nombre}`} author="Planer CIFES">
+      <Page size="A4" style={estilos.pagina}>
+        <Text style={estilos.marca}>CIFES · Luvania</Text>
+        <Text style={estilos.h1}>{datos.nombre}</Text>
+        <Text style={estilos.muted}>{datos.semana} · {datos.desde} a {datos.hasta}</Text>
+        <Text style={estilos.h2}>Resumen</Text>
+        <View style={estilos.tarjeta}>
+          <Text>{datos.termino.length} terminadas · {datos.curso.length} en curso · {datos.vencido.length} vencidas · {datos.proximo.length} próximas</Text>
+          <Text style={estilos.muted}>{datos.cumplimiento.aTiempo} a tiempo · {datos.cumplimiento.tarde} tarde · {datos.cumplimiento.vencido} vencido</Text>
+          <Text style={estilos.muted}>Sin KPI {datos.huecos.sinKpi} · sin fecha {datos.huecos.sinFecha} · sin urgencia {datos.huecos.sinUrgencia}</Text>
+        </View>
+        <Text style={estilos.h2}>Objetivos</Text>
+        {datos.objetivos.length === 0 ? <Text style={estilos.muted}>Ninguna actividad de esta persona apunta a un objetivo.</Text> : datos.objetivos.map((objetivo) => (
+          <View key={objetivo.titulo} style={estilos.tarjeta}>
+            <Text>{objetivo.titulo}</Text>
+            <Text style={estilos.muted}>{objetivo.hechas} de {objetivo.total} actividades hechas</Text>
+            {objetivo.kpis.length === 0 ? <Text style={estilos.muted}>Sin KPI en el objetivo.</Text> : objetivo.kpis.map((kpi) => (
+              <View key={kpi.nombre}>
+                <Text>{kpi.nombre}: {kpi.medida}</Text>
+                <View style={estilos.barra}><View style={[estilos.relleno, { width: `${kpi.avance}%` }]} /></View>
+              </View>
+            ))}
+          </View>
+        ))}
+        {listaTareas("Terminó", datos.termino.map((item) => ({ titulo: item.titulo, detalle: [item.proyecto, item.objetivo, item.entregable, item.kpi].filter(Boolean).join(" · ") })))}
+        {listaTareas("En curso", datos.curso.map((item) => ({ titulo: item.titulo, detalle: item.proyecto })))}
+        {listaTareas("Vencido", datos.vencido.map((item) => ({ titulo: item.titulo, detalle: [item.proyecto, item.vence].filter(Boolean).join(" · ") })))}
+        {listaTareas("Próximo a vencer", datos.proximo.map((item) => ({ titulo: item.titulo, detalle: [item.proyecto, item.vence].filter(Boolean).join(" · ") })))}
+        <Text style={estilos.h2}>Contenido</Text>
+        {datos.piezas.length === 0 ? <Text style={estilos.muted}>Sin piezas en esta semana.</Text> : datos.piezas.map((pieza) => (
+          <Text key={pieza.codigo}>{pieza.codigo} · {pieza.titulo} · {pieza.frente} · {pieza.tipo} · {pieza.fechaEntrega}</Text>
+        ))}
+        <Text style={estilos.pie} render={({ pageNumber, totalPages }) => `Planer · ${pageNumber} / ${totalPages}`} fixed />
+      </Page>
+    </Document>
+  )
+}
+
+export function pdfInformePersona(datos: InformePersonaPdf) {
+  return renderToBuffer(<DocumentoInformePersona datos={datos} />)
+}
