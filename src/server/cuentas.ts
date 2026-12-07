@@ -1,5 +1,6 @@
 import type { Role } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
+import { asignarTareasPendientesDeCorreo } from "@/server/asignacion-pendiente"
 import { DomainError, PermisoDenegado, TEAM_LABEL, esTeam, type Actor, type Membership, type TeamName } from "@/lib/domain"
 import { puedeAdministrar } from "@/lib/permissions"
 import { isInternalEmail } from "@/lib/time"
@@ -221,25 +222,27 @@ export async function aceptarInvitacion(
     lockedUntil: null,
     team: null,
   }
-  const user = existente
-    ? await prisma.user.update({ where: { id: existente.id }, data })
-    : await prisma.user.create({ data: { ...data, email: row.email } })
-  await prisma.$transaction([
-    prisma.areaRole.deleteMany({ where: { userId: user.id } }),
-    prisma.usuarioArea.deleteMany({ where: { userId: user.id } }),
-    prisma.usuarioEmpresa.deleteMany({ where: { userId: user.id } }),
-    ...(memberships.length
-      ? [prisma.areaRole.createMany({ data: memberships.map((item) => ({ userId: user.id, team: item.team, role: item.role })) })]
-      : []),
-    prisma.usuarioArea.createMany({ data: (areaIds.length ? areaIds : [areaId]).filter(Boolean).map((id) => ({ userId: user.id, areaId: id })) }),
-    ...(empresaIds.length
-      ? [prisma.usuarioEmpresa.createMany({ data: empresaIds.map((empresaId) => ({ userId: user.id, empresaId })) })]
-      : []),
-    prisma.invitacion.update({ where: { id: row.id }, data: { usedAt: new Date() } }),
-    prisma.auditLog.create({
-      data: { action: "INVITACION_ACEPTADA", entity: "User", entityId: user.id, toValue: row.role },
-    }),
-  ])
+  const user = await prisma.$transaction(async (tx) => {
+    const creado = existente
+      ? await tx.user.update({ where: { id: existente.id }, data })
+      : await tx.user.create({ data: { ...data, email: row.email } })
+    await tx.areaRole.deleteMany({ where: { userId: creado.id } })
+    await tx.usuarioArea.deleteMany({ where: { userId: creado.id } })
+    await tx.usuarioEmpresa.deleteMany({ where: { userId: creado.id } })
+    if (memberships.length) {
+      await tx.areaRole.createMany({ data: memberships.map((item) => ({ userId: creado.id, team: item.team, role: item.role })) })
+    }
+    await tx.usuarioArea.createMany({ data: (areaIds.length ? areaIds : [areaId]).filter(Boolean).map((id) => ({ userId: creado.id, areaId: id })) })
+    if (empresaIds.length) {
+      await tx.usuarioEmpresa.createMany({ data: empresaIds.map((empresaId) => ({ userId: creado.id, empresaId })) })
+    }
+    await tx.invitacion.update({ where: { id: row.id }, data: { usedAt: new Date() } })
+    await tx.auditLog.create({
+      data: { action: "INVITACION_ACEPTADA", entity: "User", entityId: creado.id, toValue: row.role },
+    })
+    await asignarTareasPendientesDeCorreo(tx, creado)
+    return creado
+  })
   return user
 }
 
@@ -268,21 +271,25 @@ export async function crearUsuarioManual(
   const memberships = membresiasDe(input.rol, input.teams)
   const areaIds = await areasValidas(input.areaId, input.areaIds)
   const empresaIds = await empresasValidas(input.empresaIds)
-  const user = await prisma.user.create({
-    data: {
-      email,
-      name,
-      passwordHash: await hashClave(input.password),
-      role: input.rol === "ADMINISTRADOR" ? "ADMINISTRADOR" : "SOLICITANTE",
-      areaId: input.areaId,
-      active: input.active,
-      pendiente: false,
-      areaRoles: { create: memberships },
-      areasExtra: { create: areaIds.map((areaId) => ({ areaId })) },
-      empresas: { create: empresaIds.map((empresaId) => ({ empresaId })) },
-    },
+  const user = await prisma.$transaction(async (tx) => {
+    const creado = await tx.user.create({
+      data: {
+        email,
+        name,
+        passwordHash: await hashClave(input.password),
+        role: input.rol === "ADMINISTRADOR" ? "ADMINISTRADOR" : "SOLICITANTE",
+        areaId: input.areaId,
+        active: input.active,
+        pendiente: false,
+        areaRoles: { create: memberships },
+        areasExtra: { create: areaIds.map((areaId) => ({ areaId })) },
+        empresas: { create: empresaIds.map((empresaId) => ({ empresaId })) },
+      },
+    })
+    await asignarTareasPendientesDeCorreo(tx, creado)
+    await tx.auditLog.create({ data: { actorId: actor.id, action: "USUARIO_CREADO", entity: "User", entityId: creado.id, toValue: `${email} ${input.rol}` } })
+    return creado
   })
-  await auditar(actor.id, "USUARIO_CREADO", user.id, `${email} ${input.rol}`)
   return user
 }
 

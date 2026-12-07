@@ -2,10 +2,15 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
+import { EnlaceTarea, useCajon } from "@/components/enlace-tarea"
 import { Avatar, IconoTipo } from "@/components/iconos-planer"
 import { EstadoVacio } from "@/components/estado-vacio"
 import { esEspacio } from "@/lib/domain"
 import { enUltimaSemana, tiempoRelativo } from "@/lib/planer-ui"
+import { ordenarParaTi } from "@/lib/para-ti"
+import { ChipUrgencia } from "@/components/chip-urgencia"
+import { guardarCeldaAction } from "@/server/plan-actions"
+import type { Urgencia } from "@/lib/urgencia"
 
 export type ItemParaTi = {
   code: string
@@ -19,6 +24,9 @@ export type ItemParaTi = {
   assigneeId: string | null
   href?: string
   pedido?: string | null
+  urgencia?: string | null
+  puedeEditar?: boolean
+  tareaId?: string
 }
 
 const TABS = [
@@ -62,6 +70,7 @@ export function ParaTi({
   puedeBandeja?: boolean
   ahoraIso?: string
 }) {
+  const [lista, setLista] = useState(items)
   const [tab, setTab] = useState(tabInicial && TABS.some((item) => item.id === tabInicial) ? tabInicial : "reciente")
   const [marcados, setMarcados] = useState<string[]>([])
   const [vistos, setVistos] = useState<string[]>([])
@@ -70,16 +79,21 @@ export function ParaTi({
     setVistos(leer("planer-vistos"))
   }, [])
   const ahora = ahoraIso ? new Date(ahoraIso) : new Date()
-  const semana = items.filter((item) => enUltimaSemana(new Date(item.actualizado), ahora))
-  const antes = items.filter((item) => !enUltimaSemana(new Date(item.actualizado), ahora))
-  const visibles = tab === "asignaciones"
-    ? items.filter((item) => item.assigneeId === actorId)
+  const semana = lista.filter((item) => enUltimaSemana(new Date(item.actualizado), ahora))
+  const antes = lista.filter((item) => !enUltimaSemana(new Date(item.actualizado), ahora))
+  const base = tab === "asignaciones"
+    ? lista.filter((item) => item.assigneeId === actorId)
     : tab === "marcado"
-      ? items.filter((item) => marcados.includes(item.code))
+      ? lista.filter((item) => marcados.includes(item.code))
       : tab === "visto"
-        ? items.filter((item) => vistos.includes(item.code))
-        : items
-  const cuenta = items.filter((item) => item.assigneeId === actorId).length
+        ? lista.filter((item) => vistos.includes(item.code))
+        : lista
+  const visibles = ordenarParaTi(base)
+  const cuenta = lista.filter((item) => item.assigneeId === actorId).length
+  const cajon = useCajon()
+  useEffect(() => {
+    cajon?.registrar(visibles.filter((item) => item.tipo === "Tarea" && (item.href ?? "").startsWith("/proyectos/")).map((item) => item.code))
+  }, [cajon, visibles])
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -118,15 +132,15 @@ export function ParaTi({
         />
       ) : (
         <>
-          <Grupo titulo="En la última semana" items={visibles.filter((item) => semana.includes(item))} marcados={marcados} onMarcar={(code) => guardarMarca(code, marcados, setMarcados)} ahora={ahora} />
-          <Grupo titulo="Antes" items={visibles.filter((item) => antes.includes(item))} marcados={marcados} onMarcar={(code) => guardarMarca(code, marcados, setMarcados)} ahora={ahora} />
+          <Grupo titulo="En la última semana" items={ordenarParaTi(visibles.filter((item) => semana.includes(item)))} marcados={marcados} onMarcar={(code) => guardarMarca(code, marcados, setMarcados)} ahora={ahora} onUrgencia={(code, urgencia) => setLista((actual) => actual.map((item) => item.code === code ? { ...item, urgencia } : item))} />
+          <Grupo titulo="Antes" items={ordenarParaTi(visibles.filter((item) => antes.includes(item)))} marcados={marcados} onMarcar={(code) => guardarMarca(code, marcados, setMarcados)} ahora={ahora} onUrgencia={(code, urgencia) => setLista((actual) => actual.map((item) => item.code === code ? { ...item, urgencia } : item))} />
         </>
       )}
     </div>
   )
 }
 
-function Grupo({ titulo, items, marcados, onMarcar, ahora }: { titulo: string; items: ItemParaTi[]; marcados: string[]; onMarcar: (code: string) => void; ahora: Date }) {
+function Grupo({ titulo, items, marcados, onMarcar, ahora, onUrgencia }: { titulo: string; items: ItemParaTi[]; marcados: string[]; onMarcar: (code: string) => void; ahora: Date; onUrgencia: (code: string, urgencia: Urgencia | null) => void }) {
   if (items.length === 0) return null
   return (
     <section>
@@ -136,13 +150,23 @@ function Grupo({ titulo, items, marcados, onMarcar, ahora }: { titulo: string; i
           <li key={item.code} className="flex items-center gap-3 px-3 py-2.5">
             <button type="button" aria-label={marcados.includes(item.code) ? "Quitar de marcados" : "Marcar"} className={marcados.includes(item.code) ? "text-[#EE876B]" : "text-muted-foreground"} onClick={() => onMarcar(item.code)}>★</button>
             <IconoTipo nombre={item.tipo} />
-            <Link href={item.href ?? `/requerimientos/${item.code}`} className="min-w-0 flex-1" onClick={() => recordarVisto(item.pedido || item.code)}>
-              <span className="flex items-center gap-2 truncate font-medium text-[#1658B0] hover:underline">
-                {item.pedido ? <span className="rounded-full bg-[#E7F0FB] px-2 py-0.5 text-[11px] font-medium">{item.pedido}</span> : null}
-                <span className="truncate">{item.title}</span>
-              </span>
-              <span className="block truncate text-xs text-muted-foreground">{item.tipo} · {item.pedido ? "Tarea" : item.code} · {item.espacio}</span>
-            </Link>
+            {item.tipo === "Tarea" && (item.href ?? "").startsWith("/proyectos/") ? (
+              <EnlaceTarea id={item.code} className="min-w-0 flex-1" onAbrir={() => recordarVisto(item.pedido || item.code)}>
+                <span className="flex items-center gap-2 truncate font-medium text-[#1658B0] hover:underline">
+                  <span className="truncate">{item.title}</span>
+                </span>
+                <span className="block truncate text-xs text-muted-foreground">{item.tipo} · {item.espacio}</span>
+              </EnlaceTarea>
+            ) : (
+              <Link href={item.href ?? `/requerimientos/${item.code}`} className="min-w-0 flex-1" onClick={() => recordarVisto(item.pedido || item.code)}>
+                <span className="flex items-center gap-2 truncate font-medium text-[#1658B0] hover:underline">
+                  {item.pedido ? <span className="rounded-full bg-[#E7F0FB] px-2 py-0.5 text-[11px] font-medium">{item.pedido}</span> : null}
+                  <span className="truncate">{item.title}</span>
+                </span>
+                <span className="block truncate text-xs text-muted-foreground">{item.tipo} · {item.pedido ? "Tarea" : item.code} · {item.espacio}</span>
+              </Link>
+            )}
+            {item.tareaId ? <ChipUrgencia valor={item.urgencia} puedeEditar nombre={item.title} onCambiar={(urgencia) => { onUrgencia(item.code, urgencia); void guardarCeldaAction({ id: item.tareaId || "", urgencia }) }} /> : null}
             {item.asignado ? <Avatar nombre={item.asignado} marca={item.marca} /> : <span className="text-xs text-muted-foreground">Sin asignar</span>}
             <time className="w-24 text-right text-xs text-muted-foreground" dateTime={item.actualizado}>{tiempoRelativo(new Date(item.actualizado), ahora)}</time>
           </li>

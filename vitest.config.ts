@@ -4,6 +4,7 @@ import { defineConfig } from "vitest/config"
 export default defineConfig({
   esbuild: { jsx: "automatic" },
   test: {
+    globalSetup: "./vitest.global.ts",
     environment: "node",
     fileParallelism: false,
     hookTimeout: 30000,

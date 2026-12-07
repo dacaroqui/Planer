@@ -7,6 +7,11 @@ import { etiquetaArea, textoMedidaKpi, totalesPlan } from "@/lib/plan-trabajo"
 import { listarProyectos } from "@/server/proyectos"
 import type { Actor } from "@/lib/domain"
 
+function rotuloActividad(tarea: { title: string; criterioAceptacion: string | null }) {
+  const criterio = tarea.criterioAceptacion?.trim()
+  return criterio ? `${tarea.title} — Criterio: ${criterio}` : tarea.title
+}
+
 export function semanaActual(ahora = DateTime.now().setZone("America/Bogota")) {
   const lunes = ahora.set({ weekday: 1 }).startOf("day")
   return { clave: lunes.toFormat("kkkk-'W'WW"), desde: lunes, hasta: lunes.plus({ days: 6 }).endOf("day") }
@@ -46,8 +51,8 @@ export async function armarInforme(actor: Actor, filtros: { semana?: string; are
   const proyectos = await prisma.proyecto.findMany({
     where: { id: { in: ids } },
     include: {
-      entregables: { orderBy: { orden: "asc" } },
-      tasks: { include: { kpiEnlace: true } },
+      entregables: { where: { deletedAt: null }, orderBy: { orden: "asc" } },
+      tasks: { where: { OR: [{ entregableId: null }, { entregable: { deletedAt: null } }] }, include: { kpiEnlace: true } },
       objetivo: { include: { kpis: true } },
     },
   })
@@ -83,9 +88,9 @@ export async function armarInforme(actor: Actor, filtros: { semana?: string; are
         const dia = entregable.fechaCompromiso?.toISOString().slice(0, 10) || null
         return { nombre: entregable.nombre, porcentaje: avance, estado: CUMPLIMIENTO_LABEL[cumplimientoFecha(dia, avance, corte.hasta.toISODate() || fecha)], fecha: dia || "" }
       }),
-      hechasSemana: proyecto.tasks.filter((tarea) => tarea.status === "HECHA" && enSemana(tarea.completedAt)).map((tarea) => tarea.title),
-      planeadas: proyecto.tasks.filter((tarea) => enSemana(tarea.dueDate)).map((tarea) => tarea.title),
-      vencidas: proyecto.tasks.filter((tarea) => tarea.status !== "HECHA" && tarea.dueDate && tarea.dueDate < corte.desde.toJSDate()).map((tarea) => tarea.title),
+      hechasSemana: proyecto.tasks.filter((tarea) => tarea.status === "HECHA" && enSemana(tarea.completedAt)).map(rotuloActividad),
+      planeadas: proyecto.tasks.filter((tarea) => enSemana(tarea.dueDate)).map(rotuloActividad),
+      vencidas: proyecto.tasks.filter((tarea) => tarea.status !== "HECHA" && tarea.dueDate && tarea.dueDate < corte.desde.toJSDate()).map(rotuloActividad),
       kpisVinculados: vinculados.map((kpi) => ({
         nombre: kpi.nombre,
         medida: textoMedidaKpi(kpi.actual == null ? null : Number(kpi.actual), kpi.meta == null ? null : Number(kpi.meta), kpi.unidad),

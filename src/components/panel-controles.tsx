@@ -60,7 +60,7 @@ export function ControlesPanel({
       </div>
       {extra ? (
         <div className="grid gap-2 rounded-lg border border-[#E2E8F0] bg-white p-3 sm:grid-cols-3">
-          <Elegir className="w-48" ariaLabel="Marca" value={params.get("brand") ?? ""} onValueChange={(valor) => ir("brand", valor)} opciones={[{ value: "", label: "Todas las marcas" }, { value: "CIFES", label: "CIFES" }, { value: "LUVANIA", label: "Luvania" }, { value: "AMBAS", label: "Ambas/Transversal" }]} />
+          <Elegir className="w-48" ariaLabel="Marca" value={params.get("brand") ?? ""} onValueChange={(valor) => ir("brand", valor)} opciones={[{ value: "", label: "Todas las marcas" }, { value: "CIFES", label: "CIFES" }, { value: "LUVANIA", label: "Luvania" }, { value: "AMBAS", label: "Ambas/Transversal" }, { value: "ESCUELA", label: "Escuela" }]} />
           <Elegir className="w-48" ariaLabel="Área" value={params.get("area") ?? ""} onValueChange={(valor) => ir("area", valor)} opciones={[{ value: "", label: "Todas las áreas" }, ...areas.map((item) => ({ value: item.id, label: item.name }))]} />
           <Elegir className="w-56" ariaLabel="Proyecto" value={params.get("proyecto") ?? ""} onValueChange={(valor) => ir("proyecto", valor)} opciones={[{ value: "", label: "Todos los proyectos" }, ...proyectos.filter((item) => !empresa || item.empresaId === empresa).map((item) => ({ value: item.id, label: item.name }))]} />
         </div>

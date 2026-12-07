@@ -107,6 +107,7 @@ model User {
   audits        AuditLog[]
   ledProjects   Proyecto[]     @relation("ProjectLeader")
   assignedTasks Tarea[]        @relation("TaskAssignee")
+  asignaciones  TareaAsignacion[]
   createdTasks  Tarea[]        @relation("TaskCreator")
   ultimasPublicas Request[]    @relation("LastPublic")
   growthExperimentos GrowthExperimento[] @relation("GrowthOwner")
@@ -115,6 +116,32 @@ model User {
   kpisPersona        Kpi[]               @relation("KpiPersona")
   medicionesKpi      KpiMedicion[]
   entregables        Entregable[]        @relation("EntregableResponsable")
+  observacionesTarea TareaObservacion[]  @relation("ObservacionAutor")
+  enlacesTarea       TareaEnlace[]       @relation("EnlaceCreador")
+  adjuntosTarea      TareaAdjunto[]      @relation("AdjuntoAutor")
+  historialTarea     TareaHistorial[]    @relation("HistorialAutor")
+  observacionesEntregable EntregableObservacion[] @relation("ObservacionEntregableAutor")
+  enlacesEntregable  EntregableEnlace[]  @relation("EnlaceEntregableCreador")
+  enlacesProyecto    ProyectoEnlace[]    @relation("EnlaceProyectoCreador")
+  adjuntosProyecto   ProyectoAdjunto[]   @relation("AdjuntoProyectoAutor")
+  historialProyecto  ProyectoHistorial[] @relation("HistorialProyectoAutor")
+  proyectosBorrados  Proyecto[]          @relation("ProyectoBorradoPor")
+  entregablesBorrados Entregable[]       @relation("EntregableBorradoPor")
+  metasContenido     MetaContenido[]
+  horario            HorarioDia[]
+  ruteos             RuteoEmpresa[]
+}
+
+model HorarioDia {
+  userId  String
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dia     Int
+  trabaja Boolean @default(true)
+  inicio  String  @default("08:00")
+  fin     String  @default("17:00")
+  notas   String  @default("")
+
+  @@id([userId, dia])
 }
 
 model Empresa {
@@ -125,7 +152,20 @@ model Empresa {
   projects                     Proyecto[]
   requests                     Request[]
   usuarios                     UsuarioEmpresa[]
+  ruteos                       RuteoEmpresa[]
   createdAt                    DateTime   @default(now())
+}
+
+model RuteoEmpresa {
+  id        String  @id @default(cuid())
+  empresaId String
+  empresa   Empresa @relation(fields: [empresaId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orden     Int     @default(0)
+
+  @@unique([empresaId, userId])
+  @@index([empresaId, orden])
 }
 
 model UsuarioEmpresa {
@@ -190,6 +230,12 @@ enum EstadoTarea {
   HECHA
 }
 
+enum Urgencia {
+  URGENTE
+  SIGUIENTE
+  DESPUES
+}
+
 model Proyecto {
   id          String         @id @default(cuid())
   empresaId   String
@@ -210,11 +256,69 @@ model Proyecto {
   requests    Request[]
   tasks       Tarea[]
   entregables Entregable[]
+  metasContenido MetaContenido[]
+  notas          String?
+  enlaces        ProyectoEnlace[]
+  archivos       ProyectoAdjunto[]
+  historial      ProyectoHistorial[]
+  orden       Int            @default(0)
+  deletedAt   DateTime?
+  deletedById String?
+  deletedBy   User?          @relation("ProyectoBorradoPor", fields: [deletedById], references: [id], onDelete: SetNull)
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
   @@index([empresaId])
   @@index([objetivoId])
+  @@index([orden])
+  @@index([deletedAt])
+}
+
+model OrdenEquipo {
+  team  Team @id
+  orden Int
+}
+
+model ProyectoEnlace {
+  id          String   @id @default(cuid())
+  proyectoId  String
+  proyecto    Proyecto @relation(fields: [proyectoId], references: [id], onDelete: Cascade)
+  url         String
+  titulo      String?
+  creadoPorId String
+  creadoPor   User     @relation("EnlaceProyectoCreador", fields: [creadoPorId], references: [id])
+  createdAt   DateTime @default(now())
+
+  @@index([proyectoId, createdAt])
+}
+
+model ProyectoAdjunto {
+  id          String   @id @default(cuid())
+  proyectoId  String
+  proyecto    Proyecto @relation(fields: [proyectoId], references: [id], onDelete: Cascade)
+  nombre      String
+  mime        String
+  size        Int
+  path        String
+  subidoPorId String
+  subidoPor   User     @relation("AdjuntoProyectoAutor", fields: [subidoPorId], references: [id])
+  createdAt   DateTime @default(now())
+
+  @@index([proyectoId, createdAt])
+}
+
+model ProyectoHistorial {
+  id            String   @id @default(cuid())
+  proyectoId    String
+  proyecto      Proyecto @relation(fields: [proyectoId], references: [id], onDelete: Cascade)
+  campo         String
+  valorAnterior String   @default("")
+  valorNuevo    String   @default("")
+  usuarioId     String
+  usuario       User     @relation("HistorialProyectoAutor", fields: [usuarioId], references: [id])
+  createdAt     DateTime @default(now())
+
+  @@index([proyectoId, createdAt])
 }
 
 model Entregable {
@@ -222,15 +326,22 @@ model Entregable {
   proyectoId      String
   proyecto        Proyecto  @relation(fields: [proyectoId], references: [id], onDelete: Cascade)
   nombre          String
+  fechaInicio     DateTime?
   fechaCompromiso DateTime?
   responsableId   String?
   responsable     User?     @relation("EntregableResponsable", fields: [responsableId], references: [id], onDelete: SetNull)
   orden           Int       @default(0)
   tareas          Tarea[]
+  observaciones   EntregableObservacion[]
+  enlaces         EntregableEnlace[]
+  deletedAt       DateTime?
+  deletedById     String?
+  deletedBy       User?     @relation("EntregableBorradoPor", fields: [deletedById], references: [id], onDelete: SetNull)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
   @@index([proyectoId, orden])
+  @@index([deletedAt])
 }
 
 model Tarea {
@@ -257,18 +368,33 @@ model Tarea {
   kpiMeta         Decimal?    @db.Decimal(12, 2)
   kpiUnidad       String?
   kpiActual       Decimal?    @db.Decimal(12, 2)
+  kpiOperacion    String?
+  kpiOperacionMeta Decimal?   @db.Decimal(12, 2)
+  kpiOperacionUnidad String?
+  kpiOperacionActual Decimal? @db.Decimal(12, 2)
   costo           Decimal?    @db.Decimal(12, 2)
   experimentoId   String?
   experimento     GrowthExperimento? @relation(fields: [experimentoId], references: [id], onDelete: SetNull)
   participantes   String?
   bloqueo         String?
   notaRol         String?
+  criterioAceptacion String?
+  responsablePendienteEmail  String?
+  responsablePendienteNombre String?
+  linkVideo       String?
   orden           Int         @default(0)
+  urgencia        Urgencia?
   entregableId    String?
   entregable      Entregable? @relation(fields: [entregableId], references: [id], onDelete: SetNull)
   kpiId           String?
   kpiEnlace       Kpi?        @relation(fields: [kpiId], references: [id], onDelete: SetNull)
   registros       Comment[]
+  observaciones   TareaObservacion[]
+  enlaces         TareaEnlace[]
+  adjuntos        TareaAdjunto[]
+  historial       TareaHistorial[]
+  contenido       ContenidoPieza?
+  asignados       TareaAsignacion[]
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
@@ -276,9 +402,176 @@ model Tarea {
   @@index([projectId, orden])
   @@index([entregableId])
   @@index([kpiId])
+  @@index([responsablePendienteEmail])
   @@index([assigneeId, createdAt])
   @@index([assigneeId, completedAt])
   @@index([experimentoId])
+}
+
+model TareaAsignacion {
+  id      String @id @default(cuid())
+  tareaId String
+  tarea   Tarea  @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orden   Int    @default(0)
+
+  @@unique([tareaId, userId])
+  @@index([userId])
+}
+
+model EntregableObservacion {
+  id           String     @id @default(cuid())
+  entregableId String
+  entregable   Entregable @relation(fields: [entregableId], references: [id], onDelete: Cascade)
+  autorId      String
+  autor        User       @relation("ObservacionEntregableAutor", fields: [autorId], references: [id])
+  cuerpo       String
+  createdAt    DateTime   @default(now())
+
+  @@index([entregableId, createdAt])
+}
+
+model EntregableEnlace {
+  id           String     @id @default(cuid())
+  entregableId String
+  entregable   Entregable @relation(fields: [entregableId], references: [id], onDelete: Cascade)
+  url          String
+  titulo       String?
+  creadoPorId  String
+  creadoPor    User       @relation("EnlaceEntregableCreador", fields: [creadoPorId], references: [id])
+  createdAt    DateTime   @default(now())
+
+  @@index([entregableId, createdAt])
+}
+
+model TareaObservacion {
+  id        String   @id @default(cuid())
+  tareaId   String
+  tarea     Tarea    @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  autorId   String
+  autor     User     @relation("ObservacionAutor", fields: [autorId], references: [id])
+  cuerpo    String
+  createdAt DateTime @default(now())
+
+  @@index([tareaId, createdAt])
+}
+
+model TareaEnlace {
+  id          String   @id @default(cuid())
+  tareaId     String
+  tarea       Tarea    @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  url         String
+  titulo      String?
+  creadoPorId String
+  creadoPor   User     @relation("EnlaceCreador", fields: [creadoPorId], references: [id])
+  createdAt   DateTime @default(now())
+
+  @@index([tareaId, createdAt])
+}
+
+model TareaAdjunto {
+  id          String   @id @default(cuid())
+  tareaId     String
+  tarea       Tarea    @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  nombre      String
+  mime        String
+  size        Int
+  path        String
+  driveItemId String?
+  webUrl      String?
+  subidoPorId String
+  subidoPor   User     @relation("AdjuntoAutor", fields: [subidoPorId], references: [id])
+  createdAt   DateTime @default(now())
+
+  @@index([tareaId, createdAt])
+}
+
+model TareaHistorial {
+  id            String   @id @default(cuid())
+  tareaId       String
+  tarea         Tarea    @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  campo         String
+  valorAnterior String   @default("")
+  valorNuevo    String   @default("")
+  usuarioId     String
+  usuario       User     @relation("HistorialAutor", fields: [usuarioId], references: [id])
+  createdAt     DateTime @default(now())
+
+  @@index([tareaId, createdAt])
+}
+
+model ContenidoPieza {
+  id               String    @id @default(cuid())
+  tareaId          String    @unique
+  tarea            Tarea     @relation(fields: [tareaId], references: [id], onDelete: Cascade)
+  codigo           String    @unique
+  frente           String
+  tipo             String
+  canal            String    @default("")
+  formato          String?
+  fechaEntrega     DateTime
+  fechaPublicacion DateTime?
+  semana           String?
+  fase             String?
+  origen           String?
+  guion            String?
+  referenciaUrl    String?
+  kpiExito         String?
+  notas            String?
+  linkVideo             String?
+  archivada             Boolean   @default(false)
+  fechaPublicacionPlan  DateTime?
+  publicadoEn           DateTime?
+  linkPublicacion       String?
+  red                   String?
+  createdAt             DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([frente, fechaEntrega])
+  @@index([fechaEntrega])
+}
+
+enum TipoFechaEspecial {
+  FESTIVO
+  COMERCIAL
+  PROPIA
+}
+
+enum EspacioFecha {
+  CIFES
+  LUVANIA
+  AMBOS
+}
+
+model FechaEspecial {
+  id         String             @id @default(cuid())
+  fecha      DateTime
+  nombre     String
+  tipo       TipoFechaEspecial
+  espacio    EspacioFecha       @default(AMBOS)
+  recurrente Boolean            @default(false)
+  nota       String             @default("")
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+
+  @@unique([fecha, nombre, espacio])
+  @@index([fecha])
+}
+
+model MetaContenido {
+  id             String    @id @default(cuid())
+  userId         String?
+  user           User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  proyectoId     String
+  proyecto       Proyecto  @relation(fields: [proyectoId], references: [id], onDelete: Cascade)
+  videosPorDia   Int       @default(3)
+  pendienteEmail String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([userId, proyectoId])
+  @@unique([pendienteEmail, proyectoId])
 }
 
 model AreaRole {

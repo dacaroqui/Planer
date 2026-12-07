@@ -162,6 +162,7 @@ export function Tablero({ columnas, tarjetas, soloLectura, agentes = [], puedeEl
             <SelectItem value="CIFES">CIFES</SelectItem>
             <SelectItem value="LUVANIA">Luvania</SelectItem>
             <SelectItem value="AMBAS">Ambas/Transversal</SelectItem>
+            <SelectItem value="ESCUELA">Escuela</SelectItem>
           </SelectContent>
         </Select>
         <Select value={tipo} onValueChange={setTipo}>

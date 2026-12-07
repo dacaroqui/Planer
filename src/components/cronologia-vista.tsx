@@ -46,6 +46,8 @@ export function Cronologia({ entradas }: { entradas: EntradaLinea[] }) {
       </ol>
       {luz ? (
         <div className="fixed inset-0 z-50 grid place-items-center bg-[#15122A]/70 p-4" role="dialog" aria-modal="true" aria-label={luz.filename} onClick={() => setLuz(null)}>
+          {/* Vista de un adjunto de la sesión: el tamaño lo pone el archivo, no el optimizador. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={`/api/adjuntos/${luz.id}`} alt={luz.filename} className="max-h-[85vh] max-w-full rounded-lg bg-white" />
         </div>
       ) : null}
@@ -61,6 +63,8 @@ function Adjuntos({ entrada, onAbrir }: { entrada: Extract<EntradaLinea, { tipo:
       {archivos.map((archivo) => esImagenAdjunto(archivo.mimeType, archivo.filename) ? (
         <li key={archivo.id}>
           <button type="button" className="block overflow-hidden rounded-lg border border-[#E4E7EC]" onClick={() => onAbrir(archivo)} aria-label={`Abrir ${archivo.filename}`}>
+            {/* Miniatura autenticada: next/image no puede pedir el adjunto con la cookie de la sesión. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={`/api/adjuntos/${archivo.id}`} alt="" className="h-20 w-20 object-cover" />
           </button>
         </li>

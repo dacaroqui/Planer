@@ -4,13 +4,14 @@ import { evaluarSla } from "@/server/requests"
 
 export async function tareasAsignadas(actorId: string): Promise<PiezaParaTi[]> {
   const filas = await prisma.tarea.findMany({
-    where: { assigneeId: actorId, status: { not: "HECHA" } },
+    where: { status: { not: "HECHA" }, OR: [{ assigneeId: actorId }, { asignados: { some: { userId: actorId } } }] },
     orderBy: { updatedAt: "desc" },
     take: 40,
     select: {
       id: true,
       title: true,
       status: true,
+      urgencia: true,
       updatedAt: true,
       assignee: { select: { name: true } },
       project: { select: { id: true, name: true, empresa: { select: { name: true } } } },
@@ -51,7 +52,9 @@ export async function tareasAsignadas(actorId: string): Promise<PiezaParaTi[]> {
       assigneeId: actorId,
       estado: tarea.status,
       estadoEtiqueta: etiquetaTarea(tarea.status),
+      urgencia: tarea.urgencia,
       sla,
+      tareaId: tarea.id,
       href,
     }
   })

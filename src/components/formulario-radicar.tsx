@@ -5,14 +5,15 @@ import Link from "next/link"
 import { ArrowLeftIcon, ArrowRightIcon, Building2Icon, CheckIcon, ClipboardListIcon, Code2Icon, HandshakeIcon, InfoIcon, LightbulbIcon, MegaphoneIcon, TrendingUpIcon } from "lucide-react"
 import { toast } from "sonner"
 import { crearProyectoRadicarAction, radicarAction } from "@/server/actions"
-import { TEAM_LABEL, TEAMS, type TeamName } from "@/lib/domain"
+import { CampoFecha, CampoHora } from "@/components/campo-fecha"
+import { TEAM_LABEL, TEAMS, marcaDeNombre, type TeamName } from "@/lib/domain"
+import { textoLlegada } from "@/lib/ruteo-empresa"
 import { FileDropzone } from "@/components/file-dropzone"
 import { Elegir } from "@/components/ui/elegir"
 import { puedeSeguirConArchivos, type PiezaArchivo } from "@/lib/archivos-zona"
 import {
   erroresPaso,
   fechaEntregaRecomendada,
-  hoyBogota,
   minutosDePolitica,
   textoFechaIso,
   type PoliticaEntrega,
@@ -69,6 +70,7 @@ export function FormularioRadicar({
   personas = [],
   esAdministrador = false,
   liderazgos = [],
+  ruteos = [],
   volverHref = "/mis-solicitudes",
   embebido = false,
 }: {
@@ -85,6 +87,7 @@ export function FormularioRadicar({
   personas?: { id: string; name: string; team: TeamName; role: "AGENTE" | "LIDER" }[]
   esAdministrador?: boolean
   liderazgos?: TeamName[]
+  ruteos?: { empresaId: string; nombres: string[] }[]
   volverHref?: string
   embebido?: boolean
 }) {
@@ -115,7 +118,10 @@ export function FormularioRadicar({
   const [tocados, setTocados] = useState<Record<string, boolean>>({})
   const [intento, setIntento] = useState<1 | 2 | 3 | 0>(0)
   const empresaNombre = empresas.find((item) => item.id === empresaId)?.name ?? ""
-  const brand = empresaNombre.toLowerCase().includes("luvania") ? "LUVANIA" : empresaNombre.toLowerCase().includes("ambas") || empresaNombre.toLowerCase().includes("transversal") ? "AMBAS" : "CIFES"
+  const brand = marcaDeNombre(empresaNombre)
+  const nombresRuteo = ruteos.find((item) => item.empresaId === empresaId)?.nombres ?? []
+  const lideresEquipo = team ? personas.filter((persona) => persona.team === team && persona.role === "LIDER").map((persona) => persona.name) : []
+  const aviso = team ? textoLlegada(nombresRuteo, TEAM_LABEL[team], lideresEquipo) : ""
   const [declares, setDeclares] = useState(false)
   const [reviewed, setReviewed] = useState(false)
   const areaInicial = areas.find((item) => item.name === "Dirección") ?? areas.find((item) => item.name !== "Académico") ?? areas[0]
@@ -180,7 +186,9 @@ export function FormularioRadicar({
       <section className="mx-auto max-w-xl space-y-4 rounded-xl border border-[#E4E7EC] bg-white p-6">
         <p className="text-sm font-medium text-[#1658B0]">{exito.code}</p>
         <h1 className="font-heading text-3xl">{title}</h1>
-        {puedeAhora ? (
+        {nombresRuteo.length > 0 ? (
+          <p className="text-sm">{textoLlegada(nombresRuteo, TEAM_LABEL[team], lideresEquipo)}</p>
+        ) : puedeAhora ? (
           <p className="text-sm">Pendiente de asignar por el líder de {TEAM_LABEL[team]}{nombres ? `: ${nombres}` : ""}.</p>
         ) : (
           <p className="text-sm">Tu requerimiento llegó a {TEAM_LABEL[team]}. {nombres || "El líder"} lo asignará y te avisaremos.</p>
@@ -353,7 +361,7 @@ export function FormularioRadicar({
                   </label>
                   <label className="grid gap-1.5 text-sm">
                     Fecha de entrega esperada
-                    <input name="desiredDate" type="date" lang="es-CO" min={hoyBogota(instante)} value={fechaEntrega} onChange={(event) => { setFechaManual(true); setDesiredDate(event.target.value); tocar("desiredDate") }} onBlur={() => tocar("desiredDate")} className={campo} aria-invalid={visible("desiredDate") && Boolean(errores.desiredDate)} />
+                    <CampoFecha name="desiredDate" value={fechaEntrega} onChange={(event) => { setFechaManual(true); setDesiredDate(event.target.value); tocar("desiredDate") }} onBlur={() => tocar("desiredDate")} className={campo} aria-invalid={visible("desiredDate") && Boolean(errores.desiredDate)} />
                     <span className="text-xs text-muted-foreground">
                       Recomendada según prioridad: {textoFechaIso(recomendada)}
                       {fechaManual ? <button type="button" className="ml-2 font-medium text-[#1658B0] hover:underline" onClick={() => { setFechaManual(false); setDesiredDate(recomendada) }}>Usar recomendada</button> : null}
@@ -363,15 +371,22 @@ export function FormularioRadicar({
                   </label>
                   <label className="grid gap-1.5 text-sm sm:col-span-2">
                     Fecha de publicación · Opcional
-                    <input name="publishAt" type="datetime-local" lang="es-CO" min={`${hoyBogota(instante)}T00:00`} value={publishAt} onChange={(event) => setPublishAt(event.target.value)} className={campo} />
+                    <span className="grid gap-2 sm:grid-cols-[1fr_7rem]">
+                      <CampoFecha aria-label="Fecha de publicación" value={publishAt.slice(0, 10)} onChange={(event) => {
+                        const fecha = event.target.value
+                        const hora = publishAt.slice(11, 16) || "08:00"
+                        setPublishAt(fecha ? `${fecha}T${hora}` : "")
+                      }} className={campo} />
+                      <CampoHora aria-label="Hora de publicación" value={publishAt.slice(11, 16)} onChange={(hora) => {
+                        const fecha = publishAt.slice(0, 10)
+                        if (fecha) setPublishAt(`${fecha}T${hora}`)
+                      }} className={campo} />
+                    </span>
+                    <input type="hidden" name="publishAt" value={publishAt} />
                     <span className="text-xs text-muted-foreground">Cuándo debe salir publicado. Puede quedar vacía.</span>
                   </label>
                 </div>
-                {team ? (
-                  <p className="text-sm text-muted-foreground">
-                    Llegará al líder de {TEAM_LABEL[team]} para asignar{personas.some((persona) => persona.team === team && persona.role === "LIDER") ? `: ${personas.filter((persona) => persona.team === team && persona.role === "LIDER").map((persona) => persona.name).join(", ")}` : ""}.
-                  </p>
-                ) : null}
+                {aviso ? <p className="text-sm text-muted-foreground">{aviso}</p> : null}
                 <p className="text-xs text-muted-foreground">El equipo confirmará la prioridad y la fecha de atención.</p>
                 {areas.length > 0 ? (
                   <label className="grid gap-1.5 text-sm">

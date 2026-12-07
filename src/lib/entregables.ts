@@ -17,6 +17,20 @@ export function porcentajeProyecto(actividades: ActividadPieza[]) {
   return porcentajeEntregable(actividades)
 }
 
+export type ColorFecha = "vacia" | "inicio" | "fin"
+
+/** Inicio en verde cuando tiene fecha, fin en naranja cuando tiene fecha, gris si está vacío. */
+export function colorFechaActividad(fecha: string | null, esFin: boolean, _hecha?: boolean, _hoy?: string): ColorFecha {
+  if (!fecha) return "vacia"
+  return esFin ? "fin" : "inicio"
+}
+
+export const CLASE_FECHA: Record<ColorFecha, string> = {
+  vacia: "text-[#98A2B3]",
+  inicio: "text-emerald-600",
+  fin: "text-orange-600",
+}
+
 export function cumplimientoFecha(fecha: string | null, porcentaje: number, hoy: string): CumplimientoFecha {
   if (!fecha) return "sin_fecha"
   if (porcentaje >= 100) return "a_tiempo"

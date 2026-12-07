@@ -1,3 +1,5 @@
+import { DomainError } from "@/lib/domain"
+
 const AVISO =
   "No incluya datos personales de estudiantes, deudores, pacientes ni socios (nombres, documentos, teléfonos, historias). Use datos anonimizados o de prueba."
 
@@ -15,4 +17,12 @@ export function pareceDatoPersonal(texto: string) {
     return true
   })
   return celular || cedula
+}
+
+export class DatoPersonalError extends DomainError {
+  readonly codigo = "dato-personal"
+  constructor() {
+    super("El texto parece incluir una cédula o un celular. Confirme que no hay datos personales o quite ese dato.")
+    this.name = "DatoPersonalError"
+  }
 }

@@ -6,6 +6,7 @@ import { avanzarExperimentoAction, comentarExperimentoAction, enlaceExperimentoA
 import { fichaExperimento } from "@/server/growth"
 import { DomainError } from "@/lib/domain"
 import { requireActor } from "@/server/session"
+import { CampoFecha } from "@/components/campo-fecha"
 import { NombreMiga } from "@/components/migas"
 import { prisma } from "@/lib/prisma"
 import { vincularExperimentoAction } from "@/server/objetivos-actions"
@@ -91,7 +92,7 @@ export default async function FichaPage({ params }: { params: Promise<{ id: stri
             <label className="grid gap-1 text-xs sm:col-span-2">Proyecto
               <select name="projectId" required aria-label="Proyecto de la tarea" className="h-10 rounded-lg border border-[#E4E7EC] px-3"><option value="">Elija un proyecto</option>{proyectos.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
             </label>
-            <input name="dueDate" type="date" aria-label="Fecha de la tarea" className="h-10 rounded-lg border border-[#E4E7EC] px-3" />
+            <CampoFecha name="dueDate" aria-label="Fecha de la tarea" className="h-10 rounded-lg border border-[#E4E7EC] px-3" />
             <button className="h-10 rounded-lg border border-[#1658B0] text-sm text-[#1658B0]" type="submit">Agregar tarea</button>
           </form>
         ) : null}

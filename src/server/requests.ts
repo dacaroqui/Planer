@@ -18,11 +18,13 @@ import {
   PAUSE_STATUSES,
   TEAM_LABEL,
   TERMINAL_STATUSES,
+  nombreDeMarca,
   statusLabel,
   type Actor,
   type TeamName,
 } from "@/lib/domain"
 import { TRANSICIONES_OFICIALES, nombreEstado, type TransicionOficial } from "@/lib/flujo-oficial"
+import { destinatariosDeEmpresa } from "@/server/ruteo-empresa"
 import { personasAsignables } from "@/server/asignacion"
 import {
   encontrarTransicion,
@@ -301,7 +303,7 @@ export async function radicar(
   const empresa = input.empresaId
     ? await prisma.empresa.findFirst({ where: { id: input.empresaId, active: true } })
     : await prisma.empresa.findFirst({
-        where: { name: input.brand === "LUVANIA" ? "Luvania" : input.brand === "AMBAS" ? "Ambas/Transversal" : "CIFES", active: true },
+        where: { name: nombreDeMarca(input.brand), active: true },
       }) ?? await prisma.empresa.findFirst({ where: { active: true }, orderBy: { name: "asc" } })
   if (!empresa) throw new DomainError("Elija una empresa activa.")
   if (input.assigneeId && !esAdmin(actor) && rolEn(actor, input.team) !== "LIDER") {
@@ -328,6 +330,7 @@ export async function radicar(
   const resolutionMinutes = policy?.resolutionMinutes ?? 40 * 60
   const email = mailer(deps)
   const messages: EmailMessage[] = []
+  const ruta = await destinatariosDeEmpresa(empresa.id)
   const request = await prisma.$transaction(async (tx) => {
     const code = await nextCode(tx, input.team)
     const created = await tx.request.create({
@@ -348,6 +351,7 @@ export async function radicar(
         typeId: type.id,
         areaId: area.id,
         requesterId: actor.id,
+        ...(ruta[0] ? { assigneeId: ruta[0].userId } : {}),
         stepsToReproduce: input.stepsToReproduce ?? "",
         channels: input.channels ?? "",
         publishAt: input.publishAt ? new Date(input.publishAt) : null,
@@ -379,7 +383,22 @@ export async function radicar(
       "Consulte el detalle con su sesión. Este correo no incluye adjuntos.",
       link(code),
     ].join("\n")
-    await fanout(tx, await leaderIds(tx, input.team), {
+    if (ruta.length > 0) {
+      const tarea = await tx.tarea.create({
+        data: {
+          title: input.title.trim(),
+          status: "PENDIENTE",
+          requestId: created.id,
+          projectId,
+          assigneeId: ruta[0].userId,
+          createdById: actor.id,
+        },
+      })
+      await tx.tareaAsignacion.createMany({
+        data: ruta.map((persona, orden) => ({ tareaId: tarea.id, userId: persona.userId, orden })),
+      })
+    }
+    await fanout(tx, ruta.length > 0 ? ruta.map((persona) => persona.userId) : await leaderIds(tx, input.team), {
       requestId: created.id,
       subject: `${code} · requerimiento radicado`,
       body,

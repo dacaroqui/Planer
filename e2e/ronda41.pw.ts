@@ -1,0 +1,52 @@
+import { readFileSync } from "node:fs"
+import { expect, test } from "@playwright/test"
+
+const datos = JSON.parse(readFileSync("/tmp/ronda31.json", "utf8")) as { email: string; password: string }
+const capturas = "/cursor/stores/store-ec2789dd-d495-4741-a531-10e0ce295e1b/planer/screenshots"
+
+test("el calendario se edita y muestra las fechas especiales", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto("/login")
+  await page.getByLabel("Correo").fill(datos.email)
+  await page.getByRole("textbox", { name: "Contraseña" }).fill(datos.password)
+  await page.getByRole("button", { name: "Ingresar" }).click()
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"))
+  await page.goto("/plan")
+  await page.getByTestId("toggle-contenidos").click()
+  const columna = page.locator("[data-testid^=columna-]").filter({ hasText: "Apertura de la escuela" })
+  await columna.hover()
+  await expect(columna.getByRole("button", { name: /Agregar pieza el/ })).toBeVisible()
+  await page.screenshot({ path: `${capturas}/round41-mas.png`, fullPage: false })
+  const titulo = `Clase ${Date.now().toString().slice(-5)}`
+  await columna.getByRole("button", { name: /Agregar pieza el/ }).click()
+  await page.getByLabel(/Nueva pieza el/).fill(titulo)
+  await page.getByLabel(/Nueva pieza el/).press("Enter")
+  const tarjeta = page.locator("article").filter({ hasText: titulo })
+  await expect(tarjeta).toBeVisible()
+  await tarjeta.getByRole("button", { name: titulo }).click()
+  await expect(page.getByLabel(/Renombrar/)).toBeVisible()
+  await page.screenshot({ path: `${capturas}/round41-renombrar.png`, fullPage: false })
+  const renombrada = `${titulo} lista`
+  await page.getByLabel(/Renombrar/).fill(renombrada)
+  await page.getByLabel(/Renombrar/).press("Enter")
+  const movida = page.locator("article").filter({ hasText: renombrada })
+  await movida.getByRole("button", { name: /Acciones de/ }).click()
+  await page.getByRole("menuitem").nth(6).click()
+  const domingo = page.getByTestId("columna-2026-12-06")
+  await expect(domingo.getByText(renombrada)).toBeVisible()
+  await page.screenshot({ path: `${capturas}/round41-mover.png`, fullPage: false })
+  await domingo.locator("article").filter({ hasText: renombrada }).getByRole("button", { name: /Acciones de/ }).click()
+  await page.getByRole("menuitem", { name: "Eliminar" }).click()
+  await page.getByRole("button", { name: "Confirmar eliminar" }).click()
+  await expect(page.getByRole("button", { name: "Deshacer" })).toBeVisible()
+  await page.screenshot({ path: `${capturas}/round41-deshacer.png`, fullPage: false })
+  await page.goto("/fechas?mes=2026-12")
+  await expect(page.getByText("Inmaculada Concepción")).toBeVisible()
+  await expect(page.getByText("Navidad")).toBeVisible()
+  await page.screenshot({ path: `${capturas}/round41-fechas.png`, fullPage: false })
+  await page.goto("/plan")
+  await page.getByTestId("toggle-contenidos").click()
+  await page.getByTestId("semana-siguiente").click()
+  await expect(page.getByTestId("marca-2026-12-08")).toBeVisible()
+  await page.screenshot({ path: `${capturas}/round41-marcador.png`, fullPage: false })
+})

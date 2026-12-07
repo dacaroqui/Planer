@@ -12,6 +12,7 @@ import { Elegir } from "@/components/ui/elegir"
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { PRIORITY_LABEL, STATUS_LABEL, TEAM_LABEL, TEAMS, statusLabel, type PriorityName, type SlaState } from "@/lib/domain"
 import { ZONE } from "@/lib/time"
+import { CampoFecha } from "@/components/campo-fecha"
 
 type Opcion = { value: string; label: string }
 
@@ -333,7 +334,7 @@ function CajonFiltros({
           <div className="flex-1 space-y-5 overflow-y-auto px-4">
             <Seccion titulo="Organización">
               <Campo nombre="empresa" etiqueta="Empresa" valor={params.get("empresa") ?? ""} opciones={[{ value: "", label: "Todas las empresas" }, ...empresas]} />
-              <Campo nombre="brand" etiqueta="Marca" valor={params.get("brand") ?? ""} opciones={[{ value: "", label: "Todas las marcas" }, { value: "CIFES", label: "CIFES" }, { value: "LUVANIA", label: "Luvania" }, { value: "AMBAS", label: "Ambas/Transversal" }]} />
+              <Campo nombre="brand" etiqueta="Marca" valor={params.get("brand") ?? ""} opciones={[{ value: "", label: "Todas las marcas" }, { value: "CIFES", label: "CIFES" }, { value: "LUVANIA", label: "Luvania" }, { value: "AMBAS", label: "Ambas/Transversal" }, { value: "ESCUELA", label: "Escuela" }]} />
               <Campo nombre="area" etiqueta="Área" valor={params.get("area") ?? ""} opciones={[{ value: "", label: "Todas las áreas" }, ...areas]} />
             </Seccion>
             <Seccion titulo="Solicitud">
@@ -343,8 +344,8 @@ function CajonFiltros({
             </Seccion>
             <Seccion titulo="Fecha de actualización">
               <div className="grid grid-cols-2 gap-2">
-                <label className="grid gap-1 text-xs text-muted-foreground">Desde<input className={control} type="date" name="from" lang="es-CO" defaultValue={params.get("from") ?? ""} /></label>
-                <label className="grid gap-1 text-xs text-muted-foreground">Hasta<input className={control} type="date" name="to" lang="es-CO" defaultValue={params.get("to") ?? ""} /></label>
+                <label className="grid gap-1 text-xs text-muted-foreground">Desde<CampoFecha className={control} name="from" defaultValue={params.get("from") ?? ""} /></label>
+                <label className="grid gap-1 text-xs text-muted-foreground">Hasta<CampoFecha className={control} name="to" defaultValue={params.get("to") ?? ""} /></label>
               </div>
             </Seccion>
           </div>
@@ -384,7 +385,7 @@ function catalogoDe(estados: Opcion[], empresas: Opcion[], proyectos: Opcion[], 
     team: new Map(TEAMS.map((equipo) => [equipo, TEAM_LABEL[equipo]])),
     priority: new Map(Object.entries(PRIORITY_LABEL)),
     empresa: new Map(empresas.map((item) => [item.value, item.label])),
-    brand: new Map([["CIFES", "CIFES"], ["LUVANIA", "Luvania"], ["AMBAS", "Ambas/Transversal"]]),
+    brand: new Map([["CIFES", "CIFES"], ["LUVANIA", "Luvania"], ["AMBAS", "Ambas/Transversal"], ["ESCUELA", "Escuela"]]),
     area: new Map(areas.map((item) => [item.value, item.label])),
     proyecto: new Map(proyectos.map((item) => [item.value, item.label])),
     tipo: new Map(tipos.map((item) => [item.value, item.label])),

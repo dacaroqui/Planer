@@ -3,6 +3,8 @@ import { SLA_LABEL, TEAM_LABEL, TERMINAL_STATUSES, statusLabel, type Actor, type
 import { esAdmin } from "@/lib/permissions"
 import { prisma } from "@/lib/prisma"
 import { tareaVencida } from "@/lib/avance"
+import type { DiaHorario } from "@/lib/horario"
+import { horariosDe } from "@/server/horario"
 import { evaluarSla } from "@/server/requests"
 
 export type ItemPersona = {
@@ -27,6 +29,8 @@ export type FilaPersona = {
   tareas: number
   vencidos: number
   items: ItemPersona[]
+  horario: DiaHorario[]
+  puedeEditarHorario: boolean
 }
 
 export async function listarPersonas(
@@ -56,7 +60,7 @@ export async function listarPersonas(
   })
   const ids = usuarios.map((item) => item.id)
   if (ids.length === 0) return []
-  const [requerimientos, tareas] = await Promise.all([
+  const [requerimientos, tareas, agendas] = await Promise.all([
     prisma.request.findMany({
       where: {
         assigneeId: { in: ids },
@@ -78,14 +82,11 @@ export async function listarPersonas(
     }),
     prisma.tarea.findMany({
       where: {
-        assigneeId: { in: ids },
         status: { not: "HECHA" },
-        ...(filtros.espacio ? {
-          OR: [
-            { request: { empresaId: filtros.espacio } },
-            { project: { empresaId: filtros.espacio } },
-          ],
-        } : {}),
+        AND: [
+          { OR: [{ assigneeId: { in: ids } }, { asignados: { some: { userId: { in: ids } } } }] },
+          ...(filtros.espacio ? [{ OR: [{ request: { empresaId: filtros.espacio } }, { project: { empresaId: filtros.espacio } }] }] : []),
+        ],
       },
       select: {
         id: true,
@@ -93,13 +94,15 @@ export async function listarPersonas(
         status: true,
         dueDate: true,
         assigneeId: true,
+        asignados: { select: { userId: true } },
         request: { select: { code: true } },
       },
     }),
+    horariosDe(ids),
   ])
   const filas = usuarios.map((usuario) => {
     const suyos = requerimientos.filter((item) => item.assigneeId === usuario.id)
-    const susTareas = tareas.filter((item) => item.assigneeId === usuario.id)
+    const susTareas = tareas.filter((item) => item.assigneeId === usuario.id || item.asignados.some((asignado) => asignado.userId === usuario.id))
     const items: ItemPersona[] = [
       ...suyos.map((item) => {
         const sla = evaluarSla(item)
@@ -138,6 +141,8 @@ export async function listarPersonas(
       tareas: susTareas.length,
       vencidos: items.filter((item) => item.vencido).length,
       items,
+      horario: agendas[usuario.id] || [],
+      puedeEditarHorario: esAdmin(actor) || actor.id === usuario.id,
     }
   })
   return filtros.soloVacias ? filas.filter((fila) => fila.abiertos + fila.tareas === 0) : filas

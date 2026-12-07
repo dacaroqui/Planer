@@ -1,4 +1,5 @@
 import { ESTADO_TAREA_LABEL, filtrarPlan, textoFecha, textoKpi } from "@/lib/plan-trabajo"
+import { etiquetaUrgencia } from "@/lib/urgencia"
 import { filasExportables, libroXlsx } from "@/lib/xlsx-minimo"
 import { listarPlan } from "@/server/plan-trabajo"
 import { requireActor } from "@/server/session"
@@ -14,6 +15,7 @@ export async function GET(request: Request) {
     proyecto: url.searchParams.get("proyecto") ?? "",
     sinAsignar: url.searchParams.get("sinAsignar") === "1",
     bloqueadas: url.searchParams.get("bloqueadas") === "1",
+    urgencia: url.searchParams.get("urgencia") ?? "",
   })
   const libro = libroXlsx(filasExportables(filas.map((fila) => ({
     proyecto: fila.proyecto,
@@ -28,6 +30,7 @@ export async function GET(request: Request) {
     horasEstimadas: fila.horasEstimadas == null ? "" : String(fila.horasEstimadas),
     horasReales: fila.horasReales == null ? "" : String(fila.horasReales),
     kpi: textoKpi(fila),
+    urgencia: etiquetaUrgencia(fila.urgencia),
   }))))
   return new Response(new Uint8Array(libro), {
     headers: {

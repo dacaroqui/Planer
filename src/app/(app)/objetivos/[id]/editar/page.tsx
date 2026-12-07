@@ -3,6 +3,7 @@ import { MARCAS, MARCA_LABEL, TEAMS, TEAM_LABEL, puedeEditarArea, puedeVerMatriz
 import { guardarObjetivoAction } from "@/server/objetivos-actions"
 import { prisma } from "@/lib/prisma"
 import { requireActor } from "@/server/session"
+import { CampoFecha } from "@/components/campo-fecha"
 import type { TeamName } from "@/lib/domain"
 
 export default async function EditarObjetivoPage({ params }: { params: Promise<{ id: string }> }) {
@@ -32,8 +33,8 @@ export default async function EditarObjetivoPage({ params }: { params: Promise<{
           <select name="duenoId" aria-label="Dueño" defaultValue={objetivo.duenoId} className="h-10 rounded-lg border border-[#E4E7EC] px-3">{personas.map((persona) => <option key={persona.id} value={persona.id}>{persona.name}</option>)}</select>
         </label>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="grid gap-1">Inicio<input name="periodoInicio" type="date" lang="es-CO" required defaultValue={inicio} className="h-10 rounded-lg border border-[#E4E7EC] px-3" /></label>
-          <label className="grid gap-1">Fin<input name="periodoFin" type="date" lang="es-CO" required defaultValue={fin} className="h-10 rounded-lg border border-[#E4E7EC] px-3" /></label>
+          <label className="grid gap-1">Inicio<CampoFecha name="periodoInicio" required defaultValue={inicio} className="h-10 rounded-lg border border-[#E4E7EC] px-3" /></label>
+          <label className="grid gap-1">Fin<CampoFecha name="periodoFin" required defaultValue={fin} className="h-10 rounded-lg border border-[#E4E7EC] px-3" /></label>
         </div>
         <label className="grid gap-1">Costo tope<input name="costoTope" inputMode="decimal" defaultValue={objetivo.costoTope?.toString() ?? ""} className="h-10 rounded-lg border border-[#E4E7EC] px-3" /></label>
         <label className="grid gap-1">Estado

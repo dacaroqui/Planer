@@ -37,6 +37,9 @@ yarn-error.log*
 # adjuntos locales y respaldos
 /uploads
 /respaldos
+/test-results
+/playwright-report
+/blob-report
 
 # vercel
 .vercel

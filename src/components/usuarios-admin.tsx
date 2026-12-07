@@ -7,12 +7,14 @@ import { toast } from "sonner"
 import { FormularioUsuarioManual } from "@/components/acceso-admin"
 import { EditorUsuario } from "@/components/admin-forms"
 import { CopiarEnlace } from "@/components/copiar-enlace"
+import { HorarioEditor } from "@/components/horario-editor"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { ROLE_LABEL, TEAM_LABEL, TEAMS, type RoleName, type TeamName } from "@/lib/domain"
 import { Elegir, ElegirVarios } from "@/components/ui/elegir"
 import { type EstadoEnlace } from "@/lib/invitacion-estado"
+import type { DiaHorario } from "@/lib/horario"
 import { actualizarUsuarioAction, crearInvitacionAction, desactivarPersonaAction, reactivarPersonaAction, revocarInvitacionFormAction } from "@/server/actions"
 
 type Usuario = {
@@ -29,6 +31,7 @@ type Usuario = {
   memberships: { team: TeamName; role: "AGENTE" | "LIDER" | "OBSERVADOR" }[]
   abiertos: number
   tareas: number
+  horario: DiaHorario[]
 }
 
 type Invitacion = {
@@ -225,6 +228,7 @@ export function UsuariosAdmin({
                           <span>
                             <span className="block font-medium">{usuario.name}</span>
                             <span className="block text-xs text-muted-foreground">{usuario.email}</span>
+                            <HorarioEditor userId={usuario.id} nombre={usuario.name} dias={usuario.horario} puedeEditar />
                           </span>
                         </span>
                       </td>

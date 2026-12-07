@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { adjuntarAction, asignarAction, comentarAction, deshacerTransicionAction, guardarFechaEntregaAction, transicionarAction, type ActionResult } from "@/server/actions"
 import { Elegir } from "@/components/ui/elegir"
+import { CampoFecha } from "@/components/campo-fecha"
 import { Avatar } from "@/components/iconos-planer"
 import { EstadoBadge, SlaBadge } from "@/components/insignias"
 import { errorFechaEntrega } from "@/lib/fecha-entrega"
@@ -221,7 +222,7 @@ export function Gestion({
       }}>
         <label className="grid gap-1.5 text-sm font-medium text-[#15122A]" htmlFor="fecha-entrega-esperada">
           Fecha de entrega esperada
-          <input id="fecha-entrega-esperada" type="date" lang="es-CO" min={hoy} value={entregaEsperada} onChange={(event) => { setEntregaEsperada(event.target.value); setFechaTocada(true); revisarFecha(event.target.value) }} onBlur={() => { setFechaTocada(true); revisarFecha(entregaEsperada) }} className="h-11 w-full rounded-[10px] border border-[#D9DEE7] bg-white px-3 text-sm font-normal" aria-invalid={Boolean(fechaTocada && errorFecha)} />
+          <CampoFecha id="fecha-entrega-esperada" aria-label="Fecha de entrega esperada" value={entregaEsperada} onChange={(event) => { setEntregaEsperada(event.target.value); setFechaTocada(true); revisarFecha(event.target.value) }} onBlur={() => { setFechaTocada(true); revisarFecha(entregaEsperada) }} className="h-11 w-full rounded-[10px] border border-[#D9DEE7] bg-white px-3 text-sm font-normal" aria-invalid={Boolean(fechaTocada && errorFecha)} />
         </label>
         {fechaTocada && errorFecha ? <p className="text-xs text-red-700">{errorFecha}</p> : null}
         <button type="submit" disabled={pending || Boolean(errorFecha)} className="h-11 rounded-lg border border-[#1658B0] text-sm font-medium text-[#1658B0] disabled:opacity-50">Guardar fecha</button>
